@@ -22,7 +22,6 @@
         </div>
         <ul class="nav-links">
             <li><a th:href="@{/}">Catalog</a></li>
-            <li sec:authorize="isAuthenticated()"><a th:href="@{/episodes}">Episodes</a></li>
             <li><a th:href="@{/recommender}">Tonight's Pick</a></li>
             <li><a th:href="@{/watchlist}">Watchlist</a></li>
             <li><a th:href="@{/lobby}">Group Lobby</a></li>
