@@ -5,8 +5,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class TmdbCatalogRepository {
@@ -67,5 +72,30 @@ public class TmdbCatalogRepository {
                 mediaRowMapper,
                 tmdbId.trim());
         return list.stream().findFirst();
+    }
+
+    /**
+     * Returns the subset of {@code tmdbIds} already stored in {@code media_items} using a single query.
+     */
+    public Set<String> findExistingTmdbIds(Collection<String> tmdbIds) {
+        if (tmdbIds == null || tmdbIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> cleanIds = new LinkedHashSet<>();
+        for (String id : tmdbIds) {
+            if (id != null && !id.isBlank()) {
+                cleanIds.add(id.trim());
+            }
+        }
+        if (cleanIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        String[] idArray = cleanIds.toArray(new String[0]);
+        List<String> existing = jdbcTemplate.query(
+                "SELECT tmdb_id FROM media_items WHERE tmdb_id = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("varchar", idArray)),
+                (rs, rowNum) -> rs.getString("tmdb_id"));
+        return new HashSet<>(existing);
     }
 }

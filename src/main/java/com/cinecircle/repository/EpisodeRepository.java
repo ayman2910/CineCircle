@@ -97,15 +97,6 @@ public class EpisodeRepository {
         ));
     }
 
-    public Map<Long, Integer> findEpisodeCountsForAllSeries() {
-        String sql = "SELECT series_media_id, COUNT(*) AS ep_count FROM episodes GROUP BY series_media_id";
-        Map<Long, Integer> counts = new LinkedHashMap<>();
-        jdbcTemplate.query(sql, rs -> {
-            counts.put(rs.getLong("series_media_id"), rs.getInt("ep_count"));
-        });
-        return counts;
-    }
-
     public Optional<MediaItem> findSeriesById(Long seriesMediaId) {
         if (seriesMediaId == null) {
             return Optional.empty();

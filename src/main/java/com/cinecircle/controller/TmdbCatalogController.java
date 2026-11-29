@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -38,15 +38,17 @@ public class TmdbCatalogController {
         String normalizedType = normalizeType(type);
 
         List<MediaItem> results = List.of();
-        Set<String> existingTmdbIds = new HashSet<>();
+        Set<String> existingTmdbIds = Set.of();
 
         if (!trimmedQuery.isEmpty()) {
             results = tmdbService.searchTmdb(trimmedQuery, normalizedType);
+            List<String> resultTmdbIds = new ArrayList<>(results.size());
             for (MediaItem item : results) {
-                if (item.getTmdbId() != null && tmdbCatalogRepository.findByTmdbId(item.getTmdbId()).isPresent()) {
-                    existingTmdbIds.add(item.getTmdbId());
+                if (item.getTmdbId() != null) {
+                    resultTmdbIds.add(item.getTmdbId());
                 }
             }
+            existingTmdbIds = tmdbCatalogRepository.findExistingTmdbIds(resultTmdbIds);
         }
 
         model.addAttribute("q", trimmedQuery);

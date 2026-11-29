@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Fetches TV season and episode metadata from TMDB v3 and persists it to {@code episodes}.
@@ -34,8 +36,14 @@ public class EpisodeTmdbSyncService {
     @Value("${tmdb.api.base-url}")
     private String baseUrl;
 
+    private static final Pattern API_KEY_PATTERN = Pattern.compile("(api_key=)[^&\\s\"']+");
+    private static final int CONNECT_TIMEOUT_MS = 5_000;
+    private static final int READ_TIMEOUT_MS = 10_000;
+
     private final EpisodeRepository episodeRepository;
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient = RestClient.builder()
+            .requestFactory(createRequestFactory())
+            .build();
 
     public EpisodeTmdbSyncService(EpisodeRepository episodeRepository) {
         this.episodeRepository = episodeRepository;
@@ -102,7 +110,7 @@ public class EpisodeTmdbSyncService {
             tvDetails = fetchJsonMap(tvUri);
         } catch (Exception ex) {
             log.warn("TMDB TV lookup failed for seriesId={}, tmdbId={}: {}",
-                    series.getId(), numericTmdbId, ex.getMessage());
+                    series.getId(), numericTmdbId, safeMessage(ex));
             return new SyncResult(false, 0,
                     "Could not reach TMDB right now. Existing local episodes were kept.");
         }
@@ -151,7 +159,7 @@ public class EpisodeTmdbSyncService {
             } catch (Exception ex) {
                 failedSeasons++;
                 log.warn("TMDB season lookup failed for tmdbId={}, season={}: {}",
-                        numericTmdbId, seasonNumber, ex.getMessage());
+                        numericTmdbId, seasonNumber, safeMessage(ex));
             }
         }
 
@@ -250,5 +258,23 @@ public class EpisodeTmdbSyncService {
     private String normalizedBaseUrl() {
         String trimmed = baseUrl.trim();
         return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    private static SimpleClientHttpRequestFactory createRequestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        factory.setReadTimeout(READ_TIMEOUT_MS);
+        return factory;
+    }
+
+    /**
+     * Returns a log-safe exception summary with any {@code api_key} query value redacted.
+     */
+    private static String safeMessage(Exception ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) {
+            return ex.getClass().getSimpleName();
+        }
+        return ex.getClass().getSimpleName() + ": " + API_KEY_PATTERN.matcher(message).replaceAll("$1***");
     }
 }

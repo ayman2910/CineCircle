@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class TmdbService {
@@ -34,7 +36,13 @@ public class TmdbService {
     @Value("${tmdb.image.base-url}")
     private String imageBaseUrl;
 
-    private final RestClient restClient = RestClient.create();
+    private static final Pattern API_KEY_PATTERN = Pattern.compile("(api_key=)[^&\\s\"']+");
+    private static final int CONNECT_TIMEOUT_MS = 5_000;
+    private static final int READ_TIMEOUT_MS = 10_000;
+
+    private final RestClient restClient = RestClient.builder()
+            .requestFactory(createRequestFactory())
+            .build();
 
     public Map<String, Object> searchMovies(String query) {
         if (!hasValidConfig() || query == null || query.isBlank()) {
@@ -129,7 +137,7 @@ public class TmdbService {
             }
             return items;
         } catch (Exception ex) {
-            log.warn("TMDB live search failed for type={}, query='{}': {}", searchSegment, query, ex.getMessage());
+            log.warn("TMDB live search failed for type={}, query='{}': {}", searchSegment, query, safeMessage(ex));
             return List.of();
         }
     }
@@ -223,7 +231,7 @@ public class TmdbService {
             }
             return Optional.ofNullable(mapDetailToMediaItem(detail, dbTmdbId, dbMediaType));
         } catch (Exception ex) {
-            log.warn("Failed to map TMDB {} id={}: {}", mediaSegment, rawTmdbId, ex.getMessage());
+            log.warn("Failed to map TMDB {} id={}: {}", mediaSegment, rawTmdbId, safeMessage(ex));
             return Optional.empty();
         }
     }
@@ -525,7 +533,7 @@ public class TmdbService {
                     .body(MAP_TYPE);
             return response != null ? response : Map.of();
         } catch (Exception ex) {
-            log.warn("TMDB lookup failed for {}: {}", context, ex.getMessage());
+            log.warn("TMDB lookup failed for {}: {}", context, safeMessage(ex));
             return Map.of();
         }
     }
@@ -562,5 +570,23 @@ public class TmdbService {
     private String normalizedBaseUrl() {
         String trimmed = baseUrl.trim();
         return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    private static SimpleClientHttpRequestFactory createRequestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        factory.setReadTimeout(READ_TIMEOUT_MS);
+        return factory;
+    }
+
+    /**
+     * Returns a log-safe exception summary with any {@code api_key} query value redacted.
+     */
+    private static String safeMessage(Exception ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) {
+            return ex.getClass().getSimpleName();
+        }
+        return ex.getClass().getSimpleName() + ": " + API_KEY_PATTERN.matcher(message).replaceAll("$1***");
     }
 }

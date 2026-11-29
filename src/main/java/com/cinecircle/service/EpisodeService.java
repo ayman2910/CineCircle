@@ -255,30 +255,6 @@ public class EpisodeService {
         return new DashboardViewData(trackedSeries, untrackedSeries, activeStatus, statusCounts);
     }
 
-    public Map<String, Integer> getStatusCounts(Long userId) {
-        Map<String, Integer> counts = createEmptyStatusCounts();
-        List<EpisodeProgress> progressList = episodeRepository.findAllProgressByUserId(userId);
-        Map<Long, MediaItem> seriesMap = indexAllSeriesById();
-
-        for (EpisodeProgress progress : progressList) {
-            if (!seriesMap.containsKey(progress.getSeriesMediaId())) {
-                continue;
-            }
-            counts.put("ALL", counts.get("ALL") + 1);
-            String status = normalizeWatchStatus(progress.getWatchStatus());
-            counts.put(status, counts.getOrDefault(status, 0) + 1);
-        }
-        return counts;
-    }
-
-    public List<SeriesTrackerSummary> getTrackedSeries(Long userId, String statusFilter) {
-        return getDashboardData(userId, statusFilter).getTrackedSeries();
-    }
-
-    public List<SeriesTrackerSummary> getUntrackedSeries(Long userId) {
-        return getDashboardData(userId, "ALL").getUntrackedSeries();
-    }
-
     public Optional<SeriesTrackerDetail> getSeriesDetail(Long userId, Long seriesId) {
         Optional<MediaItem> seriesOpt = episodeRepository.findSeriesById(seriesId);
         if (seriesOpt.isEmpty()) {
@@ -304,10 +280,6 @@ public class EpisodeService {
 
     public void startTracking(Long userId, Long seriesId) {
         episodeRepository.insertProgressIfAbsent(userId, seriesId);
-    }
-
-    public void toggleEpisodeCheckpoint(Long userId, Long seriesId, int seasonNumber, int episodeNumber) {
-        toggleEpisodeCheckpointAndGet(userId, seriesId, seasonNumber, episodeNumber);
     }
 
     public Optional<EpisodeProgress> toggleEpisodeCheckpointAndGet(Long userId,
@@ -354,10 +326,6 @@ public class EpisodeService {
         return Optional.of(progress);
     }
 
-    public void advanceNextEpisode(Long userId, Long seriesId) {
-        advanceNextEpisodeAndGet(userId, seriesId);
-    }
-
     public Optional<EpisodeProgress> advanceNextEpisodeAndGet(Long userId, Long seriesId) {
         List<Episode> episodes = episodeRepository.findEpisodesBySeriesId(seriesId);
         if (episodes.isEmpty()) {
@@ -376,10 +344,6 @@ public class EpisodeService {
         return Optional.of(progress);
     }
 
-    public void updateStatusAndTargetDate(Long userId, Long seriesId, String watchStatus, LocalDate targetFinishDate) {
-        updateSettingsIfSeriesExists(userId, seriesId, watchStatus, targetFinishDate);
-    }
-
     public boolean updateSettingsIfSeriesExists(Long userId,
                                                 Long seriesId,
                                                 String watchStatus,
@@ -390,10 +354,6 @@ public class EpisodeService {
                 normalizeWatchStatus(watchStatus),
                 targetFinishDate
         ) > 0;
-    }
-
-    public void resetProgress(Long userId, Long seriesId) {
-        resetProgressIfSeriesExists(userId, seriesId);
     }
 
     public boolean resetProgressIfSeriesExists(Long userId, Long seriesId) {
@@ -517,14 +477,6 @@ public class EpisodeService {
             }
         }
         return null;
-    }
-
-    private Map<Long, MediaItem> indexAllSeriesById() {
-        Map<Long, MediaItem> byId = new HashMap<>();
-        for (MediaItem item : episodeRepository.findAllSeries()) {
-            byId.put(item.getId(), item);
-        }
-        return byId;
     }
 
     private EpisodeProgress createDefaultProgress(Long userId, Long seriesId) {
