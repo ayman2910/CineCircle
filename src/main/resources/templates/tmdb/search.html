@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Search &amp; Import from TMDB — CineCircle</title>
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/tmdb-search.css}">
@@ -54,9 +55,11 @@
                 <article class="tmdb-card" th:each="item : ${results}">
                     <div class="tmdb-poster-wrap">
                         <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
-                             th:src="'https://image.tmdb.org/t/p/w500' + ${item.posterPath}"
+                             th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
                              th:alt="${item.title}"
-                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"/>
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
                         <div class="poster-placeholder"
                              th:style="${item.posterPath != null and !#strings.isEmpty(item.posterPath)} ? 'display:none;' : 'display:flex;'">
                             <span>No Poster</span>

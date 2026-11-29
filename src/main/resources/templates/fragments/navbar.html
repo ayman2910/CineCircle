@@ -29,16 +29,16 @@
             <li><a th:href="@{/stats}">Watch-Wrapped</a></li>
         </ul>
         <div class="nav-auth">
-            <span sec:authorize="isAuthenticated()" class="user-badge">
+            <div sec:authorize="isAuthenticated()" class="user-badge">
                 <span sec:authentication="name"></span>
                 <form th:action="@{/logout}" method="post" style="display:inline;">
                     <button type="submit" class="btn-outline">Logout</button>
                 </form>
-            </span>
-            <span sec:authorize="isAnonymous()">
+            </div>
+            <div sec:authorize="isAnonymous()">
                 <a th:href="@{/login}" class="btn-primary">Login</a>
                 <a th:href="@{/register}" class="btn-outline">Sign Up</a>
-            </span>
+            </div>
         </div>
     </nav>
 

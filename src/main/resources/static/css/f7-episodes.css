@@ -475,7 +475,6 @@
 
 .f7-poster-fallback-compact .f7-poster-fallback-title {
     font-size: 0.72rem;
-    -webkit-line-clamp: 3;
 }
 
 .f7-untracked-body {
@@ -921,16 +920,8 @@
         grid-template-columns: 1fr;
     }
 
-    .f7-controls-bar {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .f7-settings-form {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
+    .f7-controls-bar,
+    .f7-settings-form,
     .f7-actions-group {
         flex-direction: column;
         align-items: stretch;

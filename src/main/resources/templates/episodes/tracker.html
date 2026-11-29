@@ -25,7 +25,8 @@
                 <img th:if="${detail.resolvedPosterUrl != null}"
                      th:src="${detail.resolvedPosterUrl}"
                      th:alt="${detail.series.title}"
-                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"/>
+                     decoding="async"
+                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
                 <div class="f7-poster-fallback"
                      th:style="${detail.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
                     <span class="f7-poster-kicker">TV SERIES</span>
@@ -155,18 +156,14 @@
                       method="post"
                       class="f7-inline-form"
                       data-confirm="Reset episode progress back to zero?">
-                    <button type="submit"
-                            class="f7-btn f7-btn-secondary"
-                            data-confirm="Reset episode progress back to zero?">Reset Progress</button>
+                    <button type="submit" class="f7-btn f7-btn-secondary">Reset Progress</button>
                 </form>
 
                 <form th:action="@{/episodes/{id}/remove(id=${detail.series.id})}"
                       method="post"
                       class="f7-inline-form"
                       data-confirm="Remove this show from your tracker?">
-                    <button type="submit"
-                            class="f7-btn f7-btn-danger-outline"
-                            data-confirm="Remove this show from your tracker?">Stop Tracking</button>
+                    <button type="submit" class="f7-btn f7-btn-danger-outline">Stop Tracking</button>
                 </form>
             </div>
         </section>
