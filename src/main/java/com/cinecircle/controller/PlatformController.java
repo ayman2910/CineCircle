@@ -1,0 +1,154 @@
+package com.cinecircle.controller;
+
+import com.cinecircle.model.MediaPlatformSummary;
+import com.cinecircle.model.User;
+import com.cinecircle.repository.UserRepository;
+import com.cinecircle.service.PlatformService;
+import com.cinecircle.service.PlatformService.CatalogStats;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Spring MVC controller for Feature F2 ("Where to Watch" streaming availability &amp; price tracker).
+ */
+@Controller
+@RequestMapping("/platforms")
+public class PlatformController {
+
+    private final PlatformService platformService;
+    private final UserRepository userRepository;
+
+    public PlatformController(PlatformService platformService, UserRepository userRepository) {
+        this.platformService = platformService;
+        this.userRepository = userRepository;
+    }
+
+    @GetMapping({"", "/"})
+    public String showPlatformsPage(@RequestParam(required = false) String search,
+                                    @RequestParam(required = false) String mediaType,
+                                    @RequestParam(required = false) String platform,
+                                    @RequestParam(required = false) String accessType,
+                                    @RequestParam(required = false) BigDecimal maxPrice,
+                                    @RequestParam(defaultValue = "false") boolean onlyOwned,
+                                    @RequestParam(defaultValue = "false") boolean leavingSoon,
+                                    @RequestParam(defaultValue = "owned_first") String sortBy,
+                                    Principal principal,
+                                    Model model) {
+        User currentUser = getCurrentUser(principal);
+        List<String> userSubscriptions = platformService.getUserSubscriptions(currentUser.getId());
+        List<MediaPlatformSummary> mediaList = platformService.getFilteredCatalog(
+                currentUser.getId(),
+                userSubscriptions,
+                search,
+                mediaType,
+                platform,
+                accessType,
+                maxPrice,
+                onlyOwned,
+                leavingSoon,
+                sortBy
+        );
+        CatalogStats stats = platformService.computeCatalogStats(mediaList);
+
+        model.addAttribute("currentUser", currentUser);
+        model.addAttribute("supportedPlatforms", PlatformService.SUPPORTED_PLATFORMS);
+        model.addAttribute("accessTypes", PlatformService.ACCESS_TYPES);
+        model.addAttribute("userSubscriptions", userSubscriptions);
+        model.addAttribute("mediaList", mediaList);
+        model.addAttribute("totalResults", stats.totalResults());
+        model.addAttribute("ownedMatchesCount", stats.ownedMatchesCount());
+        model.addAttribute("leavingSoonCount", stats.leavingSoonCount());
+
+        model.addAttribute("search", search != null ? search.trim() : "");
+        model.addAttribute("mediaType", mediaType != null ? mediaType.trim() : "");
+        model.addAttribute("platform", platform != null ? platform.trim() : "");
+        model.addAttribute("accessType", accessType != null ? accessType.trim() : "");
+        model.addAttribute("maxPrice", maxPrice);
+        model.addAttribute("onlyOwned", onlyOwned);
+        model.addAttribute("leavingSoon", leavingSoon);
+        model.addAttribute("sortBy", (sortBy == null || sortBy.isBlank()) ? "owned_first" : sortBy.trim());
+
+        return "platforms/index";
+    }
+
+    @PostMapping("/subscriptions")
+    public String updateSubscriptions(@RequestParam(value = "platforms", required = false) List<String> platforms,
+                                      Principal principal,
+                                      RedirectAttributes redirectAttributes) {
+        User currentUser = getCurrentUser(principal);
+        List<String> canonicalPlatforms = platformService.canonicalizePlatforms(platforms);
+        platformService.saveUserSubscriptions(currentUser.getId(), canonicalPlatforms);
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Saved " + canonicalPlatforms.size() + " streaming subscription(s).");
+        return "redirect:/platforms";
+    }
+
+    @GetMapping("/media/{mediaId}")
+    public String showMediaAvailability(@PathVariable Long mediaId,
+                                        Principal principal,
+                                        Model model,
+                                        RedirectAttributes redirectAttributes) {
+        User currentUser = getCurrentUser(principal);
+        List<String> userSubscriptions = platformService.getUserSubscriptions(currentUser.getId());
+        Optional<MediaPlatformSummary> summaryOpt = platformService.getMediaDetail(mediaId, userSubscriptions);
+
+        if (summaryOpt.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Title not found.");
+            return "redirect:/platforms";
+        }
+
+        model.addAttribute("currentUser", currentUser);
+        model.addAttribute("summary", summaryOpt.get());
+        model.addAttribute("supportedPlatforms", PlatformService.SUPPORTED_PLATFORMS);
+        model.addAttribute("accessTypes", PlatformService.ACCESS_TYPES);
+        model.addAttribute("userSubscriptions", userSubscriptions);
+        return "platforms/detail";
+    }
+
+    @PostMapping("/media/{mediaId}/availability")
+    public String saveAvailability(@PathVariable Long mediaId,
+                                   @RequestParam String platformName,
+                                   @RequestParam String accessType,
+                                   @RequestParam(required = false) BigDecimal price,
+                                   @RequestParam(required = false)
+                                   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate leavingDate,
+                                   RedirectAttributes redirectAttributes) {
+        try {
+            platformService.upsertAvailability(mediaId, platformName, accessType, price, leavingDate);
+            redirectAttributes.addFlashAttribute("successMessage", "Streaming listing saved.");
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/platforms/media/" + mediaId;
+    }
+
+    @PostMapping("/media/{mediaId}/availability/{availabilityId}/delete")
+    public String deleteAvailability(@PathVariable Long mediaId,
+                                     @PathVariable Long availabilityId,
+                                     RedirectAttributes redirectAttributes) {
+        platformService.deleteAvailability(availabilityId, mediaId);
+        redirectAttributes.addFlashAttribute("successMessage", "Streaming listing removed.");
+        return "redirect:/platforms/media/" + mediaId;
+    }
+
+    private User getCurrentUser(Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            throw new IllegalStateException("Authenticated user not found");
+        }
+        return userRepository.findByEmail(UserRepository.normalizeEmail(principal.getName()))
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+    }
+}

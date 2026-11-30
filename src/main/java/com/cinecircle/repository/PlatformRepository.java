@@ -1,0 +1,238 @@
+package com.cinecircle.repository;
+
+import com.cinecircle.model.MediaItem;
+import com.cinecircle.model.MediaPlatformSummary;
+import com.cinecircle.model.StreamingAvailability;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Explicit SQL repository for Feature F2 ("Where to Watch" streaming availability &amp; user subscriptions).
+ */
+@Repository
+public class PlatformRepository {
+
+    private static final String BASE_MEDIA_AVAILABILITY_SELECT =
+            "SELECT m.id AS media_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
+                    + "m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                    + "sa.id AS sa_id, sa.platform_name, sa.access_type, sa.price, sa.leaving_date "
+                    + "FROM media_items m "
+                    + "LEFT JOIN streaming_availability sa ON sa.media_id = m.id ";
+
+    private static final ResultSetExtractor<List<MediaPlatformSummary>> MEDIA_SUMMARY_EXTRACTOR =
+            PlatformRepository::extractMediaSummaries;
+
+    private final JdbcTemplate jdbcTemplate;
+
+    public PlatformRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public List<String> findUserSubscriptions(Long userId) {
+        if (userId == null) {
+            return List.of();
+        }
+        String sql = "SELECT platform_name FROM user_subscriptions WHERE user_id = ? ORDER BY platform_name ASC";
+        return jdbcTemplate.query(sql, (rs, rowNum) -> rs.getString("platform_name"), userId);
+    }
+
+    @Transactional
+    public void replaceUserSubscriptions(Long userId, List<String> platformNames) {
+        if (userId == null) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM user_subscriptions WHERE user_id = ?", userId);
+
+        if (platformNames == null || platformNames.isEmpty()) {
+            return;
+        }
+        String[] cleanedPlatforms = platformNames.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .toArray(String[]::new);
+        if (cleanedPlatforms.length == 0) {
+            return;
+        }
+
+        String insertSql = "INSERT INTO user_subscriptions (user_id, platform_name) "
+                + "SELECT ?, UNNEST(?::text[]) "
+                + "ON CONFLICT (user_id, platform_name) DO NOTHING";
+
+        jdbcTemplate.update(insertSql, ps -> {
+            ps.setLong(1, userId);
+            Connection con = ps.getConnection();
+            ps.setArray(2, con.createArrayOf("text", cleanedPlatforms));
+        });
+    }
+
+    public List<MediaPlatformSummary> findAllMediaWithAvailability(String searchQuery, String mediaType) {
+        StringBuilder sql = new StringBuilder(BASE_MEDIA_AVAILABILITY_SELECT)
+                .append("WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+
+        if (searchQuery != null && !searchQuery.isBlank()) {
+            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ?)");
+            String pattern = "%" + searchQuery.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
+        }
+
+        if (mediaType != null && !mediaType.isBlank()) {
+            String normalizedType = mediaType.trim().toUpperCase(Locale.ROOT);
+            if ("MOVIE".equals(normalizedType)) {
+                sql.append(" AND UPPER(m.media_type) = 'MOVIE'");
+            } else if ("SERIES".equals(normalizedType) || "TV".equals(normalizedType)) {
+                sql.append(" AND UPPER(m.media_type) IN ('SERIES', 'TV')");
+            }
+        }
+
+        sql.append(" ORDER BY m.title ASC, sa.price ASC NULLS LAST, sa.platform_name ASC");
+
+        List<MediaPlatformSummary> results = jdbcTemplate.query(
+                sql.toString(),
+                MEDIA_SUMMARY_EXTRACTOR,
+                params.toArray()
+        );
+        return results != null ? results : List.of();
+    }
+
+    public Optional<MediaPlatformSummary> findMediaWithAvailabilityById(Long mediaId) {
+        if (mediaId == null) {
+            return Optional.empty();
+        }
+        String sql = BASE_MEDIA_AVAILABILITY_SELECT
+                + "WHERE m.id = ? "
+                + "ORDER BY m.title ASC, sa.price ASC NULLS LAST, sa.platform_name ASC";
+
+        List<MediaPlatformSummary> results = jdbcTemplate.query(sql, MEDIA_SUMMARY_EXTRACTOR, mediaId);
+        if (results == null || results.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(results.get(0));
+    }
+
+    @Transactional
+    public void upsertAvailability(Long mediaId,
+                                   String platformName,
+                                   String accessType,
+                                   BigDecimal price,
+                                   LocalDate leavingDate) {
+        if (mediaId == null || platformName == null || platformName.isBlank()) {
+            return;
+        }
+        String trimmedPlatform = platformName.trim();
+        String normalizedAccessType = (accessType == null || accessType.isBlank())
+                ? "SUBSCRIPTION"
+                : accessType.trim().toUpperCase(Locale.ROOT);
+        Date sqlLeavingDate = leavingDate != null ? Date.valueOf(leavingDate) : null;
+
+        String updateSql = "UPDATE streaming_availability "
+                + "SET platform_name = ?, price = ?, leaving_date = ? "
+                + "WHERE media_id = ? AND LOWER(platform_name) = LOWER(?) AND UPPER(access_type) = UPPER(?)";
+
+        int updatedRows = jdbcTemplate.update(
+                updateSql,
+                trimmedPlatform,
+                price,
+                sqlLeavingDate,
+                mediaId,
+                trimmedPlatform,
+                normalizedAccessType
+        );
+
+        if (updatedRows == 0) {
+            String insertSql = "INSERT INTO streaming_availability "
+                    + "(media_id, platform_name, access_type, price, leaving_date) "
+                    + "VALUES (?, ?, ?, ?, ?)";
+            jdbcTemplate.update(
+                    insertSql,
+                    mediaId,
+                    trimmedPlatform,
+                    normalizedAccessType,
+                    price,
+                    sqlLeavingDate
+            );
+        }
+    }
+
+    public void deleteAvailability(Long availabilityId, Long mediaId) {
+        if (availabilityId == null || mediaId == null) {
+            return;
+        }
+        jdbcTemplate.update(
+                "DELETE FROM streaming_availability WHERE id = ? AND media_id = ?",
+                availabilityId,
+                mediaId
+        );
+    }
+
+    private static List<MediaPlatformSummary> extractMediaSummaries(ResultSet rs) throws SQLException {
+        Map<Long, MediaPlatformSummary> summaryMap = new LinkedHashMap<>();
+        while (rs.next()) {
+            long mediaId = rs.getLong("media_id");
+            MediaPlatformSummary summary = summaryMap.get(mediaId);
+            if (summary == null) {
+                MediaItem media = mapMediaItem(rs, mediaId);
+                summary = new MediaPlatformSummary(media);
+                summaryMap.put(mediaId, summary);
+            }
+
+            long saId = rs.getLong("sa_id");
+            if (!rs.wasNull()) {
+                StreamingAvailability availability = mapStreamingAvailability(rs, saId, mediaId);
+                summary.getAvailabilities().add(availability);
+            }
+        }
+        return new ArrayList<>(summaryMap.values());
+    }
+
+    private static MediaItem mapMediaItem(ResultSet rs, long mediaId) throws SQLException {
+        MediaItem media = new MediaItem();
+        media.setId(mediaId);
+        media.setTmdbId(rs.getString("tmdb_id"));
+        media.setTitle(rs.getString("title"));
+        media.setMediaType(rs.getString("media_type"));
+        media.setGenre(rs.getString("genre"));
+        media.setCountry(rs.getString("country"));
+        media.setReleaseYear((Integer) rs.getObject("release_year"));
+        media.setRuntimeMinutes(rs.getInt("runtime_minutes"));
+        media.setVibeTags(rs.getString("vibe_tags"));
+        media.setPosterPath(rs.getString("poster_path"));
+        media.setOverview(rs.getString("overview"));
+        media.setFamilySafe(rs.getBoolean("is_family_safe"));
+        return media;
+    }
+
+    private static StreamingAvailability mapStreamingAvailability(ResultSet rs, long saId, long mediaId)
+            throws SQLException {
+        StreamingAvailability availability = new StreamingAvailability();
+        availability.setId(saId);
+        availability.setMediaId(mediaId);
+        availability.setPlatformName(rs.getString("platform_name"));
+        availability.setAccessType(rs.getString("access_type"));
+        availability.setPrice(rs.getBigDecimal("price"));
+        Date leavingSqlDate = rs.getDate("leaving_date");
+        if (leavingSqlDate != null) {
+            availability.setLeavingDate(leavingSqlDate.toLocalDate());
+        }
+        return availability;
+    }
+}
