@@ -4,48 +4,51 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Where to Watch — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f2-platforms.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
-    <main class="container f2-page">
-        <div th:if="${successMessage}" class="f2-flash f2-flash-success" th:text="${successMessage}"></div>
-        <div th:if="${errorMessage}" class="f2-flash f2-flash-error" th:text="${errorMessage}"></div>
+    <main class="cc-page f2-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
-        <header class="f2-header">
+        <header class="cc-page-header f2-header">
             <div class="f2-header-copy">
-                <h1>Where to Watch &mdash; Streaming Availability &amp; Price Tracker</h1>
-                <p class="f2-subtitle">
-                    Save your active streaming services, compare rent &amp; buy prices, and spot titles leaving soon.
+                <h1>Where to Watch</h1>
+                <p class="cc-page-subtitle">
+                    Save your active streaming services, compare rent and buy prices, and spot titles leaving soon.
                 </p>
             </div>
-            <div class="f2-stats-strip" aria-label="Streaming catalog summary">
-                <div class="f2-stat-pill">
-                    <span class="f2-stat-value" th:text="${totalResults}">0</span>
-                    <span class="f2-stat-label">Matching Titles</span>
+            <div class="cc-stat-strip f2-stats-strip" aria-label="Streaming catalog summary">
+                <div class="cc-stat-tile f2-stat-tile">
+                    <span class="cc-stat-value f2-stat-value" th:text="${totalResults}">0</span>
+                    <span class="cc-stat-label">Matching Titles</span>
                 </div>
-                <div class="f2-stat-pill f2-stat-pill-owned">
-                    <span class="f2-stat-value" th:text="${ownedMatchesCount}">0</span>
-                    <span class="f2-stat-label">On Your Subscriptions</span>
+                <div class="cc-stat-tile f2-stat-tile f2-stat-tile-owned">
+                    <span class="cc-stat-value f2-stat-value" th:text="${ownedMatchesCount}">0</span>
+                    <span class="cc-stat-label">On Your Plans</span>
                 </div>
-                <div class="f2-stat-pill f2-stat-pill-leaving">
-                    <span class="f2-stat-value" th:text="${leavingSoonCount}">0</span>
-                    <span class="f2-stat-label">Leaving Within 30 Days</span>
+                <div class="cc-stat-tile f2-stat-tile f2-stat-tile-leaving">
+                    <span class="cc-stat-value f2-stat-value" th:text="${leavingSoonCount}">0</span>
+                    <span class="cc-stat-label">Leaving &le; 30d</span>
                 </div>
             </div>
         </header>
 
-        <!-- Section 1: My Streaming Subscriptions -->
-        <section class="f2-panel" aria-labelledby="f2-subs-heading">
-            <div class="f2-panel-head">
-                <div>
-                    <h2 id="f2-subs-heading" class="f2-section-title">My Streaming Subscriptions</h2>
-                    <p class="f2-muted-note">Select the platforms you already pay for to highlight matching titles across CineCircle.</p>
+        <!-- Section 1: Compact My Streaming Subscriptions Chip-Toggle Bar -->
+        <section class="cc-panel f2-subs-bar" aria-labelledby="f2-subs-heading">
+            <div class="f2-subs-head">
+                <div class="f2-subs-title-group">
+                    <h2 id="f2-subs-heading" class="f2-subs-heading">My Streaming Subscriptions</h2>
+                    <span class="f2-saved-count"
+                          th:text="${userSubscriptions != null ? #lists.size(userSubscriptions) : 0} + ' active'">0 active</span>
                 </div>
-                <span class="f2-saved-count"
-                      th:text="${userSubscriptions != null ? #lists.size(userSubscriptions) : 0} + ' active'">0 active</span>
+                <p class="f2-muted-note">Toggle platforms you pay for to highlight matching titles across CineCircle.</p>
             </div>
 
             <form th:action="@{/platforms/subscriptions}" method="post" class="f2-subs-form">
@@ -59,29 +62,35 @@
                     </label>
                 </div>
                 <div class="f2-subs-actions">
-                    <button type="submit" class="f2-btn f2-btn-primary">Save My Subscriptions</button>
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Save My Subscriptions</button>
                 </div>
             </form>
         </section>
 
-        <!-- Section 2: Smart Availability & Price Filter Bar -->
-        <section class="f2-panel" aria-labelledby="f2-filter-heading">
+        <!-- Section 2: Compact Filter & Sort Toolbar -->
+        <section class="cc-panel f2-filter-bar" aria-labelledby="f2-filter-heading">
             <h2 id="f2-filter-heading" class="f2-sr-only">Filter streaming availability</h2>
             <form th:action="@{/platforms}" method="get" class="f2-filter-form">
                 <div class="f2-filter-grid">
                     <div class="f2-field f2-field-wide">
                         <label for="f2-search">Title or Genre</label>
-                        <input id="f2-search"
-                               type="text"
-                               name="search"
-                               class="f2-input"
-                               th:value="${search}"
-                               placeholder="Search by title or genre...">
+                        <div class="f2-search-wrap">
+                            <svg class="f2-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input id="f2-search"
+                                   type="text"
+                                   name="search"
+                                   class="cc-input f2-input f2-input-search"
+                                   th:value="${search}"
+                                   placeholder="Search title or genre...">
+                        </div>
                     </div>
 
                     <div class="f2-field">
                         <label for="f2-media-type">Type</label>
-                        <select id="f2-media-type" name="mediaType" class="f2-select">
+                        <select id="f2-media-type" name="mediaType" class="cc-select f2-select">
                             <option value="" th:selected="${#strings.isEmpty(mediaType)}">All</option>
                             <option value="MOVIE" th:selected="${#strings.equalsIgnoreCase(mediaType, 'MOVIE')}">Movie</option>
                             <option value="SERIES" th:selected="${#strings.equalsIgnoreCase(mediaType, 'SERIES') or #strings.equalsIgnoreCase(mediaType, 'TV')}">Series</option>
@@ -90,7 +99,7 @@
 
                     <div class="f2-field">
                         <label for="f2-platform">Platform</label>
-                        <select id="f2-platform" name="platform" class="f2-select">
+                        <select id="f2-platform" name="platform" class="cc-select f2-select">
                             <option value="" th:selected="${#strings.isEmpty(platform)}">All Platforms</option>
                             <option th:each="plat : ${supportedPlatforms}"
                                     th:value="${plat}"
@@ -101,7 +110,7 @@
 
                     <div class="f2-field">
                         <label for="f2-access-type">Access</label>
-                        <select id="f2-access-type" name="accessType" class="f2-select">
+                        <select id="f2-access-type" name="accessType" class="cc-select f2-select">
                             <option value="" th:selected="${#strings.isEmpty(accessType)}">All Access</option>
                             <option th:each="at : ${accessTypes}"
                                     th:value="${at}"
@@ -115,16 +124,16 @@
                         <input id="f2-max-price"
                                type="number"
                                name="maxPrice"
-                               class="f2-input"
+                               class="cc-input f2-input f2-mono"
                                step="0.50"
                                min="0"
                                th:value="${maxPrice}"
-                               placeholder="e.g. 4.99">
+                               placeholder="4.99">
                     </div>
 
                     <div class="f2-field">
                         <label for="f2-sort-by">Sort By</label>
-                        <select id="f2-sort-by" name="sortBy" class="f2-select">
+                        <select id="f2-sort-by" name="sortBy" class="cc-select f2-select">
                             <option value="owned_first" th:selected="${#strings.equalsIgnoreCase(sortBy, 'owned_first')}">My Services First</option>
                             <option value="cheapest" th:selected="${#strings.equalsIgnoreCase(sortBy, 'cheapest')}">Cheapest Rent / Buy</option>
                             <option value="leaving_soon" th:selected="${#strings.equalsIgnoreCase(sortBy, 'leaving_soon')}">Leaving Soonest</option>
@@ -152,71 +161,72 @@
                     </div>
 
                     <div class="f2-filter-actions">
-                        <button type="submit" class="f2-btn f2-btn-primary">Apply Filters</button>
-                        <a th:href="@{/platforms}" class="f2-btn f2-btn-secondary">Reset</a>
+                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Apply Filters</button>
+                        <a th:href="@{/platforms}" class="cc-btn cc-btn-ghost cc-btn-sm">Reset</a>
                     </div>
                 </div>
             </form>
         </section>
 
-        <!-- Section 3: Responsive Media Availability Grid -->
+        <!-- Section 3: High-Density Media Availability Grid -->
         <section class="f2-section" aria-label="Streaming availability catalog">
             <div th:if="${onlyOwned and (userSubscriptions == null or #lists.isEmpty(userSubscriptions))}"
-                 class="f2-flash"
-                 role="status"
-                 style="background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.45); color: #c7d2fe;">
+                 class="cc-flash cc-flash-info"
+                 role="status">
                 You enabled <strong>Only My Subscriptions</strong>, but you currently have 0 saved subscriptions.
                 Check your platforms in <strong>My Streaming Subscriptions</strong> above and click
                 <strong>Save My Subscriptions</strong> to see matching titles.
             </div>
 
-            <div th:if="${#lists.isEmpty(mediaList)}" class="f2-empty-card">
-                <h2>No Titles Match Your Current Filters</h2>
+            <div th:if="${#lists.isEmpty(mediaList)}" class="cc-empty-state">
+                <h3>No Titles Match Your Current Filters</h3>
                 <p>Try clearing some availability filters, raising your max price, or importing more movies and series from TMDB.</p>
                 <div class="f2-empty-actions">
-                    <a th:href="@{/platforms}" class="f2-btn f2-btn-primary">Reset Filters</a>
-                    <a th:href="@{/tmdb/search}" class="f2-btn f2-btn-secondary">Import Titles from TMDB</a>
+                    <a th:href="@{/platforms}" class="cc-btn cc-btn-primary cc-btn-sm">Reset Filters</a>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">Import Titles from TMDB</a>
                 </div>
             </div>
 
             <div th:if="${!#lists.isEmpty(mediaList)}" class="f2-media-grid">
-                <article class="f2-media-card" th:each="summary : ${mediaList}">
-                    <a th:href="@{/platforms/media/{id}(id=${summary.media.id})}" class="f2-poster-wrap">
+                <article class="cc-poster-card f2-media-card" th:each="summary : ${mediaList}">
+                    <a th:href="@{/platforms/media/{id}(id=${summary.media.id})}" class="cc-poster-frame f2-poster-wrap">
                         <img th:if="${summary.resolvedPosterUrl != null}"
                              th:src="${summary.resolvedPosterUrl}"
                              th:alt="${summary.media.title}"
                              loading="lazy"
                              decoding="async"
                              onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
-                        <div class="f2-poster-fallback"
+                        <div class="cc-poster-fallback"
                              th:style="${summary.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
-                            <span class="f2-poster-initials"
+                            <span class="cc-poster-initials"
                                   th:text="${#strings.isEmpty(summary.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(summary.media.title, 0, #strings.length(summary.media.title) >= 2 ? 2 : 1))}">CC</span>
-                            <span class="f2-poster-kicker" th:text="${summary.media.mediaType}">MOVIE</span>
-                            <span class="f2-poster-fallback-title" th:text="${summary.media.title}">Title</span>
+                            <span class="cc-poster-fallback-type" th:text="${summary.media.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${summary.media.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span class="cc-badge" th:text="${summary.media.mediaType}">MOVIE</span>
+                            <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
+                            <span class="f2-leaving-badge"
+                                  th:if="${summary.soonestLeavingDays != null and summary.soonestLeavingDays <= 30}"
+                                  th:text="'Leaving ' + ${summary.soonestLeavingDays} + 'd'">Leaving 5d</span>
                         </div>
                     </a>
 
-                    <div class="f2-card-body">
-                        <div class="f2-badge-row">
-                            <span class="f2-type-badge" th:text="${summary.media.mediaType}">MOVIE</span>
-                            <span class="f2-owned-highlight" th:if="${summary.matchesUserSubscription}">Included in Your Plan</span>
-                            <span class="f2-leaving-badge"
-                                  th:if="${summary.soonestLeavingDays != null and summary.soonestLeavingDays <= 30}"
-                                  th:text="'Leaving in ' + ${summary.soonestLeavingDays} + 'd'">Leaving in 5d</span>
-                        </div>
-
-                        <h3 class="f2-card-title">
+                    <div class="cc-poster-body f2-card-body">
+                        <h3 class="cc-poster-title f2-card-title">
                             <a th:href="@{/platforms/media/{id}(id=${summary.media.id})}"
                                th:text="${summary.media.title}">Title</a>
                         </h3>
 
-                        <p class="f2-card-meta">
+                        <p class="cc-poster-meta f2-card-meta">
                             <span th:if="${summary.media.releaseYear != null}" th:text="${summary.media.releaseYear}">2020</span>
                             <span th:if="${summary.media.releaseYear != null}"> &bull; </span>
                             <span th:text="${summary.media.runtimeMinutes} + ' min'">120 min</span>
-                            <span> &bull; </span>
-                            <span th:text="${summary.media.genre}">Genre</span>
+                            <span th:if="${summary.media.genre != null and !#strings.isEmpty(summary.media.genre)}">
+                                &bull; <span th:text="${summary.media.genre}">Genre</span>
+                            </span>
                         </p>
 
                         <div class="f2-platform-list">
@@ -247,8 +257,8 @@
 
                         <div class="f2-card-actions">
                             <a th:href="@{/platforms/media/{id}(id=${summary.media.id})}"
-                               class="f2-btn f2-btn-secondary f2-btn-full">
-                                Manage Availability &amp; Prices &rarr;
+                               class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                                Availability &amp; Prices &rarr;
                             </a>
                         </div>
                     </div>
