@@ -4,22 +4,83 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
-    <main class="auth-container">
-        <h2>Sign In to CineCircle</h2>
-        <p th:if="${param.error}" class="alert-error">Invalid email or password.</p>
-        <p th:if="${param.registered}" class="alert-success">Account created! You can now log in.</p>
-        <form th:action="@{/login}" method="post" class="auth-form">
-            <label for="login-email">Email</label>
-            <input id="login-email" type="email" name="username" required placeholder="ayman@cinecircle.com">
-            <label for="login-password">Password</label>
-            <input id="login-password" type="password" name="password" required placeholder="password123">
-            <button type="submit" class="btn-primary full-width">Login</button>
-        </form>
-        <p class="auth-footer">New here? <a th:href="@{/register}">Create an account</a></p>
+
+    <main class="cc-auth-layout">
+        <section class="cc-auth-showcase" aria-label="About CineCircle">
+            <h1>Your cinema circle, synced in one place.</h1>
+            <p class="cc-auth-lead">
+                Pick up right where your watchlist, episode checkpoints, and group watch-parties left off.
+            </p>
+
+            <ul class="cc-auth-pillars">
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="7" width="20" height="14" rx="2"></rect>
+                            <polyline points="17 2 12 7 7 2"></polyline>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>Where to Watch &amp; Leaving Soon</strong>
+                        <span>Match titles against your active subscriptions and compare rent or buy pricing.</span>
+                    </div>
+                </li>
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>Episode Checkpoints &amp; Binge Pace</strong>
+                        <span>Sync seasons from TMDB, calculate daily pacing, and keep discussions spoiler-locked.</span>
+                    </div>
+                </li>
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>Taste-Match &amp; Group Lobbies</strong>
+                        <span>Compare compatibility with friends and settle tonight's pick without endless scrolling.</span>
+                    </div>
+                </li>
+            </ul>
+        </section>
+
+        <section class="cc-auth-panel" aria-labelledby="cc-login-heading">
+            <h2 id="cc-login-heading">Sign In to CineCircle</h2>
+            <p class="cc-auth-sub">Enter your CineCircle credentials to continue.</p>
+
+            <p th:if="${param.error}" class="cc-flash cc-flash-error" role="alert">Invalid email or password.</p>
+            <p th:if="${param.registered}" class="cc-flash cc-flash-success" role="status">Account created! You can now log in.</p>
+
+            <form th:action="@{/login}" method="post" class="cc-auth-form">
+                <div class="cc-field">
+                    <label for="login-email">Email</label>
+                    <input id="login-email" class="cc-input" type="email" name="username" required placeholder="ayman@cinecircle.com">
+                </div>
+                <div class="cc-field">
+                    <label for="login-password">Password</label>
+                    <input id="login-password" class="cc-input" type="password" name="password" required placeholder="password123">
+                </div>
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-full">Login</button>
+            </form>
+
+            <p class="cc-auth-footer">New here? <a th:href="@{/register}">Create an account</a></p>
+        </section>
     </main>
 </body>
 </html>

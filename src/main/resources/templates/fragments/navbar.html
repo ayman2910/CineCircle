@@ -3,7 +3,7 @@
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <body>
 <div th:fragment="navbar" class="cc-nav-shell">
-    <nav class="navbar">
+    <nav class="navbar" aria-label="Primary navigation">
         <div class="nav-brand">
             <button type="button"
                     id="ccSidebarToggle"
@@ -12,14 +12,25 @@
                     aria-controls="ccSidebar"
                     aria-expanded="false"
                     aria-label="Open navigation menu">
-                <span class="cc-nav-toggle-bars" aria-hidden="true">
-                    <span></span>
-                    <span></span>
-                    <span></span>
-                </span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="15" y2="17"></line>
+                </svg>
             </button>
-            <a th:href="@{/}">CineCircle</a>
+            <a th:href="@{/}">
+                <span class="cc-brand-mark" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                        <line x1="7.5" y1="4" x2="7.5" y2="20"></line>
+                        <line x1="16.5" y1="4" x2="16.5" y2="20"></line>
+                        <polygon points="10.5,9.5 15,12 10.5,14.5" fill="currentColor" stroke="none"></polygon>
+                    </svg>
+                </span>
+                <span>CineCircle</span>
+            </a>
         </div>
+
         <ul class="nav-links">
             <li><a th:href="@{/}">Catalog</a></li>
             <li><a th:href="@{/recommender}">Tonight's Pick</a></li>
@@ -28,16 +39,20 @@
             <li><a th:href="@{/clubs}">Clubs</a></li>
             <li><a th:href="@{/stats}">Watch-Wrapped</a></li>
         </ul>
+
         <div class="nav-auth">
             <div sec:authorize="isAuthenticated()" class="user-badge">
-                <span sec:authentication="name"></span>
+                <span class="cc-user-chip">
+                    <span class="cc-user-chip-dot" aria-hidden="true"></span>
+                    <span class="cc-user-chip-name" sec:authentication="name">user@cinecircle.com</span>
+                </span>
                 <form th:action="@{/logout}" method="post" style="display:inline;">
-                    <button type="submit" class="btn-outline">Logout</button>
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Logout</button>
                 </form>
             </div>
-            <div sec:authorize="isAnonymous()">
-                <a th:href="@{/login}" class="btn-primary">Login</a>
-                <a th:href="@{/register}" class="btn-outline">Sign Up</a>
+            <div sec:authorize="isAnonymous()" class="cc-toolbar-group">
+                <a th:href="@{/login}" class="cc-btn cc-btn-primary cc-btn-sm">Login</a>
+                <a th:href="@{/register}" class="cc-btn cc-btn-ghost cc-btn-sm">Sign Up</a>
             </div>
         </div>
     </nav>
@@ -54,26 +69,45 @@
            aria-hidden="true">
         <div class="cc-sidebar-header">
             <div class="cc-sidebar-identity">
-                <span class="cc-sidebar-brand">CineCircle</span>
+                <span class="cc-sidebar-brand-row">
+                    <span class="cc-brand-mark" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                            <line x1="7.5" y1="4" x2="7.5" y2="20"></line>
+                            <line x1="16.5" y1="4" x2="16.5" y2="20"></line>
+                        </svg>
+                    </span>
+                    <span class="cc-sidebar-brand">CineCircle</span>
+                </span>
                 <span class="cc-sidebar-user" sec:authentication="name">user@cinecircle.com</span>
             </div>
             <button type="button"
                     id="ccSidebarClose"
                     class="cc-sidebar-close"
-                    aria-label="Close navigation menu">&times;</button>
+                    aria-label="Close navigation menu">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
         </div>
 
         <nav class="cc-sidebar-nav" aria-label="CineCircle feature sections">
             <details class="cc-sidebar-group" open>
                 <summary class="cc-sidebar-group-title">Explore &amp; Discovery</summary>
                 <ul class="cc-sidebar-list">
-                    <li><a th:href="@{/}" class="cc-sidebar-link"><span>Home</span></a></li>
-                    <li><a th:href="@{/tmdb/search}" class="cc-sidebar-link"><span>Search &amp; Import TMDB</span></a></li>
-                    <li><a th:href="@{/catalog}" class="cc-sidebar-link"><span>Catalog</span></a></li>
-                    <li><a th:href="@{/platforms}" class="cc-sidebar-link"><span>Where to Watch</span></a></li>
-                    <li><a th:href="@{/tonights-pick}" class="cc-sidebar-link"><span>Tonight's Pick</span></a></li>
-                    <li><a th:href="@{/watchlist}" class="cc-sidebar-link"><span>Smart Watchlist</span></a></li>
-                    <li><a th:href="@{/franchises}" class="cc-sidebar-link"><span>Franchise Guides</span></a></li>
+                    <li><a th:href="@{/}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Home</span></a></li>
+                    <li><a th:href="@{/tmdb/search}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Search &amp; Import TMDB</span></a></li>
+                    <li><a th:href="@{/catalog}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Catalog</span></a></li>
+                    <li>
+                        <a th:href="@{/platforms}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Where to Watch</span>
+                            <span class="cc-sidebar-pill">Live</span>
+                        </a>
+                    </li>
+                    <li><a th:href="@{/tonights-pick}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Tonight's Pick</span></a></li>
+                    <li><a th:href="@{/watchlist}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Smart Watchlist</span></a></li>
+                    <li><a th:href="@{/franchises}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Franchise Guides</span></a></li>
                 </ul>
             </details>
 
@@ -82,35 +116,35 @@
                 <ul class="cc-sidebar-list">
                     <li>
                         <a th:href="@{/episodes}" class="cc-sidebar-link">
-                            <span>Episode Tracker</span>
+                            <span class="cc-sidebar-link-label">Episode Tracker</span>
                             <span class="cc-sidebar-pill">Live</span>
                         </a>
                     </li>
-                    <li><a th:href="@{/reviews}" class="cc-sidebar-link"><span>Ratings &amp; Reviews</span></a></li>
-                    <li><a th:href="@{/diary}" class="cc-sidebar-link"><span>Watch Diary</span></a></li>
-                    <li><a th:href="@{/lists}" class="cc-sidebar-link"><span>Ranked &amp; Tier Lists</span></a></li>
-                    <li><a th:href="@{/watch-wrapped}" class="cc-sidebar-link"><span>Watch-Wrapped</span></a></li>
+                    <li><a th:href="@{/reviews}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Ratings &amp; Reviews</span></a></li>
+                    <li><a th:href="@{/diary}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Watch Diary</span></a></li>
+                    <li><a th:href="@{/lists}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Ranked &amp; Tier Lists</span></a></li>
+                    <li><a th:href="@{/watch-wrapped}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Watch-Wrapped</span></a></li>
                 </ul>
             </details>
 
             <details class="cc-sidebar-group" open>
                 <summary class="cc-sidebar-group-title">Social &amp; Watch-Party</summary>
                 <ul class="cc-sidebar-list">
-                    <li><a th:href="@{/taste-match}" class="cc-sidebar-link"><span>Taste-Match</span></a></li>
-                    <li><a th:href="@{/lobby}" class="cc-sidebar-link"><span>Group Picker Lobby</span></a></li>
-                    <li><a th:href="@{/social}" class="cc-sidebar-link"><span>Friend Feed &amp; Requests</span></a></li>
-                    <li><a th:href="@{/buddy-watch}" class="cc-sidebar-link"><span>Buddy-Watch</span></a></li>
-                    <li><a th:href="@{/advisories}" class="cc-sidebar-link"><span>Family Advisories</span></a></li>
+                    <li><a th:href="@{/taste-match}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Taste-Match</span></a></li>
+                    <li><a th:href="@{/lobby}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Group Picker Lobby</span></a></li>
+                    <li><a th:href="@{/social}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Friend Feed &amp; Requests</span></a></li>
+                    <li><a th:href="@{/buddy-watch}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Buddy-Watch</span></a></li>
+                    <li><a th:href="@{/advisories}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Family Advisories</span></a></li>
                 </ul>
             </details>
 
             <details class="cc-sidebar-group" open>
                 <summary class="cc-sidebar-group-title">Community &amp; Clubs</summary>
                 <ul class="cc-sidebar-list">
-                    <li><a th:href="@{/discussions}" class="cc-sidebar-link"><span>Spoiler-Safe Discussions</span></a></li>
-                    <li><a th:href="@{/clubs}" class="cc-sidebar-link"><span>Movie Clubs</span></a></li>
-                    <li><a th:href="@{/brackets}" class="cc-sidebar-link"><span>Showdown Brackets</span></a></li>
-                    <li><a th:href="@{/challenges}" class="cc-sidebar-link"><span>Watch Challenges</span></a></li>
+                    <li><a th:href="@{/discussions}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Spoiler-Safe Discussions</span></a></li>
+                    <li><a th:href="@{/clubs}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Movie Clubs</span></a></li>
+                    <li><a th:href="@{/brackets}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Showdown Brackets</span></a></li>
+                    <li><a th:href="@{/challenges}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Watch Challenges</span></a></li>
                 </ul>
             </details>
         </nav>

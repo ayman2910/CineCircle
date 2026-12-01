@@ -1,43 +1,101 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CineCircle — Discover, Match &amp; Watch</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
-    <main class="container">
-        <header class="hero">
-            <h1>CineCircle</h1>
-            <p>End movie-night indecision. Filter by vibe, match tastes with friends, and discuss shows spoiler-free.</p>
+    <main class="cc-page">
+        <header class="cc-home-hero">
+            <div class="cc-home-hero-copy">
+                <h1>End movie-night indecision.</h1>
+                <p>Filter by vibe, compare streaming availability, track series progress, and discuss shows spoiler-free with your circle.</p>
+            </div>
+
+            <div class="cc-home-hero-aside">
+                <div class="cc-home-hero-actions">
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-primary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <span>Search &amp; Import TMDB</span>
+                    </a>
+                    <a th:href="@{/register}" class="cc-btn cc-btn-ghost" sec:authorize="isAnonymous()">Create Free Account</a>
+                </div>
+
+                <nav class="cc-quick-jumps" sec:authorize="isAuthenticated()" aria-label="Quick feature shortcuts">
+                    <a th:href="@{/platforms}" class="cc-pill">Where to Watch</a>
+                    <a th:href="@{/episodes}" class="cc-pill">Episode Tracker</a>
+                    <a th:href="@{/watchlist}" class="cc-pill">Smart Watchlist</a>
+                    <a th:href="@{/lobby}" class="cc-pill">Group Lobby</a>
+                </nav>
+            </div>
         </header>
 
-        <section>
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
-                <h2 class="section-title" style="margin-bottom: 0;">Featured Catalog</h2>
-                <a th:href="@{/tmdb/search}" class="btn-primary">Search &amp; Import from TMDB</a>
-            </div>
-            <div class="media-grid">
-                <div class="media-card" th:each="item : ${mediaList}">
-                    <img th:src="${item.posterPath != null and !#strings.isEmpty(item.posterPath) ? (#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)) : 'https://via.placeholder.com/300x450/1e293b/94a3b8?text=Poster'}"
-                         th:alt="${item.title}"
-                         loading="lazy"
-                         decoding="async"
-                         onerror="this.onerror=null; this.src='https://via.placeholder.com/300x450/1e293b/94a3b8?text=Poster';"/>
-                    <div class="card-body">
-                        <span class="badge" th:text="${item.mediaType}">MOVIE</span>
-                        <span class="badge safe" th:if="${item.familySafe}">Family Safe</span>
-                        <h3 th:text="${item.title}">Title</h3>
-                        <p class="meta">
-                            <span th:text="${item.genre}">Genre</span> &bull;
-                            <span th:text="${item.runtimeMinutes} + ' min'">120 min</span>
-                        </p>
-                        <p class="vibes" th:text="${item.vibeTags}">Vibes</p>
-                    </div>
+        <section aria-labelledby="cc-featured-heading">
+            <div class="cc-toolbar">
+                <div class="cc-toolbar-group">
+                    <h2 id="cc-featured-heading" class="cc-section-title">Featured Catalog</h2>
+                    <span class="cc-badge cc-mono"
+                          th:text="${mediaList != null ? #lists.size(mediaList) : 0} + ' titles'">0 titles</span>
                 </div>
+                <a th:href="@{/platforms}" class="cc-pill" sec:authorize="isAuthenticated()">Compare Streaming Plans &rarr;</a>
+            </div>
+
+            <div th:if="${mediaList == null or #lists.isEmpty(mediaList)}" class="cc-empty-state">
+                <h3>Your Circle Catalog Is Empty</h3>
+                <p>Import movies and TV series directly from TMDB to start tracking episodes, streaming availability, and taste matches.</p>
+                <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-primary">Import Titles from TMDB</a>
+            </div>
+
+            <div th:if="${mediaList != null and !#lists.isEmpty(mediaList)}" class="cc-poster-grid">
+                <article class="cc-poster-card" th:each="item : ${mediaList}">
+                    <div class="cc-poster-frame">
+                        <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
+                             th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
+                             th:alt="${item.title}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${item.posterPath != null and !#strings.isEmpty(item.posterPath)} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span class="cc-badge" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-badge cc-badge-safe" th:if="${item.familySafe}">Family Safe</span>
+                        </div>
+                    </div>
+
+                    <div class="cc-poster-body">
+                        <h3 class="cc-poster-title" th:text="${item.title}">Title</h3>
+                        <p class="cc-poster-meta">
+                            <span th:if="${item.releaseYear != null}" th:text="${item.releaseYear}">2024</span>
+                            <span th:if="${item.releaseYear != null}"> &bull; </span>
+                            <span th:text="${item.runtimeMinutes} + ' min'">120 min</span>
+                            <span th:if="${item.genre != null and !#strings.isEmpty(item.genre)}">
+                                &bull; <span th:text="${item.genre}">Drama</span>
+                            </span>
+                        </p>
+                        <p class="cc-poster-vibes"
+                           th:if="${item.vibeTags != null and !#strings.isEmpty(item.vibeTags)}"
+                           th:text="${item.vibeTags}">Vibes</p>
+                    </div>
+                </article>
             </div>
         </section>
     </main>

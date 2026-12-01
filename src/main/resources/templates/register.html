@@ -4,22 +4,84 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign Up — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
-    <main class="auth-container">
-        <h2>Join CineCircle</h2>
-        <p th:if="${error}" class="alert-error" th:text="${error}"></p>
-        <form th:action="@{/register}" method="post" class="auth-form">
-            <label for="register-name">Full Name</label>
-            <input id="register-name" type="text" name="name" required placeholder="Your Name">
-            <label for="register-email">Email</label>
-            <input id="register-email" type="email" name="email" required placeholder="you@example.com">
-            <label for="register-password">Password</label>
-            <input id="register-password" type="password" name="password" required minlength="6">
-            <button type="submit" class="btn-primary full-width">Create Account</button>
-        </form>
+
+    <main class="cc-auth-layout">
+        <section class="cc-auth-showcase" aria-label="Why join CineCircle">
+            <h1>Build your watchlist, clubs, and binge pace.</h1>
+            <p class="cc-auth-lead">
+                Create a free CineCircle account to track every title across your streaming plans and watch with friends.
+            </p>
+
+            <ul class="cc-auth-pillars">
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>5-Category Breakdown Reviews</strong>
+                        <span>Score Story, Acting, Visuals, Music, and Rewatch Value to power your Taste-Match profile.</span>
+                    </div>
+                </li>
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>Spoiler-Locked Episode Threads</strong>
+                        <span>Only see discussions up to the exact season and episode checkpoint you have watched.</span>
+                    </div>
+                </li>
+                <li class="cc-auth-pillar">
+                    <span class="cc-auth-pillar-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </span>
+                    <div>
+                        <strong>Watch-Wrapped &amp; Seasonal Challenges</strong>
+                        <span>Track hours watched, top genres, and unlock badges with your movie clubs.</span>
+                    </div>
+                </li>
+            </ul>
+        </section>
+
+        <section class="cc-auth-panel" aria-labelledby="cc-register-heading">
+            <h2 id="cc-register-heading">Join CineCircle</h2>
+            <p class="cc-auth-sub">Set up your account in seconds.</p>
+
+            <p th:if="${error}" class="cc-flash cc-flash-error" role="alert" th:text="${error}"></p>
+
+            <form th:action="@{/register}" method="post" class="cc-auth-form">
+                <div class="cc-field">
+                    <label for="register-name">Full Name</label>
+                    <input id="register-name" class="cc-input" type="text" name="name" required placeholder="Your Name">
+                </div>
+                <div class="cc-field">
+                    <label for="register-email">Email</label>
+                    <input id="register-email" class="cc-input" type="email" name="email" required placeholder="you@example.com">
+                </div>
+                <div class="cc-field">
+                    <label for="register-password">Password</label>
+                    <input id="register-password" class="cc-input" type="password" name="password" required minlength="6" placeholder="At least 6 characters">
+                </div>
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-full">Create Account</button>
+            </form>
+
+            <p class="cc-auth-footer">Already have an account? <a th:href="@{/login}">Sign in</a></p>
+        </section>
     </main>
 </body>
 </html>

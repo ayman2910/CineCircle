@@ -4,75 +4,101 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Search &amp; Import from TMDB — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/tmdb-search.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
-    <main class="container">
-        <header class="tmdb-header">
+    <main class="cc-page tmdb-page">
+        <header class="cc-page-header tmdb-header">
             <div>
                 <h1>Search &amp; Import from TMDB</h1>
-                <p>Find any movie or TV series live on TMDB and add it directly to the CineCircle catalog.</p>
+                <p class="cc-page-subtitle">Find any movie or TV series live on TMDB and add it directly to the CineCircle catalog.</p>
             </div>
-            <a th:href="@{/}" class="btn-outline">&larr; Back to Catalog</a>
+            <a th:href="@{/}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Catalog</a>
         </header>
 
-        <form th:action="@{/tmdb/search}" method="get" class="tmdb-search-bar">
-            <input type="text"
-                   name="q"
-                   th:value="${q}"
-                   placeholder="Search movies or TV series (e.g., Interstellar, Breaking Bad)..."
-                   aria-label="Search query"
-                   required>
-            <select name="type" aria-label="Media type">
-                <option value="ALL" th:selected="${type == 'ALL'}">All</option>
-                <option value="MOVIE" th:selected="${type == 'MOVIE'}">Movies</option>
-                <option value="TV" th:selected="${type == 'TV'}">TV Series</option>
-            </select>
-            <button type="submit" class="btn-primary">Search TMDB</button>
+        <form th:action="@{/tmdb/search}" method="get" class="tmdb-search-bar" role="search">
+            <div class="tmdb-search-input-wrap">
+                <svg class="tmdb-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text"
+                       name="q"
+                       class="tmdb-search-input"
+                       th:value="${q}"
+                       placeholder="Search movies or TV series (e.g., Interstellar, Breaking Bad)..."
+                       aria-label="Search query"
+                       required>
+            </div>
+            <div class="tmdb-search-controls">
+                <select name="type" class="tmdb-type-select" aria-label="Media type">
+                    <option value="ALL" th:selected="${type == 'ALL'}">All Types</option>
+                    <option value="MOVIE" th:selected="${type == 'MOVIE'}">Movies</option>
+                    <option value="TV" th:selected="${type == 'TV'}">TV Series</option>
+                </select>
+                <button type="submit" class="cc-btn cc-btn-primary tmdb-search-submit">Search TMDB</button>
+            </div>
         </form>
 
-        <div th:if="${successMessage}" class="tmdb-flash tmdb-flash-success" th:text="${successMessage}"></div>
-        <div th:if="${infoMessage}" class="tmdb-flash tmdb-flash-info" th:text="${infoMessage}"></div>
-        <div th:if="${errorMessage}" class="tmdb-flash tmdb-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-warning" th:text="${infoMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
-        <section th:if="${#strings.isEmpty(q)}" class="tmdb-empty-state">
-            <p>Enter a movie or TV series title above to search TMDB live.</p>
+        <section th:if="${#strings.isEmpty(q)}" class="cc-empty-state">
+            <h3>Search the Live TMDB Catalog</h3>
+            <p>Enter a movie or TV series title above to inspect posters, release years, and overviews before importing into CineCircle.</p>
         </section>
 
-        <section th:if="${!#strings.isEmpty(q) and #lists.isEmpty(results)}" class="tmdb-empty-state">
+        <section th:if="${!#strings.isEmpty(q) and #lists.isEmpty(results)}" class="cc-empty-state">
+            <h3>No Matching Titles Found</h3>
             <p>No matching movies or TV series found on TMDB for &ldquo;<span th:text="${q}">query</span>&rdquo;.</p>
         </section>
 
-        <section th:if="${!#lists.isEmpty(results)}">
-            <p class="tmdb-results-count">
-                Showing <span th:text="${#lists.size(results)}">0</span> results for
-                &ldquo;<span th:text="${q}">query</span>&rdquo;
-            </p>
+        <section th:if="${!#lists.isEmpty(results)}" aria-labelledby="tmdb-results-heading">
+            <div class="cc-toolbar">
+                <div class="cc-toolbar-group">
+                    <h2 id="tmdb-results-heading" class="cc-section-title">Search Results</h2>
+                    <span class="cc-badge cc-mono" th:text="${#lists.size(results)} + ' found'">0 found</span>
+                </div>
+                <p class="tmdb-results-count">
+                    Query: &ldquo;<span th:text="${q}">query</span>&rdquo;
+                </p>
+            </div>
+
             <div class="tmdb-grid">
-                <article class="tmdb-card" th:each="item : ${results}">
-                    <div class="tmdb-poster-wrap">
+                <article class="cc-poster-card tmdb-card" th:each="item : ${results}">
+                    <div class="cc-poster-frame">
                         <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
                              th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
                              th:alt="${item.title}"
                              loading="lazy"
                              decoding="async"
                              onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
-                        <div class="poster-placeholder"
+                        <div class="cc-poster-fallback"
                              th:style="${item.posterPath != null and !#strings.isEmpty(item.posterPath)} ? 'display:none;' : 'display:flex;'">
-                            <span>No Poster</span>
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span class="cc-badge" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-badge cc-badge-accent cc-mono"
+                                  th:if="${item.releaseYear != null}"
+                                  th:text="${item.releaseYear}">2024</span>
                         </div>
                     </div>
 
-                    <div class="tmdb-card-body">
-                        <div class="tmdb-badges">
-                            <span class="badge" th:text="${item.mediaType}">MOVIE</span>
-                            <span class="badge badge-year" th:if="${item.releaseYear != null}" th:text="${item.releaseYear}">2024</span>
-                        </div>
-
-                        <h3 class="tmdb-card-title" th:text="${item.title}">Title</h3>
+                    <div class="cc-poster-body tmdb-card-body">
+                        <h3 class="cc-poster-title tmdb-card-title" th:text="${item.title}">Title</h3>
                         <p class="tmdb-overview"
                            th:text="${item.overview != null and !#strings.isEmpty(item.overview)} ? ${item.overview} : 'No overview available on TMDB.'">
                             Overview
@@ -80,8 +106,11 @@
 
                         <div class="tmdb-card-actions">
                             <span th:if="${existingTmdbIds != null and existingTmdbIds.contains(item.tmdbId)}"
-                                  class="badge-existing">
-                                Already in Catalog
+                                  class="tmdb-existing-badge">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                                <span>Already in Catalog</span>
                             </span>
                             <form th:unless="${existingTmdbIds != null and existingTmdbIds.contains(item.tmdbId)}"
                                   th:action="@{/tmdb/import}"
@@ -91,7 +120,7 @@
                                 <input type="hidden" name="mediaType" th:value="${item.mediaType}">
                                 <input type="hidden" name="q" th:value="${q}">
                                 <input type="hidden" name="type" th:value="${type}">
-                                <button type="submit" class="btn-import">+ Add to CineCircle</button>
+                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">+ Add to CineCircle</button>
                             </form>
                         </div>
                     </div>
