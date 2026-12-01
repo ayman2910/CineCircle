@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${detail.series.title} + ' — Episode Tracker | CineCircle'">Episode Tracker — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f7-episodes.css}">
     <script th:src="@{/js/f7-episodes.js}" defer></script>
@@ -11,30 +14,35 @@
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
-    <main class="container f7-page">
+    <main class="cc-page f7-page">
         <div class="f7-breadcrumb-row">
             <a th:href="@{/episodes}" class="f7-back-link">&larr; Back to My Series</a>
         </div>
 
-        <div th:if="${successMessage}" class="f7-flash f7-flash-success" th:text="${successMessage}"></div>
-        <div th:if="${warningMessage}" class="f7-flash f7-flash-warning" th:text="${warningMessage}"></div>
-        <div th:if="${errorMessage}" class="f7-flash f7-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
         <section class="f7-hero">
             <div class="f7-hero-poster">
                 <img th:if="${detail.resolvedPosterUrl != null}"
                      th:src="${detail.resolvedPosterUrl}"
                      th:alt="${detail.series.title}"
+                     loading="lazy"
                      decoding="async"
                      onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
-                <div class="f7-poster-fallback"
+                <div class="cc-poster-fallback"
                      th:style="${detail.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
-                    <span class="f7-poster-kicker">TV SERIES</span>
-                    <span class="f7-poster-fallback-title" th:text="${detail.series.title}">Title</span>
+                    <span class="cc-poster-initials"
+                          th:text="${#strings.isEmpty(detail.series.title) ? 'TV' : #strings.toUpperCase(#strings.substring(detail.series.title, 0, #strings.length(detail.series.title) >= 2 ? 2 : 1))}">TV</span>
+                    <span class="cc-poster-fallback-type">TV SERIES</span>
+                    <span class="cc-poster-fallback-title" th:text="${detail.series.title}">Title</span>
                 </div>
             </div>
 
             <div class="f7-hero-content">
+                <h1 class="f7-hero-title" th:text="${detail.series.title}">Series Title</h1>
+
                 <div class="f7-badge-row">
                     <span class="f7-status-badge"
                           th:classappend="'f7-status-' + ${#strings.toLowerCase(detail.progress.watchStatus)}"
@@ -46,7 +54,6 @@
                     <span class="f7-meta-pill" th:text="${detail.series.genre}">Genre</span>
                 </div>
 
-                <h1 class="f7-hero-title" th:text="${detail.series.title}">Series Title</h1>
                 <p class="f7-hero-overview"
                    th:if="${detail.series.overview != null and !#strings.isEmpty(detail.series.overview)}"
                    th:text="${detail.series.overview}">Overview</p>
@@ -109,7 +116,7 @@
                               method="post"
                               class="f7-next-form">
                             <input type="hidden" name="returnTo" value="tracker">
-                            <button type="submit" class="f7-btn f7-btn-primary f7-btn-sm f7-btn-full">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">
                                 +1 Mark Next Watched
                             </button>
                         </form>
@@ -118,13 +125,13 @@
             </div>
         </section>
 
-        <section class="f7-controls-bar">
+        <section class="f7-controls-bar" aria-label="Series pace settings and actions">
             <form th:action="@{/episodes/{id}/settings(id=${detail.series.id})}"
                   method="post"
                   class="f7-settings-form">
                 <div class="f7-field">
                     <label for="f7-watch-status">Watch Status</label>
-                    <select id="f7-watch-status" name="watchStatus" class="f7-select">
+                    <select id="f7-watch-status" name="watchStatus" class="cc-select f7-select">
                         <option value="WATCHING" th:selected="${detail.progress.watchStatus == 'WATCHING'}">Watching</option>
                         <option value="ON_HOLD" th:selected="${detail.progress.watchStatus == 'ON_HOLD'}">On Hold</option>
                         <option value="DROPPED" th:selected="${detail.progress.watchStatus == 'DROPPED'}">Dropped</option>
@@ -137,11 +144,11 @@
                     <input id="f7-target-date"
                            type="date"
                            name="targetFinishDate"
-                           class="f7-input"
+                           class="cc-input f7-input"
                            th:value="${detail.progress.targetFinishDate != null ? #temporals.format(detail.progress.targetFinishDate, 'yyyy-MM-dd') : ''}">
                 </div>
 
-                <button type="submit" class="f7-btn f7-btn-primary">Save Pace &amp; Status</button>
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Save Pace &amp; Status</button>
             </form>
 
             <div class="f7-actions-group">
@@ -149,30 +156,30 @@
                       th:action="@{/episodes/{id}/sync(id=${detail.series.id})}"
                       method="post"
                       class="f7-inline-form">
-                    <button type="submit" class="f7-btn f7-btn-accent-outline">Sync Episodes from TMDB</button>
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm f7-btn-sync">Sync Episodes from TMDB</button>
                 </form>
 
                 <form th:action="@{/episodes/{id}/reset(id=${detail.series.id})}"
                       method="post"
                       class="f7-inline-form"
                       data-confirm="Reset episode progress back to zero?">
-                    <button type="submit" class="f7-btn f7-btn-secondary">Reset Progress</button>
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Reset Progress</button>
                 </form>
 
                 <form th:action="@{/episodes/{id}/remove(id=${detail.series.id})}"
                       method="post"
                       class="f7-inline-form"
                       data-confirm="Remove this show from your tracker?">
-                    <button type="submit" class="f7-btn f7-btn-danger-outline">Stop Tracking</button>
+                    <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Stop Tracking</button>
                 </form>
             </div>
         </section>
 
-        <section class="f7-section">
-            <div th:if="${!detail.hasEpisodes}" class="f7-empty-card f7-empty-episodes">
-                <h2>No Episodes Cached Locally Yet</h2>
+        <section class="f7-section" aria-labelledby="f7-seasons-heading">
+            <div th:if="${!detail.hasEpisodes}" class="cc-empty-state f7-empty-episodes">
+                <h2 id="f7-seasons-heading">No Episodes Cached Locally Yet</h2>
                 <p th:if="${detail.canSyncFromTmdb}">
-                    This series doesn&rsquo;t have episodes saved in the local database yet. Pull all seasons &amp; episode runtimes straight from TMDB to unlock your checklist and binge-pace math.
+                    This series doesn&rsquo;t have episodes saved in the local database yet. Pull all seasons and episode runtimes straight from TMDB to unlock your checklist and binge-pace math.
                 </p>
                 <p th:unless="${detail.canSyncFromTmdb}">
                     This series has no local episodes cached and does not have a numeric TMDB ID configured for automatic syncing.
@@ -181,16 +188,16 @@
                       th:action="@{/episodes/{id}/sync(id=${detail.series.id})}"
                       method="post"
                       class="f7-inline-form">
-                    <button type="submit" class="f7-btn f7-btn-primary">Sync Episodes from TMDB</button>
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Sync Episodes from TMDB</button>
                 </form>
             </div>
 
             <div th:if="${detail.hasEpisodes}">
-                <div class="f7-seasons-toolbar">
-                    <h2 class="f7-section-title">Seasons &amp; Episodes</h2>
+                <div class="cc-toolbar f7-seasons-toolbar">
+                    <h2 id="f7-seasons-heading" class="cc-section-title">Seasons &amp; Episodes</h2>
                     <div class="f7-toolbar-btns">
-                        <button type="button" class="f7-btn f7-btn-secondary f7-btn-sm" data-f7-expand-all>Expand All</button>
-                        <button type="button" class="f7-btn f7-btn-secondary f7-btn-sm" data-f7-collapse-all>Collapse All</button>
+                        <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f7-expand-all>Expand All</button>
+                        <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f7-collapse-all>Collapse All</button>
                     </div>
                 </div>
 
@@ -204,7 +211,11 @@
                                 class="f7-season-toggle"
                                 th:attr="aria-expanded=${isDefaultOpen}">
                             <span class="f7-season-left">
-                                <span class="f7-season-chevron" aria-hidden="true">&#9662;</span>
+                                <span class="f7-season-chevron" aria-hidden="true">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
+                                </span>
                                 <span class="f7-season-name" th:text="'Season ' + ${season.seasonNumber}">Season 1</span>
                                 <span th:if="${season.fullyWatched}" class="f7-season-done-pill">Completed</span>
                             </span>
@@ -236,7 +247,7 @@
                                         <button type="submit"
                                                 class="f7-check-btn"
                                                 th:classappend="${epView.currentCheckpoint ? ' is-current' : (epView.watched ? ' is-watched' : '')}"
-                                                th:text="${epView.currentCheckpoint ? '✓ Current (Undo)' : (epView.watched ? '✓ Watched' : 'Mark up to here')}">
+                                                th:text="${epView.currentCheckpoint ? 'Current (Undo)' : (epView.watched ? 'Watched' : 'Mark up to here')}">
                                             Mark up to here
                                         </button>
                                     </form>

@@ -5,222 +5,240 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${summary.media.title} + ' — Where to Watch | CineCircle'">Where to Watch — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f2-platforms.css}">
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
-    <main class="container f2-page">
+    <main class="cc-page f2-page">
         <div class="f2-breadcrumb-row">
             <a th:href="@{/platforms}" class="f2-back-link">&larr; Back to Where to Watch</a>
         </div>
 
-        <div th:if="${successMessage}" class="f2-flash f2-flash-success" th:text="${successMessage}"></div>
-        <div th:if="${errorMessage}" class="f2-flash f2-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
-        <!-- Title Hero Panel -->
-        <section class="f2-hero">
-            <div class="f2-hero-poster">
-                <img th:if="${summary.resolvedPosterUrl != null}"
-                     th:src="${summary.resolvedPosterUrl}"
-                     th:alt="${summary.media.title}"
-                     loading="lazy"
-                     decoding="async"
-                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
-                <div class="f2-poster-fallback"
-                     th:style="${summary.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
-                    <span class="f2-poster-initials"
-                          th:text="${#strings.isEmpty(summary.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(summary.media.title, 0, #strings.length(summary.media.title) >= 2 ? 2 : 1))}">CC</span>
-                    <span class="f2-poster-kicker" th:text="${summary.media.mediaType}">MOVIE</span>
-                    <span class="f2-poster-fallback-title" th:text="${summary.media.title}">Title</span>
-                </div>
-            </div>
-
-            <div class="f2-hero-content">
-                <div class="f2-badge-row">
-                    <span class="f2-type-badge" th:text="${summary.media.mediaType}">MOVIE</span>
-                    <span class="f2-owned-highlight" th:if="${summary.matchesUserSubscription}">Included in Your Plan</span>
-                    <span class="f2-leaving-badge"
-                          th:if="${summary.soonestLeavingDays != null and summary.soonestLeavingDays <= 30}"
-                          th:text="'Leaving in ' + ${summary.soonestLeavingDays} + 'd'">Leaving in 5d</span>
-                </div>
-
-                <h1 class="f2-hero-title" th:text="${summary.media.title}">Title</h1>
-
-                <p class="f2-card-meta">
-                    <span th:if="${summary.media.releaseYear != null}" th:text="${summary.media.releaseYear}">2020</span>
-                    <span th:if="${summary.media.releaseYear != null}"> &bull; </span>
-                    <span th:text="${summary.media.runtimeMinutes} + ' min'">120 min</span>
-                    <span> &bull; </span>
-                    <span th:text="${summary.media.genre}">Genre</span>
-                    <span th:if="${summary.media.country != null and !#strings.isEmpty(summary.media.country)}">
-                        &bull; <span th:text="${summary.media.country}">USA</span>
-                    </span>
-                </p>
-
-                <p class="f2-vibes-line"
-                   th:if="${summary.media.vibeTags != null and !#strings.isEmpty(summary.media.vibeTags)}"
-                   th:text="${summary.media.vibeTags}">Vibes</p>
-
-                <p class="f2-hero-overview"
-                   th:if="${summary.media.overview != null and !#strings.isEmpty(summary.media.overview)}"
-                   th:text="${summary.media.overview}">Overview</p>
-
-                <div class="f2-summary-pills">
-                    <div class="f2-cheapest-pill">
-                        <span class="f2-summary-label">Cheapest Rent/Buy</span>
-                        <strong class="f2-summary-value"
-                                th:text="${summary.cheapestPaidPrice != null ? '$' + #numbers.formatDecimal(summary.cheapestPaidPrice, 1, 2) : 'No paid listings'}">
-                            $3.99
-                        </strong>
+        <!-- Editorial 2-Column Split Layout -->
+        <div class="f2-detail-layout">
+            <!-- Left Column: Poster, Metadata & Best-Deal Highlight -->
+            <aside class="cc-panel f2-detail-sidebar" aria-label="Title details and best deal">
+                <div class="cc-poster-frame f2-detail-poster">
+                    <img th:if="${summary.resolvedPosterUrl != null}"
+                         th:src="${summary.resolvedPosterUrl}"
+                         th:alt="${summary.media.title}"
+                         loading="lazy"
+                         decoding="async"
+                         onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                    <div class="cc-poster-fallback"
+                         th:style="${summary.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                        <span class="cc-poster-initials"
+                              th:text="${#strings.isEmpty(summary.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(summary.media.title, 0, #strings.length(summary.media.title) >= 2 ? 2 : 1))}">CC</span>
+                        <span class="cc-poster-fallback-type" th:text="${summary.media.mediaType}">MOVIE</span>
+                        <span class="cc-poster-fallback-title" th:text="${summary.media.title}">Title</span>
                     </div>
-                    <div class="f2-cheapest-pill" th:if="${summary.earliestLeavingDate != null}">
-                        <span class="f2-summary-label">Earliest Leaving Date</span>
-                        <strong class="f2-summary-value"
-                                th:text="${#temporals.format(summary.earliestLeavingDate, 'MMM d, yyyy')}">
-                            Dec 15, 2026
-                        </strong>
+
+                    <div class="cc-poster-scrim"></div>
+                    <div class="cc-poster-badges">
+                        <span class="cc-badge" th:text="${summary.media.mediaType}">MOVIE</span>
+                        <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
+                        <span class="f2-leaving-badge"
+                              th:if="${summary.soonestLeavingDays != null and summary.soonestLeavingDays <= 30}"
+                              th:text="'Leaving ' + ${summary.soonestLeavingDays} + 'd'">Leaving 5d</span>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- Current Streaming & Price Comparison Table -->
-        <section class="f2-panel" aria-labelledby="f2-comparison-heading">
-            <div class="f2-panel-head">
-                <h2 id="f2-comparison-heading" class="f2-section-title">Current Streaming &amp; Price Comparison</h2>
-                <span class="f2-muted-note"
-                      th:text="${#lists.size(summary.availabilities)} + ' listing(s)'">0 listing(s)</span>
-            </div>
+                <div class="f2-sidebar-meta">
+                    <h1 class="f2-hero-title" th:text="${summary.media.title}">Title</h1>
 
-            <div th:if="${#lists.isEmpty(summary.availabilities)}" class="f2-empty-inline">
-                <p sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet. Add one below!</p>
-                <p sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet.</p>
-            </div>
-
-            <div th:if="${!#lists.isEmpty(summary.availabilities)}" class="f2-table-wrap">
-                <table class="f2-table">
-                    <thead>
-                        <tr>
-                            <th>Platform</th>
-                            <th>Access Type</th>
-                            <th>Price</th>
-                            <th>Leaving Date</th>
-                            <th class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr th:each="sa : ${summary.availabilities}"
-                            th:classappend="${sa.ownedByUser ? ' is-owned-row' : ''}">
-                            <td>
-                                <div class="f2-table-platform">
-                                    <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
-                                    <span class="f2-owned-chip" th:if="${sa.ownedByUser}">Owned</span>
-                                </div>
-                            </td>
-                            <td>
-                                <span class="f2-access-chip" th:text="${sa.accessType}">SUBSCRIPTION</span>
-                            </td>
-                            <td>
-                                <span class="f2-price-tag"
-                                      th:text="${(sa.accessType == 'SUBSCRIPTION' or sa.accessType == 'FREE') and (sa.price == null or sa.price.signum() == 0) ? 'Included' : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : 'N/A')}">
-                                    Included
-                                </span>
-                            </td>
-                            <td>
-                                <div class="f2-leaving-cell" th:if="${sa.leavingDate != null}">
-                                    <span th:text="${#temporals.format(sa.leavingDate, 'MMM d, yyyy')}">Dec 15, 2026</span>
-                                    <span class="f2-countdown-pill"
-                                          th:if="${sa.daysUntilLeaving != null}"
-                                          th:classappend="${sa.daysUntilLeaving <= 30 ? ' is-urgent' : ''}"
-                                          th:text="${sa.daysUntilLeaving == 0 ? 'Today' : sa.daysUntilLeaving + 'd left'}">
-                                        14d left
-                                    </span>
-                                </div>
-                                <span class="f2-muted-note" th:if="${sa.leavingDate == null}">No expiry</span>
-                            </td>
-                            <td class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
-                                <form th:action="@{/platforms/media/{mid}/availability/{aid}/delete(mid=${summary.media.id}, aid=${sa.id})}"
-                                      method="post"
-                                      class="f2-inline-form">
-                                    <button type="submit" class="f2-btn f2-btn-danger-outline f2-btn-sm">Remove</button>
-                                </form>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- Add / Update Streaming Listing Form -->
-        <section class="f2-panel"
-                 aria-labelledby="f2-upsert-heading"
-                 sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
-            <div class="f2-panel-head">
-                <div>
-                    <h2 id="f2-upsert-heading" class="f2-section-title">Add / Update Streaming Listing</h2>
-                    <p class="f2-muted-note">
-                        Adding a platform + access type that already exists on this title updates its price and leaving date.
+                    <p class="cc-poster-meta f2-card-meta">
+                        <span th:if="${summary.media.releaseYear != null}" th:text="${summary.media.releaseYear}">2020</span>
+                        <span th:if="${summary.media.releaseYear != null}"> &bull; </span>
+                        <span th:text="${summary.media.runtimeMinutes} + ' min'">120 min</span>
+                        <span th:if="${summary.media.genre != null and !#strings.isEmpty(summary.media.genre)}">
+                            &bull; <span th:text="${summary.media.genre}">Genre</span>
+                        </span>
+                        <span th:if="${summary.media.country != null and !#strings.isEmpty(summary.media.country)}">
+                            &bull; <span th:text="${summary.media.country}">USA</span>
+                        </span>
                     </p>
+
+                    <p class="f2-vibes-line"
+                       th:if="${summary.media.vibeTags != null and !#strings.isEmpty(summary.media.vibeTags)}"
+                       th:text="${summary.media.vibeTags}">Vibes</p>
+
+                    <p class="f2-hero-overview"
+                       th:if="${summary.media.overview != null and !#strings.isEmpty(summary.media.overview)}"
+                       th:text="${summary.media.overview}">Overview</p>
+
+                    <div class="f2-summary-pills">
+                        <div class="f2-cheapest-pill" th:classappend="${summary.matchesUserSubscription} ? ' is-best-owned' : ''">
+                            <span class="f2-summary-label">Cheapest Rent / Buy</span>
+                            <strong class="f2-summary-value cc-mono"
+                                    th:text="${summary.cheapestPaidPrice != null ? '$' + #numbers.formatDecimal(summary.cheapestPaidPrice, 1, 2) : 'No paid listings'}">
+                                $3.99
+                            </strong>
+                        </div>
+                        <div class="f2-cheapest-pill f2-cheapest-pill-leaving" th:if="${summary.earliestLeavingDate != null}">
+                            <span class="f2-summary-label">Earliest Leaving Date</span>
+                            <strong class="f2-summary-value cc-mono"
+                                    th:text="${#temporals.format(summary.earliestLeavingDate, 'MMM d, yyyy')}">
+                                Dec 15, 2026
+                            </strong>
+                        </div>
+                    </div>
                 </div>
+            </aside>
+
+            <!-- Right Column: Comparison Table & Listing Editor -->
+            <div class="f2-detail-main">
+                <section class="cc-panel f2-panel" aria-labelledby="f2-comparison-heading">
+                    <div class="f2-panel-head">
+                        <div class="f2-panel-title-row">
+                            <h2 id="f2-comparison-heading" class="cc-section-title f2-section-title">Current Streaming &amp; Price Comparison</h2>
+                            <span class="cc-badge cc-mono"
+                                  th:text="${#lists.size(summary.availabilities)} + ' listing(s)'">0 listing(s)</span>
+                        </div>
+                    </div>
+
+                    <div th:if="${#lists.isEmpty(summary.availabilities)}" class="f2-empty-inline">
+                        <p sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet. Add one below!</p>
+                        <p sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet.</p>
+                    </div>
+
+                    <div th:if="${!#lists.isEmpty(summary.availabilities)}" class="f2-table-wrap">
+                        <table class="f2-table">
+                            <thead>
+                                <tr>
+                                    <th>Platform</th>
+                                    <th>Access Type</th>
+                                    <th>Price</th>
+                                    <th>Leaving Date</th>
+                                    <th class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="sa : ${summary.availabilities}"
+                                    th:classappend="${sa.ownedByUser ? ' is-owned-row' : ''}">
+                                    <td>
+                                        <div class="f2-table-platform">
+                                            <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
+                                            <span class="f2-owned-chip" th:if="${sa.ownedByUser}">Owned</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="f2-access-chip" th:text="${sa.accessType}">SUBSCRIPTION</span>
+                                    </td>
+                                    <td>
+                                        <span class="f2-price-tag"
+                                              th:text="${(sa.accessType == 'SUBSCRIPTION' or sa.accessType == 'FREE') and (sa.price == null or sa.price.signum() == 0) ? 'Included' : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : 'N/A')}">
+                                            Included
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="f2-leaving-cell" th:if="${sa.leavingDate != null}">
+                                            <span class="f2-leaving-date cc-mono"
+                                                  th:text="${#temporals.format(sa.leavingDate, 'MMM d, yyyy')}">Dec 15, 2026</span>
+                                            <span class="f2-countdown-pill"
+                                                  th:if="${sa.daysUntilLeaving != null}"
+                                                  th:classappend="${sa.daysUntilLeaving <= 30 ? ' is-urgent' : ''}"
+                                                  th:text="${sa.daysUntilLeaving == 0 ? 'Today' : sa.daysUntilLeaving + 'd left'}">
+                                                14d left
+                                            </span>
+                                        </div>
+                                        <span class="f2-muted-note" th:if="${sa.leavingDate == null}">No expiry</span>
+                                    </td>
+                                    <td class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
+                                        <form th:action="@{/platforms/media/{mid}/availability/{aid}/delete(mid=${summary.media.id}, aid=${sa.id})}"
+                                              method="post"
+                                              class="f2-inline-form">
+                                            <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Add / Update Streaming Listing Form (Moderators & Admins Only) -->
+                <section class="cc-panel f2-panel"
+                         aria-labelledby="f2-upsert-heading"
+                         sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
+                    <div class="f2-panel-head">
+                        <div>
+                            <h2 id="f2-upsert-heading" class="cc-section-title f2-section-title">Add / Update Streaming Listing</h2>
+                            <p class="f2-muted-note">
+                                Adding a platform + access type that already exists on this title updates its price and leaving date.
+                            </p>
+                        </div>
+                    </div>
+
+                    <form th:action="@{/platforms/media/{id}/availability(id=${summary.media.id})}"
+                          method="post"
+                          class="f2-listing-form">
+                        <div class="f2-form-grid">
+                            <div class="f2-field">
+                                <label for="f2-form-platform">Platform</label>
+                                <select id="f2-form-platform" name="platformName" class="cc-select f2-select" required>
+                                    <option th:each="plat : ${supportedPlatforms}"
+                                            th:value="${plat}"
+                                            th:text="${plat}">Netflix</option>
+                                </select>
+                            </div>
+
+                            <div class="f2-field">
+                                <label for="f2-form-access">Access Type</label>
+                                <select id="f2-form-access" name="accessType" class="cc-select f2-select" required>
+                                    <option th:each="at : ${accessTypes}"
+                                            th:value="${at}"
+                                            th:text="${at}">SUBSCRIPTION</option>
+                                </select>
+                            </div>
+
+                            <div class="f2-field">
+                                <label for="f2-form-price">Price ($)</label>
+                                <input id="f2-form-price"
+                                       type="number"
+                                       name="price"
+                                       class="cc-input f2-input f2-mono"
+                                       step="0.01"
+                                       min="0"
+                                       value="0.00">
+                                <span class="f2-helper-text">SUBSCRIPTION &amp; FREE default to $0.00 when blank.</span>
+                            </div>
+
+                            <div class="f2-field">
+                                <label for="f2-form-leaving">Leaving Date (optional)</label>
+                                <input id="f2-form-leaving"
+                                       type="date"
+                                       name="leavingDate"
+                                       class="cc-input f2-input">
+                            </div>
+                        </div>
+
+                        <div class="f2-form-actions">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Save Listing</button>
+                        </div>
+                    </form>
+                </section>
+
+                <!-- Read-Only Curated Notice for Regular Users -->
+                <section class="cc-panel f2-panel f2-curated-notice" sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <p class="f2-muted-note">
+                        Streaming prices and availability are curated by CineCircle moderators.
+                    </p>
+                </section>
             </div>
-
-            <form th:action="@{/platforms/media/{id}/availability(id=${summary.media.id})}"
-                  method="post"
-                  class="f2-listing-form">
-                <div class="f2-form-grid">
-                    <div class="f2-field">
-                        <label for="f2-form-platform">Platform</label>
-                        <select id="f2-form-platform" name="platformName" class="f2-select" required>
-                            <option th:each="plat : ${supportedPlatforms}"
-                                    th:value="${plat}"
-                                    th:text="${plat}">Netflix</option>
-                        </select>
-                    </div>
-
-                    <div class="f2-field">
-                        <label for="f2-form-access">Access Type</label>
-                        <select id="f2-form-access" name="accessType" class="f2-select" required>
-                            <option th:each="at : ${accessTypes}"
-                                    th:value="${at}"
-                                    th:text="${at}">SUBSCRIPTION</option>
-                        </select>
-                    </div>
-
-                    <div class="f2-field">
-                        <label for="f2-form-price">Price ($)</label>
-                        <input id="f2-form-price"
-                               type="number"
-                               name="price"
-                               class="f2-input"
-                               step="0.01"
-                               min="0"
-                               value="0.00">
-                        <span class="f2-helper-text">SUBSCRIPTION &amp; FREE default to $0.00 when blank.</span>
-                    </div>
-
-                    <div class="f2-field">
-                        <label for="f2-form-leaving">Leaving Date (optional)</label>
-                        <input id="f2-form-leaving"
-                               type="date"
-                               name="leavingDate"
-                               class="f2-input">
-                    </div>
-                </div>
-
-                <div class="f2-form-actions">
-                    <button type="submit" class="f2-btn f2-btn-primary">Save Listing</button>
-                </div>
-            </form>
-        </section>
-
-        <!-- Read-Only Curated Notice for Regular Users -->
-        <section class="f2-panel" sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">
-            <p class="f2-muted-note">
-                Streaming prices and availability are curated by CineCircle moderators.
-            </p>
-        </section>
+        </div>
     </main>
 </body>
 </html>

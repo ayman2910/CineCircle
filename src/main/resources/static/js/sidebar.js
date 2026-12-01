@@ -6,6 +6,7 @@
         const sidebar = document.getElementById("ccSidebar");
         const backdrop = document.getElementById("ccSidebarBackdrop");
         const closeBtn = document.getElementById("ccSidebarClose");
+        const navbar = document.querySelector(".cc-nav-shell .navbar");
 
         function normalizePath(path) {
             if (!path || path === "/") {
@@ -14,9 +15,12 @@
             return path.endsWith("/") ? path.slice(0, -1) : path;
         }
 
-        if (sidebar) {
+        function markActiveLinks(container, selector) {
+            if (!container) {
+                return;
+            }
             const currentPath = normalizePath(window.location.pathname);
-            const links = sidebar.querySelectorAll(".cc-sidebar-link");
+            const links = container.querySelectorAll(selector);
 
             links.forEach(function (link) {
                 if (!link.href) {
@@ -42,6 +46,17 @@
                     }
                 }
             });
+        }
+
+        markActiveLinks(sidebar, ".cc-sidebar-link");
+        markActiveLinks(navbar, ".nav-links a");
+
+        if (navbar) {
+            function syncNavbarScroll() {
+                navbar.classList.toggle("is-scrolled", window.scrollY > 8);
+            }
+            syncNavbarScroll();
+            window.addEventListener("scroll", syncNavbarScroll, { passive: true });
         }
 
         if (!toggleBtn || !sidebar || !backdrop) {

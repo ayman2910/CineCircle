@@ -16,6 +16,6 @@ You are assisting a 4-member university software engineering team building **Cin
 - **Scoped Work:** Always check the user's personal task file (`docs/TASKS_AYMAN.md`, `docs/TASKS_OBDHI.md`, `docs/TASKS_NOSHIN.md`, or `docs/TASKS_AMIR.md`) and strictly create/edit only the files assigned to that member.
 
 ## 3. UI / Styling Guidelines
-- Use the existing dark cinema theme in `/css/style.css` (dark slate background `#0f172a`, card surface `#1e293b`, indigo/amber accents).
-- Display TMDB posters using: `https://image.tmdb.org/t/p/w500` + `posterPath`.
-- Keep HTML clean, responsive, and free of heavy frontend frameworks (Vanilla JS only if needed for sliders, timers, or charts).
+- **Read `docs/DESIGN_SYSTEM.md` first** before writing or editing any HTML or CSS. CineCircle uses the **Obsidian Cinema & Projector Gold** design system (`#09090b` obsidian ground, `#111216` elevated panels, `#e5a00d` projector gold primary accent with `#09090b` ink, `Bricolage Grotesque` / `Manrope` / `JetBrains Mono`).
+- **Never edit `src/main/resources/static/css/style.css` in feature branches.** Reuse the shared `.cc-*` tokens and primitives from `/css/style.css` (`--cc-*` variables, `.cc-page`, `.cc-page-header`, `.cc-panel`, `.cc-poster-grid`, `.cc-btn`, `.cc-badge`, `.cc-flash`), and scope feature-specific CSS to `src/main/resources/static/css/f<N>-<slug>.css` with `.f<N>-*` prefixes.
+- **High-density editorial layout & poster contract:** Use wide `1400px` containers (no cramped voids), `aspect-ratio: 2 / 3` TMDB posters (`https://image.tmdb.org/t/p/w500` + `posterPath`) with `.cc-poster-fallback` (`loading="lazy" decoding="async"`), `th:text` only (never `th:utext`), `th:action="@{...}"` on all POST forms, and Vanilla JS only where needed for sliders, timers, or charts.
