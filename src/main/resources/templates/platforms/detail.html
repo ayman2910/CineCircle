@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -94,7 +95,8 @@
             </div>
 
             <div th:if="${#lists.isEmpty(summary.availabilities)}" class="f2-empty-inline">
-                <p>No streaming, rent, buy, or free listings are recorded for this title yet. Add one below!</p>
+                <p sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet. Add one below!</p>
+                <p sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">No streaming, rent, buy, or free listings are recorded for this title yet.</p>
             </div>
 
             <div th:if="${!#lists.isEmpty(summary.availabilities)}" class="f2-table-wrap">
@@ -105,7 +107,7 @@
                             <th>Access Type</th>
                             <th>Price</th>
                             <th>Leaving Date</th>
-                            <th class="f2-col-action">Action</th>
+                            <th class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -138,7 +140,7 @@
                                 </div>
                                 <span class="f2-muted-note" th:if="${sa.leavingDate == null}">No expiry</span>
                             </td>
-                            <td class="f2-col-action">
+                            <td class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
                                 <form th:action="@{/platforms/media/{mid}/availability/{aid}/delete(mid=${summary.media.id}, aid=${sa.id})}"
                                       method="post"
                                       class="f2-inline-form">
@@ -152,7 +154,9 @@
         </section>
 
         <!-- Add / Update Streaming Listing Form -->
-        <section class="f2-panel" aria-labelledby="f2-upsert-heading">
+        <section class="f2-panel"
+                 aria-labelledby="f2-upsert-heading"
+                 sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
             <div class="f2-panel-head">
                 <div>
                     <h2 id="f2-upsert-heading" class="f2-section-title">Add / Update Streaming Listing</h2>
@@ -209,6 +213,13 @@
                     <button type="submit" class="f2-btn f2-btn-primary">Save Listing</button>
                 </div>
             </form>
+        </section>
+
+        <!-- Read-Only Curated Notice for Regular Users -->
+        <section class="f2-panel" sec:authorize="!hasAnyRole('ADMIN', 'MODERATOR')">
+            <p class="f2-muted-note">
+                Streaming prices and availability are curated by CineCircle moderators.
+            </p>
         </section>
     </main>
 </body>

@@ -125,7 +125,14 @@ public class PlatformController {
                                    @RequestParam(required = false) BigDecimal price,
                                    @RequestParam(required = false)
                                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate leavingDate,
+                                   Principal principal,
                                    RedirectAttributes redirectAttributes) {
+        User currentUser = getCurrentUser(principal);
+        if (!canManageAvailability(currentUser)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Only Moderators and Admins can add or edit streaming availability.");
+            return "redirect:/platforms/media/" + mediaId;
+        }
         try {
             platformService.upsertAvailability(mediaId, platformName, accessType, price, leavingDate);
             redirectAttributes.addFlashAttribute("successMessage", "Streaming listing saved.");
@@ -138,10 +145,22 @@ public class PlatformController {
     @PostMapping("/media/{mediaId}/availability/{availabilityId}/delete")
     public String deleteAvailability(@PathVariable Long mediaId,
                                      @PathVariable Long availabilityId,
+                                     Principal principal,
                                      RedirectAttributes redirectAttributes) {
+        User currentUser = getCurrentUser(principal);
+        if (!canManageAvailability(currentUser)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Only Moderators and Admins can add or edit streaming availability.");
+            return "redirect:/platforms/media/" + mediaId;
+        }
         platformService.deleteAvailability(availabilityId, mediaId);
         redirectAttributes.addFlashAttribute("successMessage", "Streaming listing removed.");
         return "redirect:/platforms/media/" + mediaId;
+    }
+
+    private boolean canManageAvailability(User user) {
+        return user != null
+                && ("ADMIN".equalsIgnoreCase(user.getRole()) || "MODERATOR".equalsIgnoreCase(user.getRole()));
     }
 
     private User getCurrentUser(Principal principal) {

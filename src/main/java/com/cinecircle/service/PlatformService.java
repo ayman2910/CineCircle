@@ -303,7 +303,9 @@ public class PlatformService {
                 String.CASE_INSENSITIVE_ORDER
         );
 
-        String normalizedSort = sortBy != null ? sortBy.trim().toLowerCase(Locale.ROOT) : "title";
+        String normalizedSort = (sortBy == null || sortBy.isBlank())
+                ? "owned_first"
+                : sortBy.trim().toLowerCase(Locale.ROOT);
         return switch (normalizedSort) {
             case "cheapest" -> Comparator.comparing(
                     MediaPlatformSummary::getCheapestPaidPrice,
@@ -315,6 +317,9 @@ public class PlatformService {
             ).thenComparing(titleOrder);
             case "owned_first" -> Comparator.comparing(
                     MediaPlatformSummary::isMatchesUserSubscription,
+                    Comparator.reverseOrder()
+            ).thenComparing(
+                    summary -> summary.getAvailabilities() != null && !summary.getAvailabilities().isEmpty(),
                     Comparator.reverseOrder()
             ).thenComparing(titleOrder);
             default -> titleOrder;

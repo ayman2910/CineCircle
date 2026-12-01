@@ -161,6 +161,15 @@
 
         <!-- Section 3: Responsive Media Availability Grid -->
         <section class="f2-section" aria-label="Streaming availability catalog">
+            <div th:if="${onlyOwned and (userSubscriptions == null or #lists.isEmpty(userSubscriptions))}"
+                 class="f2-flash"
+                 role="status"
+                 style="background: rgba(99, 102, 241, 0.14); border-color: rgba(99, 102, 241, 0.45); color: #c7d2fe;">
+                You enabled <strong>Only My Subscriptions</strong>, but you currently have 0 saved subscriptions.
+                Check your platforms in <strong>My Streaming Subscriptions</strong> above and click
+                <strong>Save My Subscriptions</strong> to see matching titles.
+            </div>
+
             <div th:if="${#lists.isEmpty(mediaList)}" class="f2-empty-card">
                 <h2>No Titles Match Your Current Filters</h2>
                 <p>Try clearing some availability filters, raising your max price, or importing more movies and series from TMDB.</p>
