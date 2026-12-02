@@ -32,6 +32,12 @@ public class RecommendationPick {
     private double subscriptionScore;
     private double communityScore;
 
+    private boolean series;
+    private boolean moodMatched;
+    private boolean fallbackPick;
+    private String fallbackLabel;
+    private String formattedRuntime;
+
     public RecommendationPick() {
     }
 
@@ -193,5 +199,61 @@ public class RecommendationPick {
 
     public void setCommunityScore(double communityScore) {
         this.communityScore = communityScore;
+    }
+
+    public boolean isSeries() {
+        return series;
+    }
+
+    public void setSeries(boolean series) {
+        this.series = series;
+    }
+
+    public boolean isMoodMatched() {
+        return moodMatched;
+    }
+
+    public void setMoodMatched(boolean moodMatched) {
+        this.moodMatched = moodMatched;
+    }
+
+    public boolean isFallbackPick() {
+        return fallbackPick;
+    }
+
+    public void setFallbackPick(boolean fallbackPick) {
+        this.fallbackPick = fallbackPick;
+    }
+
+    public String getFallbackLabel() {
+        return fallbackLabel;
+    }
+
+    public void setFallbackLabel(String fallbackLabel) {
+        this.fallbackLabel = fallbackLabel;
+    }
+
+    public String getFormattedRuntime() {
+        return formattedRuntime;
+    }
+
+    public void setFormattedRuntime(String formattedRuntime) {
+        this.formattedRuntime = formattedRuntime;
+    }
+
+    public boolean isLeavingSoon() {
+        return soonestLeavingDays != null && soonestLeavingDays >= 0 && soonestLeavingDays <= 30L;
+    }
+
+    public String getPlatformDetailUrl() {
+        return media != null && media.getId() != null ? "/platforms/media/" + media.getId() : null;
+    }
+
+    public String getReviewDetailUrl() {
+        return media != null && media.getId() != null ? "/reviews/media/" + media.getId() : null;
+    }
+
+    public String getEpisodeTrackerUrl() {
+        return series && media != null && media.getId() != null ? "/episodes/" + media.getId() : null;
     }
 }
