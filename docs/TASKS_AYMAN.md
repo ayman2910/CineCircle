@@ -5,7 +5,7 @@
 | Feature ID | Sprint | Feature Name | Status | Primary URL Prefix |
 | :--- | :--- | :--- | :--- | :--- |
 | **F07** | Sprint 1 (Module 2) | TV Series Episode Tracker & Binge-Pace Calculator | **DONE (Merged to `main`)** | `/episodes/**` |
-| **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **PLANNED** | `/tonights-pick/**` |
+| **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **DONE** | `/tonights-pick/**` |
 | **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & "Leaving Soon" Priority Sorter | **PLANNED** | `/watchlist/**` |
 | **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **PLANNED** | `/discussions/**` |
 | **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **PLANNED** | `/challenges/**` |
@@ -50,6 +50,31 @@
   - `episode_progress` is per-user (`UNIQUE (user_id, series_media_id)`) storing `highest_season`, `highest_episode`, `watch_status` (`WATCHING`, `ON_HOLD`, `DROPPED`, `COMPLETED`), and `target_finish_date` — this is the checkpoint source consumed later by F16 spoiler-locking.
   - `EpisodeProgress.java` preserves full backward compatibility (all original fields, getters, and setters plus an explicit default constructor and `getCheckpointLabel()`) with the existing shared `EpisodeProgressRepository.java`.
 
+### F03 — "What Should I Watch Tonight?" Personal Recommender (`DONE`)
+- **What Is Live:**
+  - Personalized 3-prompt + media-type recommender (`GET /tonights-pick`) filtering by dynamic catalog `mood` (vibes & genres from `media_items`), `maxRuntime` presets or custom minutes, `familySafe` (`Solo / Any` vs `Family-Safe Only`), `mediaType` (`MOVIE`, `SERIES`, `BOTH`), and `offset` cycling (`"Not Feeling These? Show Next 3"`).
+  - Deterministic 0–100% weighted scoring engine (`RecommendationService`) combining mood/vibe match, owned platform availability (`SUBSCRIPTION`/`FREE` + `leaving_date <= 30d` urgency), deduplicated personal genre affinity (`DISTINCT ON (r.media_id)` with graceful cold-start re-weighting when user has 0 reviews), and Bayesian-smoothed community ratings (`DISTINCT ON (r.user_id, r.media_id)`).
+  - Smart low-result fallback: strictly preserves unwatched, `maxRuntime`, `familySafe`, and `mediaType`, relaxing only the mood filter when fewer than 3 titles match and flagging fallback picks (`"Closest match for your time"`).
+  - Neon PostgreSQL query efficiency: `GET /tonights-pick` executes at most 4 read-only queries total (`findUnwatchedCandidates`, `findUserTasteProfile`, bulk `findAvailabilityByMediaIds` via `ANY(?)`, and `findCatalogMoodOptions`) with zero queries inside loops.
+  - Cross-feature deep links on every pick card to `/platforms/media/{id}`, `/reviews/media/{id}`, and `/episodes/{id}` (when `SERIES`/`TV`).
+- **Live HTTP Routes (`RecommendController` — `@RequestMapping("/tonights-pick")`):**
+  - `GET /tonights-pick` (`?mood=...&maxRuntime=...&familySafe=false&mediaType=MOVIE|SERIES|BOTH&offset=0`)
+- **Live Files:**
+  - `src/main/java/com/cinecircle/model/RecommendationRequest.java`
+  - `src/main/java/com/cinecircle/model/RecommendationCandidate.java`
+  - `src/main/java/com/cinecircle/model/UserTasteProfile.java`
+  - `src/main/java/com/cinecircle/model/CatalogMoodOptions.java`
+  - `src/main/java/com/cinecircle/model/RecommendationPick.java`
+  - `src/main/java/com/cinecircle/repository/RecommendRepository.java`
+  - `src/main/java/com/cinecircle/service/RecommendationService.java`
+  - `src/main/java/com/cinecircle/controller/RecommendController.java`
+  - `src/main/resources/templates/recommender/index.html`
+  - `src/main/resources/static/css/f3-recommend.css`
+  - `src/main/resources/static/js/f3-recommend.js`
+- **Data Contract Note for Teammates / Agents:**
+  - F03 is strictly read-only across existing tables (`media_items`, `reviews`, `user_subscriptions`, `streaming_availability`) with zero schema changes.
+  - Excludes titles already reviewed by the current user (`reviews.user_id`), deduplicates rewatches via F6's `DISTINCT ON (user_id, media_id)` convention, and matches `user_subscriptions` against `streaming_availability` case-insensitively via `LOWER(platform_name)` per F2's contract.
+
 ### Team Lead Shared Infrastructure Completed (`DONE` — Merged to `main`)
 - **Logged-In Slide-Over Sidebar Navigation:**
   - **Live Files:**
@@ -69,16 +94,13 @@
 
 ## 3. Remaining Assigned Features (Planned)
 
-1. **F03 (Module 1 — `/tonights-pick/**`):** "What Should I Watch Tonight?" Personal Recommender
-   - 3 prompts: Current Mood/Vibe, Max Time Available, Solo or Family-Safe.
-   - Exclude movies already present in `reviews` for the current user; match `user_subscriptions` and past high-rated genres. Return top 3 unwatched movies.
-2. **F04 (Module 1 — `/watchlist/**`):** Smart Watchlist & "Leaving Soon" Priority Sorter
+1. **F04 (Module 1 — `/watchlist/**`):** Smart Watchlist & "Leaving Soon" Priority Sorter
    - Calculate dynamic `priority_score` based on friend ratings in `reviews` + upcoming `leaving_date` in `streaming_availability`.
    - Auto-archive items with `last_interacted_at` older than 180 days into an Archived tab.
-3. **F16 (Module 4 — `/discussions/**`):** Spoiler-Locked Episode & Ending Discussion Threads
+2. **F16 (Module 4 — `/discussions/**`):** Spoiler-Locked Episode & Ending Discussion Threads
    - Bind every `discussion_posts` entry to a `checkpoint_season` / `checkpoint_episode`.
    - Compare against viewer's `episode_progress`: blur and lock threads if user's logged episode is lower.
-4. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
+3. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
    - Opt into challenges in `watch_challenges` (`user_challenges`).
    - Verify logged `reviews` against challenge rules (genre, country, max runtime, count), update progress bar, and unlock badge at 100%.
 
@@ -87,16 +109,16 @@
 ## 4. Files Owned by Ayman (Updated & Accurate)
 
 - **Controllers:**
-  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import)
-  - Planned: `RecommenderController.java`, `WatchlistController.java`, `DiscussionController.java`, `ChallengeController.java`
+  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`
+  - Planned: `WatchlistController.java`, `DiscussionController.java`, `ChallengeController.java`
 - **Models / ViewModels:**
-  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`
+  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`
 - **Services:**
-  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`
-  - Planned: `RecommendationService.java`, `WatchlistPriorityService.java`, `SpoilerGuardService.java`, `ChallengeService.java`
+  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`
+  - Planned: `WatchlistPriorityService.java`, `SpoilerGuardService.java`, `ChallengeService.java`
 - **Repositories:**
-  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import)
+  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`
   - Planned: `WatchlistRepository.java`, `ChallengeRepository.java` (plus inject shared `MediaItemRepository`, `ReviewRepository`, `EpisodeProgressRepository`, `EpisodeRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
-  - Planned: `templates/recommender/*.html`, `templates/watchlist/*.html`, `templates/discussions/*.html`, `templates/challenges/*.html`
+  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
+  - Planned: `templates/watchlist/*.html`, `templates/discussions/*.html`, `templates/challenges/*.html`

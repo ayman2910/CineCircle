@@ -149,9 +149,10 @@ public class RecommendRepository {
                 + "WHERE us.user_id = ? "
                 + "ORDER BY row_type ASC, avg_score DESC NULLS LAST, item_count DESC, label ASC";
 
+        ResultSetExtractor<UserTasteProfile> extractor = rs -> extractUserTasteProfile(rs, userId);
         UserTasteProfile profile = jdbcTemplate.query(
                 sql,
-                rs -> extractUserTasteProfile(rs, userId),
+                extractor,
                 userId,
                 userId
         );
