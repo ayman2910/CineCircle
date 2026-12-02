@@ -1,10 +1,13 @@
 package com.cinecircle.controller;
 
+import com.cinecircle.model.EpisodeReview;
+import com.cinecircle.model.EpisodeReviewSummary;
 import com.cinecircle.model.MediaReviewSummary;
 import com.cinecircle.model.Review;
 import com.cinecircle.model.ReviewForm;
 import com.cinecircle.model.User;
 import com.cinecircle.repository.UserRepository;
+import com.cinecircle.service.EpisodeReviewService;
 import com.cinecircle.service.ReviewService;
 import com.cinecircle.service.ReviewService.HubCatalogStats;
 import com.cinecircle.service.ReviewService.MyReviewStats;
@@ -20,6 +23,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -30,10 +34,14 @@ import java.util.Optional;
 public class ReviewController {
 
     private final ReviewService reviewService;
+    private final EpisodeReviewService episodeReviewService;
     private final UserRepository userRepository;
 
-    public ReviewController(ReviewService reviewService, UserRepository userRepository) {
+    public ReviewController(ReviewService reviewService,
+                            EpisodeReviewService episodeReviewService,
+                            UserRepository userRepository) {
         this.reviewService = reviewService;
+        this.episodeReviewService = episodeReviewService;
         this.userRepository = userRepository;
     }
 
@@ -90,6 +98,7 @@ public class ReviewController {
             return "redirect:/reviews";
         }
 
+        MediaReviewSummary summary = summaryOpt.get();
         List<Review> reviews = reviewService.getMediaReviews(mediaId);
         int userReviewCount = reviewService.countUserReviews(reviews, currentUser.getId());
         boolean hasExistingUserReview = userReviewCount > 0;
@@ -102,14 +111,112 @@ public class ReviewController {
                 reviewForm.getRewatchScore()
         );
 
+        boolean isSeries = episodeReviewService.isSeries(summary.getMediaType());
+        model.addAttribute("isSeries", isSeries);
+        if (isSeries) {
+            Map<Integer, List<EpisodeReviewSummary>> episodesBySeason =
+                    episodeReviewService.getEpisodesGroupedBySeason(mediaId, currentUser.getId());
+            model.addAttribute("episodesBySeason", episodesBySeason);
+            model.addAttribute("totalEpisodeCount", episodeReviewService.countEpisodes(episodesBySeason));
+            model.addAttribute("ratedEpisodeCount", episodeReviewService.countRatedEpisodesByUser(episodesBySeason));
+        } else {
+            model.addAttribute("episodesBySeason", Map.of());
+            model.addAttribute("totalEpisodeCount", 0);
+            model.addAttribute("ratedEpisodeCount", 0);
+        }
+
         model.addAttribute("currentUser", currentUser);
-        model.addAttribute("summary", summaryOpt.get());
+        model.addAttribute("summary", summary);
         model.addAttribute("reviews", reviews);
         model.addAttribute("reviewForm", reviewForm);
         model.addAttribute("hasExistingUserReview", hasExistingUserReview);
         model.addAttribute("userReviewCount", userReviewCount);
         model.addAttribute("previewOverallScore", previewOverallScore);
         return "reviews/detail";
+    }
+
+    @PostMapping("/media/{mediaId}/sync-episodes")
+    public String syncEpisodes(@PathVariable Long mediaId,
+                               Principal principal,
+                               RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        try {
+            String message = episodeReviewService.syncEpisodesIfMissing(mediaId);
+            redirectAttributes.addFlashAttribute("successMessage", message);
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/reviews/media/" + mediaId + "#episodes-section";
+    }
+
+    @GetMapping("/media/{mediaId}/episodes/{episodeId}")
+    public String showEpisodeReviewDetail(@PathVariable Long mediaId,
+                                          @PathVariable Long episodeId,
+                                          Principal principal,
+                                          Model model,
+                                          RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        Optional<EpisodeReviewSummary> episodeSummaryOpt =
+                episodeReviewService.getEpisodeSummary(mediaId, episodeId, currentUser.getId());
+        if (episodeSummaryOpt.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Episode not found for this series.");
+            return "redirect:/reviews/media/" + mediaId;
+        }
+
+        List<EpisodeReview> episodeReviews = episodeReviewService.getEpisodeReviews(episodeId);
+        ReviewForm episodeReviewForm =
+                episodeReviewService.buildInitialEpisodeForm(episodeReviews, currentUser.getId());
+        double previewOverallScore = episodeReviewService.calculatePreviewScore(episodeReviewForm);
+        EpisodeReviewSummary episodeSummary = episodeSummaryOpt.get();
+
+        model.addAttribute("currentUser", currentUser);
+        model.addAttribute("episodeSummary", episodeSummary);
+        model.addAttribute("episodeReviews", episodeReviews);
+        model.addAttribute("episodeReviewForm", episodeReviewForm);
+        model.addAttribute("hasUserEpisodeReview", episodeSummary.isRatedByUser());
+        model.addAttribute("previewOverallScore", previewOverallScore);
+        return "reviews/episode-detail";
+    }
+
+    @PostMapping("/media/{mediaId}/episodes/{episodeId}")
+    public String submitOrUpdateEpisodeReview(@PathVariable Long mediaId,
+                                              @PathVariable Long episodeId,
+                                              @ModelAttribute("episodeReviewForm") ReviewForm episodeReviewForm,
+                                              Principal principal,
+                                              RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        try {
+            String message = episodeReviewService.saveOrUpdateEpisodeReview(
+                    mediaId, episodeId, currentUser.getId(), episodeReviewForm);
+            redirectAttributes.addFlashAttribute("successMessage", message);
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/reviews/media/" + mediaId + "/episodes/" + episodeId;
+    }
+
+    @PostMapping("/episodes/{episodeReviewId}/delete")
+    public String deleteEpisodeReview(@PathVariable Long episodeReviewId,
+                                      @RequestParam(required = false) Long mediaId,
+                                      @RequestParam(required = false) Long episodeId,
+                                      Principal principal,
+                                      RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        boolean deleted = episodeReviewService.deleteEpisodeReview(episodeReviewId, currentUser.getId());
+        if (deleted) {
+            redirectAttributes.addFlashAttribute("successMessage", "Episode review deleted.");
+        } else {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Episode review not found or you do not have permission to delete it.");
+        }
+
+        if (mediaId != null && episodeId != null) {
+            return "redirect:/reviews/media/" + mediaId + "/episodes/" + episodeId;
+        }
+        if (mediaId != null) {
+            return "redirect:/reviews/media/" + mediaId;
+        }
+        return "redirect:/reviews";
     }
 
     @PostMapping("/media/{mediaId}")

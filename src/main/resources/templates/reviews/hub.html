@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>5-Category Ratings &amp; Reviews — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f6-reviews.css}">
+    <script th:src="@{/js/f6-reviews.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f6-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+
+        <header class="cc-page-header f6-header">
+            <div class="f6-header-copy">
+                <h1>5-Category Ratings &amp; Reviews</h1>
+                <p class="cc-page-subtitle">
+                    Score every title across Story 30% &middot; Acting 20% &middot; Visuals 20% &middot; Music 15% &middot; Rewatch 15%.
+                </p>
+            </div>
+
+            <div class="cc-stat-strip f6-stats-strip"
+                 th:if="${activeTab == 'catalog' and hubStats != null}"
+                 aria-label="Catalog rating summary">
+                <div class="cc-stat-tile f6-stat-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${hubStats.totalTitles}">0</span>
+                    <span class="cc-stat-label">Matching Titles</span>
+                </div>
+                <div class="cc-stat-tile f6-stat-tile f6-stat-tile-gold">
+                    <span class="cc-stat-value cc-mono" th:text="${hubStats.communityRatedCount}">0</span>
+                    <span class="cc-stat-label">Community Rated</span>
+                </div>
+                <div class="cc-stat-tile f6-stat-tile f6-stat-tile-safe">
+                    <span class="cc-stat-value cc-mono" th:text="${hubStats.userRatedCount}">0</span>
+                    <span class="cc-stat-label">Rated by You</span>
+                </div>
+            </div>
+
+            <div class="cc-stat-strip f6-stats-strip"
+                 th:if="${activeTab == 'my-reviews' and myStats != null}"
+                 aria-label="My reviews summary">
+                <div class="cc-stat-tile f6-stat-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${myStats.totalReviews}">0</span>
+                    <span class="cc-stat-label">Reviews Logged</span>
+                </div>
+                <div class="cc-stat-tile f6-stat-tile f6-stat-tile-gold">
+                    <span class="cc-stat-value cc-mono"
+                          th:text="${myStats.averageOverallScore != null ? #numbers.formatDecimal(myStats.averageOverallScore, 1, 2) : '—'}">—</span>
+                    <span class="cc-stat-label">Avg Score Given</span>
+                </div>
+                <div class="cc-stat-tile f6-stat-tile f6-stat-tile-safe">
+                    <span class="cc-stat-value cc-mono" th:text="${myStats.rewatchCount}">0</span>
+                    <span class="cc-stat-label">Rewatches Logged</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Primary Navigation Tabs -->
+        <nav class="f6-tabs" aria-label="Reviews sections">
+            <a th:href="@{/reviews(tab='catalog')}"
+               class="f6-tab"
+               th:classappend="${activeTab == 'catalog'} ? ' is-active' : ''">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                </svg>
+                <span>Browse &amp; Rate Catalog</span>
+            </a>
+            <a th:href="@{/reviews(tab='my-reviews')}"
+               class="f6-tab"
+               th:classappend="${activeTab == 'my-reviews'} ? ' is-active' : ''">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9"></path>
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+                <span>My Reviews</span>
+            </a>
+        </nav>
+
+        <!-- TAB 1: Browse & Rate Catalog -->
+        <section th:if="${activeTab == 'catalog'}" aria-label="Browse and rate catalog">
+            <div class="cc-panel f6-filter-bar">
+                <form th:action="@{/reviews}" method="get" class="f6-filter-form">
+                    <input type="hidden" name="tab" value="catalog">
+
+                    <div class="f6-filter-grid">
+                        <div class="f6-field f6-field-search">
+                            <label for="f6-search">Title or Genre</label>
+                            <div class="f6-search-wrap">
+                                <svg class="f6-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                </svg>
+                                <input id="f6-search"
+                                       type="text"
+                                       name="q"
+                                       class="cc-input f6-input-search"
+                                       th:value="${searchQuery}"
+                                       placeholder="Search title or genre...">
+                            </div>
+                        </div>
+
+                        <div class="f6-field">
+                            <span class="f6-field-label">Format</span>
+                            <div class="f6-type-pills" role="group" aria-label="Filter by media type">
+                                <label class="f6-type-pill">
+                                    <input type="radio" name="type" value="ALL" th:checked="${selectedType == 'ALL'}">
+                                    <span>All</span>
+                                </label>
+                                <label class="f6-type-pill">
+                                    <input type="radio" name="type" value="MOVIE" th:checked="${selectedType == 'MOVIE'}">
+                                    <span>Movies</span>
+                                </label>
+                                <label class="f6-type-pill">
+                                    <input type="radio" name="type" value="SERIES" th:checked="${selectedType == 'SERIES'}">
+                                    <span>Series</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="f6-field">
+                            <label for="f6-sort">Sort By</label>
+                            <select id="f6-sort" name="sort" class="cc-select f6-select">
+                                <option value="highest" th:selected="${selectedSort == 'highest'}">Highest Rated</option>
+                                <option value="most_reviewed" th:selected="${selectedSort == 'most_reviewed'}">Most Reviewed</option>
+                                <option value="unrated" th:selected="${selectedSort == 'unrated'}">Needs My Rating</option>
+                            </select>
+                        </div>
+
+                        <div class="f6-filter-actions">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Apply</button>
+                            <a th:href="@{/reviews(tab='catalog')}" class="cc-btn cc-btn-ghost cc-btn-sm">Reset</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <div th:if="${#lists.isEmpty(catalogItems)}" class="cc-empty-state">
+                <h3>No Titles Match Your Filter</h3>
+                <p>Try clearing your search keyword, switching format filters, or importing more titles from TMDB.</p>
+                <div class="f6-empty-actions">
+                    <a th:href="@{/reviews(tab='catalog')}" class="cc-btn cc-btn-primary cc-btn-sm">Reset Filters</a>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">Import Titles from TMDB</a>
+                </div>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(catalogItems)}" class="cc-poster-grid f6-catalog-grid">
+                <article class="cc-poster-card f6-media-card" th:each="item : ${catalogItems}">
+                    <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}" class="cc-poster-frame f6-poster-link">
+                        <img th:if="${item.resolvedPosterUrl != null}"
+                             th:src="${item.resolvedPosterUrl}"
+                             th:alt="${item.title}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${item.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span class="cc-badge" th:text="${item.mediaType}">MOVIE</span>
+                            <span class="cc-badge cc-badge-accent f6-user-badge"
+                                  th:if="${item.ratedByUser}"
+                                  th:text="'Your Rating: ' + ${#numbers.formatDecimal(item.userOverallScore, 1, 1)}">
+                                Your Rating: 8.5
+                            </span>
+                        </div>
+                    </a>
+
+                    <div class="cc-poster-body f6-card-body">
+                        <h3 class="cc-poster-title f6-card-title">
+                            <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}"
+                               th:text="${item.title}">Title</a>
+                        </h3>
+
+                        <p class="cc-poster-meta">
+                            <span th:if="${item.releaseYear != null}" th:text="${item.releaseYear}">2020</span>
+                            <span th:if="${item.releaseYear != null}"> &bull; </span>
+                            <span th:text="${item.runtimeMinutes} + ' min'">120 min</span>
+                            <span th:if="${item.genre != null and !#strings.isEmpty(item.genre)}">
+                                &bull; <span th:text="${item.genre}">Genre</span>
+                            </span>
+                        </p>
+
+                        <div class="f6-card-score-row">
+                            <div class="f6-community-score" th:if="${item.hasReviews()}">
+                                <svg class="f6-star-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                                </svg>
+                                <strong class="f6-score-number cc-mono"
+                                        th:text="${#numbers.formatDecimal(item.avgOverall, 1, 1)} + ' / 10'">8.6 / 10</strong>
+                                <span class="f6-reviewer-count"
+                                      th:text="${item.reviewerCount == 1 ? '(1 review)' : '(' + item.reviewerCount + ' reviews)'}">
+                                    (3 reviews)
+                                </span>
+                            </div>
+                            <span class="f6-unrated-note" th:if="${!item.hasReviews()}">No ratings yet</span>
+                        </div>
+
+                        <div class="f6-card-actions">
+                            <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}"
+                               class="cc-btn cc-btn-sm cc-btn-full"
+                               th:classappend="${item.ratedByUser} ? ' cc-btn-ghost' : ' cc-btn-primary'"
+                               th:text="${item.ratedByUser ? 'Update / Rewatch' : 'Rate Title'}">
+                                Rate Title
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- TAB 2: My Reviews -->
+        <section th:if="${activeTab == 'my-reviews'}" aria-label="My reviews">
+            <div class="cc-panel f6-my-summary-bar" th:if="${myStats != null}">
+                <div class="f6-my-summary-copy">
+                    <h2>Your Reviewing Ledger</h2>
+                    <p>All initial watches and rewatches you have rated, ordered from most recent watch.</p>
+                </div>
+                <div class="f6-my-summary-metrics">
+                    <div class="f6-metric-chip">
+                        <span class="f6-metric-label">Total Logged</span>
+                        <strong class="f6-metric-value cc-mono" th:text="${myStats.totalReviews}">0</strong>
+                    </div>
+                    <div class="f6-metric-chip">
+                        <span class="f6-metric-label">Average Score</span>
+                        <strong class="f6-metric-value cc-mono"
+                                th:text="${myStats.averageOverallScore != null ? #numbers.formatDecimal(myStats.averageOverallScore, 1, 2) + ' / 10' : '—'}">
+                            —
+                        </strong>
+                    </div>
+                    <div class="f6-metric-chip">
+                        <span class="f6-metric-label">Rewatches</span>
+                        <strong class="f6-metric-value cc-mono" th:text="${myStats.rewatchCount}">0</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div th:if="${#lists.isEmpty(myReviews)}" class="cc-empty-state">
+                <h3>You Haven't Logged Any Reviews Yet</h3>
+                <p>Pick a movie or series from the catalog and score it across all 5 categories to start your ledger.</p>
+                <a th:href="@{/reviews(tab='catalog')}" class="cc-btn cc-btn-primary cc-btn-sm">Browse Catalog to Rate</a>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(myReviews)}" class="f6-my-reviews-list">
+                <article class="cc-panel f6-my-review-card" th:each="r : ${myReviews}">
+                    <a th:href="@{/reviews/media/{id}(id=${r.mediaId})}" class="cc-poster-frame f6-my-poster">
+                        <img th:if="${r.resolvedPosterUrl != null}"
+                             th:src="${r.resolvedPosterUrl}"
+                             th:alt="${r.mediaTitle}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${r.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(r.mediaTitle) ? 'CC' : #strings.toUpperCase(#strings.substring(r.mediaTitle, 0, #strings.length(r.mediaTitle) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${r.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${r.mediaTitle}">Title</span>
+                        </div>
+                    </a>
+
+                    <div class="f6-my-review-body">
+                        <div class="f6-my-review-head">
+                            <div class="f6-my-title-block">
+                                <h3 class="f6-my-title">
+                                    <a th:href="@{/reviews/media/{id}(id=${r.mediaId})}"
+                                       th:text="${r.mediaTitle}">Title</a>
+                                </h3>
+                                <div class="f6-my-meta-badges">
+                                    <span class="cc-badge" th:if="${r.mediaType != null}" th:text="${r.mediaType}">MOVIE</span>
+                                    <span class="cc-mono f6-meta-date" th:if="${r.mediaReleaseYear != null}" th:text="${r.mediaReleaseYear}">2020</span>
+                                    <span class="cc-badge cc-badge-accent" th:if="${r.rewatch}">Rewatch</span>
+                                    <span class="cc-mono f6-meta-date"
+                                          th:if="${r.watchedDate != null}"
+                                          th:text="'Watched ' + ${#temporals.format(r.watchedDate, 'MMM d, yyyy')}">
+                                        Watched Nov 28, 2026
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="f6-overall-pill">
+                                <span class="f6-overall-pill-label">Weighted</span>
+                                <strong class="f6-overall-pill-value cc-mono"
+                                        th:text="${#numbers.formatDecimal(r.overallScore, 1, 2)} + ' / 10'">8.65 / 10</strong>
+                            </div>
+                        </div>
+
+                        <div class="f6-mini-scores">
+                            <span class="f6-mini-pill">Story <strong class="cc-mono" th:text="${r.storyScore}">8</strong></span>
+                            <span class="f6-mini-pill">Acting <strong class="cc-mono" th:text="${r.actingScore}">8</strong></span>
+                            <span class="f6-mini-pill">Visuals <strong class="cc-mono" th:text="${r.visualsScore}">8</strong></span>
+                            <span class="f6-mini-pill">Music <strong class="cc-mono" th:text="${r.musicScore}">8</strong></span>
+                            <span class="f6-mini-pill">Rewatch <strong class="cc-mono" th:text="${r.rewatchScore}">8</strong></span>
+                        </div>
+
+                        <p class="f6-review-prose"
+                           th:if="${r.reviewText != null and !#strings.isEmpty(r.reviewText)}"
+                           th:text="${r.reviewText}">Review text</p>
+
+                        <div class="f6-my-review-actions">
+                            <a th:href="@{/reviews/media/{mid}(mid=${r.mediaId}, editId=${r.id})}"
+                               class="cc-btn cc-btn-ghost cc-btn-sm">
+                                Edit
+                            </a>
+                            <form th:action="@{/reviews/{id}/delete(id=${r.id})}"
+                                  method="post"
+                                  class="f6-inline-form"
+                                  data-confirm="Delete this review permanently?">
+                                <input type="hidden" name="returnTo" value="my-reviews">
+                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

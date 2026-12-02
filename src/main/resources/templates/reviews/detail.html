@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${summary.title} + ' — 5-Category Reviews | CineCircle'">5-Category Reviews — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f6-reviews.css}">
+    <script th:src="@{/js/f6-reviews.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f6-page">
+        <div class="f6-breadcrumb-row">
+            <a th:href="@{/reviews}" class="f6-back-link">&larr; Back to Ratings &amp; Reviews</a>
+        </div>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+
+        <!-- Hero & Community 5-Category Breakdown Panel -->
+        <section class="cc-panel f6-hero-panel" aria-label="Title summary and community 5-category breakdown">
+            <div class="cc-poster-frame f6-hero-poster">
+                <img th:if="${summary.resolvedPosterUrl != null}"
+                     th:src="${summary.resolvedPosterUrl}"
+                     th:alt="${summary.title}"
+                     loading="lazy"
+                     decoding="async"
+                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                <div class="cc-poster-fallback"
+                     th:style="${summary.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                    <span class="cc-poster-initials"
+                          th:text="${#strings.isEmpty(summary.title) ? 'CC' : #strings.toUpperCase(#strings.substring(summary.title, 0, #strings.length(summary.title) >= 2 ? 2 : 1))}">CC</span>
+                    <span class="cc-poster-fallback-type" th:text="${summary.mediaType}">MOVIE</span>
+                    <span class="cc-poster-fallback-title" th:text="${summary.title}">Title</span>
+                </div>
+                <div class="cc-poster-scrim"></div>
+                <div class="cc-poster-badges">
+                    <span class="cc-badge" th:text="${summary.mediaType}">MOVIE</span>
+                    <span class="cc-badge cc-badge-accent"
+                          th:if="${summary.ratedByUser}"
+                          th:text="'Yours: ' + ${#numbers.formatDecimal(summary.userOverallScore, 1, 2)}">
+                        Yours: 8.50
+                    </span>
+                </div>
+            </div>
+
+            <div class="f6-hero-info">
+                <h1 class="f6-detail-title" th:text="${summary.title}">Title</h1>
+
+                <p class="f6-detail-meta">
+                    <span class="cc-mono" th:if="${summary.releaseYear != null}" th:text="${summary.releaseYear}">2020</span>
+                    <span th:if="${summary.releaseYear != null}"> &bull; </span>
+                    <span class="cc-mono" th:text="${summary.runtimeMinutes} + ' min'">120 min</span>
+                    <span th:if="${summary.genre != null and !#strings.isEmpty(summary.genre)}">
+                        &bull; <span th:text="${summary.genre}">Genre</span>
+                    </span>
+                    <span th:if="${summary.country != null and !#strings.isEmpty(summary.country)}">
+                        &bull; <span th:text="${summary.country}">USA</span>
+                    </span>
+                </p>
+
+                <p class="f6-vibes-line"
+                   th:if="${summary.vibeTags != null and !#strings.isEmpty(summary.vibeTags)}"
+                   th:text="${summary.vibeTags}">Vibes</p>
+
+                <p class="f6-hero-overview"
+                   th:if="${summary.overview != null and !#strings.isEmpty(summary.overview)}"
+                   th:text="${summary.overview}">Overview</p>
+            </div>
+
+            <div class="f6-community-panel">
+                <div class="f6-score-ring-wrap">
+                    <div class="f6-score-ring"
+                         th:style="${summary.hasReviews() ? '--f6-ring-pct: ' + #numbers.formatDecimal(summary.avgOverall * 10, 1, 1) + '%;' : '--f6-ring-pct: 0%;'}">
+                        <div class="f6-score-ring-inner">
+                            <span class="f6-ring-value cc-mono"
+                                  th:text="${summary.hasReviews() ? #numbers.formatDecimal(summary.avgOverall, 1, 2) : '—'}">8.65</span>
+                            <span class="f6-ring-scale cc-mono" th:text="${summary.hasReviews()} ? '/ 10' : 'NO SCORE'">/ 10</span>
+                        </div>
+                    </div>
+
+                    <div class="f6-ring-caption">
+                        <strong th:text="${summary.hasReviews()} ? 'Community Weighted Score' : 'Not Rated Yet'">
+                            Community Weighted Score
+                        </strong>
+                        <span th:if="${summary.hasReviews()}"
+                              th:text="${(summary.reviewerCount == 1 ? 'Based on 1 reviewer' : 'Based on ' + summary.reviewerCount + ' reviewers') + (summary.totalReviewCount > summary.reviewerCount ? ' (' + summary.totalReviewCount + ' logs)' : '')}">
+                            Based on 3 reviewers
+                        </span>
+                        <span th:if="${!summary.hasReviews()}">
+                            Be the first to rate this title across all 5 categories.
+                        </span>
+                    </div>
+                </div>
+
+                <div class="f6-breakdown-bars">
+                    <div class="f6-bar-row">
+                        <div class="f6-bar-meta">
+                            <span>Story &amp; Pacing <em class="f6-weight-tag cc-mono">30%</em></span>
+                            <strong class="cc-mono"
+                                    th:text="${summary.avgStory != null ? #numbers.formatDecimal(summary.avgStory, 1, 1) + ' / 10' : '—'}">8.5 / 10</strong>
+                        </div>
+                        <div class="f6-bar-track">
+                            <div class="f6-bar-fill"
+                                 th:style="'width:' + ${summary.avgStory != null ? #numbers.formatDecimal(summary.avgStory * 10, 1, 1) : 0} + '%'"></div>
+                        </div>
+                    </div>
+
+                    <div class="f6-bar-row">
+                        <div class="f6-bar-meta">
+                            <span>Acting <em class="f6-weight-tag cc-mono">20%</em></span>
+                            <strong class="cc-mono"
+                                    th:text="${summary.avgActing != null ? #numbers.formatDecimal(summary.avgActing, 1, 1) + ' / 10' : '—'}">8.5 / 10</strong>
+                        </div>
+                        <div class="f6-bar-track">
+                            <div class="f6-bar-fill"
+                                 th:style="'width:' + ${summary.avgActing != null ? #numbers.formatDecimal(summary.avgActing * 10, 1, 1) : 0} + '%'"></div>
+                        </div>
+                    </div>
+
+                    <div class="f6-bar-row">
+                        <div class="f6-bar-meta">
+                            <span>Visuals &amp; Cinematography <em class="f6-weight-tag cc-mono">20%</em></span>
+                            <strong class="cc-mono"
+                                    th:text="${summary.avgVisuals != null ? #numbers.formatDecimal(summary.avgVisuals, 1, 1) + ' / 10' : '—'}">8.5 / 10</strong>
+                        </div>
+                        <div class="f6-bar-track">
+                            <div class="f6-bar-fill"
+                                 th:style="'width:' + ${summary.avgVisuals != null ? #numbers.formatDecimal(summary.avgVisuals * 10, 1, 1) : 0} + '%'"></div>
+                        </div>
+                    </div>
+
+                    <div class="f6-bar-row">
+                        <div class="f6-bar-meta">
+                            <span>Music &amp; Sound <em class="f6-weight-tag cc-mono">15%</em></span>
+                            <strong class="cc-mono"
+                                    th:text="${summary.avgMusic != null ? #numbers.formatDecimal(summary.avgMusic, 1, 1) + ' / 10' : '—'}">8.5 / 10</strong>
+                        </div>
+                        <div class="f6-bar-track">
+                            <div class="f6-bar-fill"
+                                 th:style="'width:' + ${summary.avgMusic != null ? #numbers.formatDecimal(summary.avgMusic * 10, 1, 1) : 0} + '%'"></div>
+                        </div>
+                    </div>
+
+                    <div class="f6-bar-row">
+                        <div class="f6-bar-meta">
+                            <span>Rewatch Value <em class="f6-weight-tag cc-mono">15%</em></span>
+                            <strong class="cc-mono"
+                                    th:text="${summary.avgRewatch != null ? #numbers.formatDecimal(summary.avgRewatch, 1, 1) + ' / 10' : '—'}">8.5 / 10</strong>
+                        </div>
+                        <div class="f6-bar-track">
+                            <div class="f6-bar-fill"
+                                 th:style="'width:' + ${summary.avgRewatch != null ? #numbers.formatDecimal(summary.avgRewatch * 10, 1, 1) : 0} + '%'"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Two-Column Workspace: Rating Form + Community Feed -->
+        <div class="f6-detail-columns">
+            <section class="cc-panel f6-form-panel" aria-labelledby="f6-form-heading">
+                <div class="f6-form-header">
+                    <div>
+                        <h2 id="f6-form-heading"
+                            class="cc-section-title"
+                            th:text="${reviewForm.editingReviewId != null ? 'Update Your Review' : 'Rate &amp; Review This Title'}">
+                            Rate &amp; Review This Title
+                        </h2>
+                        <div class="f6-form-badges" th:if="${reviewForm.editingReviewId != null}">
+                            <span class="cc-badge cc-badge-accent">Editing Saved Review</span>
+                            <span class="cc-mono f6-review-count-note"
+                                  th:if="${userReviewCount > 1}"
+                                  th:text="${userReviewCount} + ' logs on this title'">2 logs on this title</span>
+                        </div>
+                    </div>
+
+                    <div class="f6-live-preview" aria-live="polite">
+                        <span class="f6-live-label">Weighted Overall</span>
+                        <div class="f6-live-readout">
+                            <strong id="f6LiveScoreValue"
+                                    class="f6-live-score cc-mono"
+                                    th:text="${#numbers.formatDecimal(previewOverallScore, 1, 2)}">7.00</strong>
+                            <span class="f6-live-max cc-mono">/ 10</span>
+                        </div>
+                    </div>
+                </div>
+
+                <form th:action="@{/reviews/media/{id}(id=${summary.mediaId})}"
+                      th:object="${reviewForm}"
+                      method="post"
+                      class="f6-review-form">
+                    <input type="hidden" th:field="*{editingReviewId}">
+
+                    <div class="f6-rewatch-box" th:if="${hasExistingUserReview and reviewForm.editingReviewId != null}">
+                        <label class="f6-rewatch-toggle" for="f6LogAsRewatch">
+                            <input type="checkbox" id="f6LogAsRewatch" th:field="*{logAsRewatch}">
+                            <span>Log as a Rewatch instead (saves a new rewatch entry and keeps your previous review)</span>
+                        </label>
+                        <p id="f6ModeHint" class="f6-mode-hint">
+                            Updating overwrites your selected review; check above to preserve it and log a fresh rewatch.
+                        </p>
+                    </div>
+
+                    <div class="f6-sliders-stack">
+                        <div class="f6-slider-group">
+                            <div class="f6-slider-head">
+                                <label for="f6StorySlider">
+                                    Story &amp; Pacing <span class="f6-weight-tag cc-mono">30%</span>
+                                </label>
+                                <span id="f6StoryVal"
+                                      class="f6-slider-value cc-mono"
+                                      th:text="${reviewForm.storyScore} + ' / 10'">7 / 10</span>
+                            </div>
+                            <input id="f6StorySlider"
+                                   type="range"
+                                   min="1"
+                                   max="10"
+                                   step="1"
+                                   th:field="*{storyScore}"
+                                   class="f6-slider"
+                                   data-weight="0.30"
+                                   data-output="f6StoryVal">
+                        </div>
+
+                        <div class="f6-slider-group">
+                            <div class="f6-slider-head">
+                                <label for="f6ActingSlider">
+                                    Acting <span class="f6-weight-tag cc-mono">20%</span>
+                                </label>
+                                <span id="f6ActingVal"
+                                      class="f6-slider-value cc-mono"
+                                      th:text="${reviewForm.actingScore} + ' / 10'">7 / 10</span>
+                            </div>
+                            <input id="f6ActingSlider"
+                                   type="range"
+                                   min="1"
+                                   max="10"
+                                   step="1"
+                                   th:field="*{actingScore}"
+                                   class="f6-slider"
+                                   data-weight="0.20"
+                                   data-output="f6ActingVal">
+                        </div>
+
+                        <div class="f6-slider-group">
+                            <div class="f6-slider-head">
+                                <label for="f6VisualsSlider">
+                                    Visuals &amp; Cinematography <span class="f6-weight-tag cc-mono">20%</span>
+                                </label>
+                                <span id="f6VisualsVal"
+                                      class="f6-slider-value cc-mono"
+                                      th:text="${reviewForm.visualsScore} + ' / 10'">7 / 10</span>
+                            </div>
+                            <input id="f6VisualsSlider"
+                                   type="range"
+                                   min="1"
+                                   max="10"
+                                   step="1"
+                                   th:field="*{visualsScore}"
+                                   class="f6-slider"
+                                   data-weight="0.20"
+                                   data-output="f6VisualsVal">
+                        </div>
+
+                        <div class="f6-slider-group">
+                            <div class="f6-slider-head">
+                                <label for="f6MusicSlider">
+                                    Music &amp; Sound <span class="f6-weight-tag cc-mono">15%</span>
+                                </label>
+                                <span id="f6MusicVal"
+                                      class="f6-slider-value cc-mono"
+                                      th:text="${reviewForm.musicScore} + ' / 10'">7 / 10</span>
+                            </div>
+                            <input id="f6MusicSlider"
+                                   type="range"
+                                   min="1"
+                                   max="10"
+                                   step="1"
+                                   th:field="*{musicScore}"
+                                   class="f6-slider"
+                                   data-weight="0.15"
+                                   data-output="f6MusicVal">
+                        </div>
+
+                        <div class="f6-slider-group">
+                            <div class="f6-slider-head">
+                                <label for="f6RewatchSlider">
+                                    Rewatch Value <span class="f6-weight-tag cc-mono">15%</span>
+                                </label>
+                                <span id="f6RewatchVal"
+                                      class="f6-slider-value cc-mono"
+                                      th:text="${reviewForm.rewatchScore} + ' / 10'">7 / 10</span>
+                            </div>
+                            <input id="f6RewatchSlider"
+                                   type="range"
+                                   min="1"
+                                   max="10"
+                                   step="1"
+                                   th:field="*{rewatchScore}"
+                                   class="f6-slider"
+                                   data-weight="0.15"
+                                   data-output="f6RewatchVal">
+                        </div>
+                    </div>
+
+                    <div class="cc-field">
+                        <label for="f6WatchedDate">Watched Date</label>
+                        <input id="f6WatchedDate"
+                               type="date"
+                               th:field="*{watchedDate}"
+                               th:max="${#temporals.format(#temporals.createToday(), 'yyyy-MM-dd')}"
+                               class="cc-input f6-date-input"
+                               required>
+                    </div>
+
+                    <div class="cc-field">
+                        <div class="f6-textarea-head">
+                            <label for="f6ReviewText">Written Review (optional)</label>
+                            <span id="f6CharCount" class="f6-char-count cc-mono">0 / 2000</span>
+                        </div>
+                        <textarea id="f6ReviewText"
+                                  th:field="*{reviewText}"
+                                  maxlength="2000"
+                                  rows="4"
+                                  class="cc-input f6-textarea"
+                                  placeholder="Share thoughts on pacing, performances, cinematography, soundtrack, or rewatchability..."></textarea>
+                    </div>
+
+                    <div class="f6-form-actions">
+                        <button type="submit"
+                                id="f6SubmitBtn"
+                                class="cc-btn cc-btn-primary"
+                                th:text="${reviewForm.editingReviewId != null ? 'Update Review' : 'Publish Review'}">
+                            Publish Review
+                        </button>
+                        <a th:if="${param.editId != null}"
+                           th:href="@{/reviews/media/{id}(id=${summary.mediaId})}"
+                           class="cc-btn cc-btn-ghost">
+                            Cancel Edit
+                        </a>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Community Reviews Feed -->
+            <section class="cc-panel f6-feed-panel" aria-labelledby="f6-feed-heading">
+                <div class="f6-feed-header">
+                    <h2 id="f6-feed-heading" class="cc-section-title">Community Reviews</h2>
+                    <span class="cc-badge cc-mono"
+                          th:text="${#lists.size(reviews) == 1 ? '1 review' : #lists.size(reviews) + ' reviews'}">0 reviews</span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(reviews)}" class="f6-empty-inline">
+                    <p>No reviews have been posted for this title yet. Adjust the 5 category sliders to publish the first breakdown.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(reviews)}" class="f6-feed-list">
+                    <article class="f6-review-card"
+                             th:each="r : ${reviews}"
+                             th:classappend="${r.userId == currentUser.id} ? ' is-own-review' : ''">
+                        <div class="f6-review-card-head">
+                            <div class="f6-author-block">
+                                <div class="f6-author-row">
+                                    <strong class="f6-author-name" th:text="${r.authorName}">Reviewer</strong>
+                                    <span class="cc-badge cc-badge-safe" th:if="${r.userId == currentUser.id}">You</span>
+                                    <span class="cc-badge cc-badge-accent" th:if="${r.rewatch}">Rewatch</span>
+                                </div>
+                                <span class="f6-review-date cc-mono"
+                                      th:if="${r.watchedDate != null}"
+                                      th:text="'Watched ' + ${#temporals.format(r.watchedDate, 'MMM d, yyyy')}">
+                                    Watched Nov 28, 2026
+                                </span>
+                            </div>
+
+                            <div class="f6-overall-pill">
+                                <strong class="f6-overall-pill-value cc-mono"
+                                        th:text="${#numbers.formatDecimal(r.overallScore, 1, 2)} + ' / 10'">8.65 / 10</strong>
+                            </div>
+                        </div>
+
+                        <div class="f6-mini-scores">
+                            <span class="f6-mini-pill">Story <strong class="cc-mono" th:text="${r.storyScore}">8</strong></span>
+                            <span class="f6-mini-pill">Acting <strong class="cc-mono" th:text="${r.actingScore}">8</strong></span>
+                            <span class="f6-mini-pill">Visuals <strong class="cc-mono" th:text="${r.visualsScore}">8</strong></span>
+                            <span class="f6-mini-pill">Music <strong class="cc-mono" th:text="${r.musicScore}">8</strong></span>
+                            <span class="f6-mini-pill">Rewatch <strong class="cc-mono" th:text="${r.rewatchScore}">8</strong></span>
+                        </div>
+
+                        <p class="f6-review-prose"
+                           th:if="${r.reviewText != null and !#strings.isEmpty(r.reviewText)}"
+                           th:text="${r.reviewText}">Review text</p>
+
+                        <div class="f6-review-actions" th:if="${r.userId == currentUser.id}">
+                            <a th:href="@{/reviews/media/{mid}(mid=${summary.mediaId}, editId=${r.id})}"
+                               class="cc-btn cc-btn-ghost cc-btn-sm">
+                                Edit
+                            </a>
+                            <form th:action="@{/reviews/{id}/delete(id=${r.id})}"
+                                  method="post"
+                                  class="f6-inline-form"
+                                  data-confirm="Delete this review permanently?">
+                                <input type="hidden" name="mediaId" th:value="${summary.mediaId}">
+                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
+                            </form>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </div>
+
+        <!-- Optional Per-Episode Ratings Section (TV Series Only; Isolated from Series Rating) -->
+        <section id="episodes-section"
+                 class="cc-panel f6-episodes-section"
+                 th:if="${isSeries}"
+                 aria-labelledby="f6-episodes-heading">
+            <div class="f6-episodes-head">
+                <div>
+                    <h2 id="f6-episodes-heading" class="cc-section-title">Individual Episode Ratings</h2>
+                    <p class="f6-episodes-sub">
+                        Rating individual episodes is optional and stored separately so it never alters the overall series rating above.
+                    </p>
+                </div>
+
+                <div class="f6-episodes-stats" th:if="${totalEpisodeCount > 0}">
+                    <span class="cc-badge cc-mono"
+                          th:text="${totalEpisodeCount == 1 ? '1 Episode Synced' : totalEpisodeCount + ' Episodes Synced'}">
+                        0 Episodes Synced
+                    </span>
+                    <span class="cc-badge cc-badge-safe cc-mono"
+                          th:text="${ratedEpisodeCount + ' Rated'}">
+                        0 Rated
+                    </span>
+                </div>
+            </div>
+
+            <div th:if="${totalEpisodeCount == 0}" class="f6-episodes-empty">
+                <div class="f6-episodes-empty-copy">
+                    <h3>No Episodes Synced Yet</h3>
+                    <p>Sync regular seasons and episodes from TMDB to browse and rate individual episodes for this series.</p>
+                </div>
+                <form th:action="@{/reviews/media/{id}/sync-episodes(id=${summary.mediaId})}"
+                      method="post"
+                      class="f6-inline-form">
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Sync Episodes from TMDB</button>
+                </form>
+            </div>
+
+            <div th:if="${totalEpisodeCount > 0}" class="f6-seasons-stack">
+                <details class="f6-season-accordion"
+                         th:each="seasonEntry, seasonStat : ${episodesBySeason}"
+                         th:open="${seasonEntry.key == 1 or seasonStat.first}">
+                    <summary class="f6-season-summary">
+                        <span class="f6-season-title" th:text="'Season ' + ${seasonEntry.key}">Season 1</span>
+                        <span class="f6-season-count cc-mono"
+                              th:text="${#lists.size(seasonEntry.value) == 1 ? '1 episode' : #lists.size(seasonEntry.value) + ' episodes'}">
+                            8 episodes
+                        </span>
+                    </summary>
+
+                    <div class="f6-episode-list">
+                        <div class="f6-episode-row" th:each="ep : ${seasonEntry.value}">
+                            <div class="f6-episode-main">
+                                <span class="f6-ep-code cc-mono" th:text="${ep.episodeCode}">S01E01</span>
+                                <span class="f6-ep-title" th:text="${ep.title}">Episode Title</span>
+                                <span class="f6-ep-runtime cc-mono" th:text="${ep.runtimeMinutes} + ' min'">45 min</span>
+                            </div>
+
+                            <div class="f6-episode-aside">
+                                <div class="f6-community-score" th:if="${ep.hasReviews()}">
+                                    <svg class="f6-star-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                                    </svg>
+                                    <strong class="f6-score-number cc-mono"
+                                            th:text="${#numbers.formatDecimal(ep.avgOverall, 1, 1)} + ' / 10'">8.5 / 10</strong>
+                                    <span class="f6-reviewer-count cc-mono"
+                                          th:text="'(' + ${ep.reviewCount} + ')'">(2)</span>
+                                </div>
+                                <span class="f6-unrated-note" th:if="${!ep.hasReviews()}">Not rated yet</span>
+
+                                <span class="cc-badge cc-badge-accent cc-mono"
+                                      th:if="${ep.ratedByUser}"
+                                      th:text="'Your Rating: ' + ${#numbers.formatDecimal(ep.userOverallScore, 1, 1)}">
+                                    Your Rating: 9.0
+                                </span>
+
+                                <a th:href="@{/reviews/media/{mid}/episodes/{eid}(mid=${summary.mediaId}, eid=${ep.episodeId})}"
+                                   class="cc-btn cc-btn-sm"
+                                   th:classappend="${ep.ratedByUser} ? ' cc-btn-ghost' : ' cc-btn-primary'"
+                                   th:text="${ep.ratedByUser ? 'Update Rating' : 'Rate Episode'}">
+                                    Rate Episode
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
