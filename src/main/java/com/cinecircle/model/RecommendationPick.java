@@ -1,0 +1,197 @@
+package com.cinecircle.model;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Scored recommendation ViewModel DTO for Feature F03 ("What Should I Watch Tonight?").
+ */
+public class RecommendationPick {
+
+    private MediaItem media;
+    private String resolvedPosterUrl;
+    private int rank;
+    private double matchScore;
+    private int matchPercent;
+    private Double communityAvgScore;
+    private int communityReviewerCount;
+    private List<StreamingAvailability> availabilities = new ArrayList<>();
+    private List<StreamingAvailability> ownedAvailabilities = new ArrayList<>();
+    private boolean availableOnOwnedSubscription;
+    private boolean freeToWatch;
+    private BigDecimal cheapestPaidPrice;
+    private LocalDate earliestLeavingDate;
+    private Long soonestLeavingDays;
+    private List<String> matchReasons = new ArrayList<>();
+    private List<String> vibeTagList = new ArrayList<>();
+
+    private double moodScore;
+    private double tasteScore;
+    private double subscriptionScore;
+    private double communityScore;
+
+    public RecommendationPick() {
+    }
+
+    public MediaItem getMedia() {
+        return media;
+    }
+
+    public void setMedia(MediaItem media) {
+        this.media = media;
+    }
+
+    public String getResolvedPosterUrl() {
+        return resolvedPosterUrl;
+    }
+
+    public void setResolvedPosterUrl(String resolvedPosterUrl) {
+        this.resolvedPosterUrl = resolvedPosterUrl;
+    }
+
+    public int getRank() {
+        return rank;
+    }
+
+    public void setRank(int rank) {
+        this.rank = rank;
+    }
+
+    public double getMatchScore() {
+        return matchScore;
+    }
+
+    public void setMatchScore(double matchScore) {
+        this.matchScore = matchScore;
+    }
+
+    public int getMatchPercent() {
+        return matchPercent;
+    }
+
+    public void setMatchPercent(int matchPercent) {
+        this.matchPercent = matchPercent;
+    }
+
+    public Double getCommunityAvgScore() {
+        return communityAvgScore;
+    }
+
+    public void setCommunityAvgScore(Double communityAvgScore) {
+        this.communityAvgScore = communityAvgScore;
+    }
+
+    public int getCommunityReviewerCount() {
+        return communityReviewerCount;
+    }
+
+    public void setCommunityReviewerCount(int communityReviewerCount) {
+        this.communityReviewerCount = communityReviewerCount;
+    }
+
+    public List<StreamingAvailability> getAvailabilities() {
+        return availabilities;
+    }
+
+    public void setAvailabilities(List<StreamingAvailability> availabilities) {
+        this.availabilities = availabilities != null ? availabilities : new ArrayList<>();
+    }
+
+    public List<StreamingAvailability> getOwnedAvailabilities() {
+        return ownedAvailabilities;
+    }
+
+    public void setOwnedAvailabilities(List<StreamingAvailability> ownedAvailabilities) {
+        this.ownedAvailabilities = ownedAvailabilities != null ? ownedAvailabilities : new ArrayList<>();
+    }
+
+    public boolean isAvailableOnOwnedSubscription() {
+        return availableOnOwnedSubscription;
+    }
+
+    public void setAvailableOnOwnedSubscription(boolean availableOnOwnedSubscription) {
+        this.availableOnOwnedSubscription = availableOnOwnedSubscription;
+    }
+
+    public boolean isFreeToWatch() {
+        return freeToWatch;
+    }
+
+    public void setFreeToWatch(boolean freeToWatch) {
+        this.freeToWatch = freeToWatch;
+    }
+
+    public BigDecimal getCheapestPaidPrice() {
+        return cheapestPaidPrice;
+    }
+
+    public void setCheapestPaidPrice(BigDecimal cheapestPaidPrice) {
+        this.cheapestPaidPrice = cheapestPaidPrice;
+    }
+
+    public LocalDate getEarliestLeavingDate() {
+        return earliestLeavingDate;
+    }
+
+    public void setEarliestLeavingDate(LocalDate earliestLeavingDate) {
+        this.earliestLeavingDate = earliestLeavingDate;
+    }
+
+    public Long getSoonestLeavingDays() {
+        return soonestLeavingDays;
+    }
+
+    public void setSoonestLeavingDays(Long soonestLeavingDays) {
+        this.soonestLeavingDays = soonestLeavingDays;
+    }
+
+    public List<String> getMatchReasons() {
+        return matchReasons;
+    }
+
+    public void setMatchReasons(List<String> matchReasons) {
+        this.matchReasons = matchReasons != null ? matchReasons : new ArrayList<>();
+    }
+
+    public List<String> getVibeTagList() {
+        return vibeTagList;
+    }
+
+    public void setVibeTagList(List<String> vibeTagList) {
+        this.vibeTagList = vibeTagList != null ? vibeTagList : new ArrayList<>();
+    }
+
+    public double getMoodScore() {
+        return moodScore;
+    }
+
+    public void setMoodScore(double moodScore) {
+        this.moodScore = moodScore;
+    }
+
+    public double getTasteScore() {
+        return tasteScore;
+    }
+
+    public void setTasteScore(double tasteScore) {
+        this.tasteScore = tasteScore;
+    }
+
+    public double getSubscriptionScore() {
+        return subscriptionScore;
+    }
+
+    public void setSubscriptionScore(double subscriptionScore) {
+        this.subscriptionScore = subscriptionScore;
+    }
+
+    public double getCommunityScore() {
+        return communityScore;
+    }
+
+    public void setCommunityScore(double communityScore) {
+        this.communityScore = communityScore;
+    }
+}
