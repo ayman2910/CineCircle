@@ -4,9 +4,9 @@
 1. **F02 (Module 1):** "Where to Watch" Streaming Availability & Price Tracker — **DONE**
    - Show platforms (`streaming_availability`) on catalog cards and dedicated title detail pages (`/platforms/media/{mediaId}`), with `Cheapest Rent/Buy` pricing and `Leaving Soon` countdown warnings.
    - Let users toggle owned platforms in `user_subscriptions` (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`), filter by service/access type/max price/leaving soon/owned subscriptions, and sort by owned services first, cheapest price, leaving soonest, or title.
-2. **F06 (Module 2):** 5-Category Breakdown Rating & Review System
-   - Form with 5 sliders (1-10): Story/Pacing, Acting, Visuals, Music, Rewatch Value + written review.
-   - Service computes weighted `overall_score = (story*0.30) + (acting*0.25) + (visuals*0.15) + (music*0.15) + (rewatch*0.15)` and displays community category averages via `SELECT AVG(...)`.
+2. **F06 (Module 2):** 5-Category Breakdown Rating & Review System — **DONE**
+   - Form with 5 sliders (1-10): Story/Pacing, Acting, Visuals, Music, Rewatch Value + written review + watched date + rewatch logging.
+   - Service computes weighted `overall_score = (story*0.30) + (acting*0.20) + (visuals*0.20) + (music*0.15) + (rewatch*0.15)` (rounded to 2 decimals) and displays community category averages via PostgreSQL `DISTINCT ON (user_id, media_id)` latest-review CTEs.
 3. **F10 (Module 2):** Personal "Watch-Wrapped" Stats & Habit Dashboard
    - Read-only dashboard querying `reviews` + `media_items` via SQL `COUNT`, `SUM`, `AVG`, `GROUP BY`.
    - Shows total movies/hours watched, top 3 genres, and user's average rating vs. global community average.
@@ -49,18 +49,58 @@
 
 ---
 
+## Completed Feature Details — F06 (`DONE`)
+
+- **Live HTTP Routes (`ReviewController` — `@RequestMapping("/reviews")`):**
+  - `GET /reviews` (`?tab=catalog|my-reviews&q=...&type=ALL|MOVIE|SERIES&sort=highest|most_reviewed|unrated`)
+  - `GET /reviews/media/{mediaId}` (optional `?editId={reviewId}`; renders optional `Individual Episode Ratings` section for TV series)
+  - `POST /reviews/media/{mediaId}` (`ReviewForm`: 5 sliders `1..10`, `watchedDate`, `reviewText`, `editingReviewId`, `logAsRewatch`)
+  - `POST /reviews/{reviewId}/delete` (optional `mediaId`, `returnTo`)
+  - `POST /reviews/media/{mediaId}/sync-episodes` (caches missing regular seasons `season_number > 0` from TMDB into `episodes` via `EpisodeTmdbSyncService`)
+  - `GET /reviews/media/{mediaId}/episodes/{episodeId}` (per-episode 5-category rating & community breakdown view with Prev/Next navigation)
+  - `POST /reviews/media/{mediaId}/episodes/{episodeId}` (upserts user's per-episode review in `episode_reviews`)
+  - `POST /reviews/episodes/{episodeReviewId}/delete` (deletes user-owned episode review from `episode_reviews`)
+- **Created / Updated Files (17 files across Phases 1–6):**
+  1. `src/main/java/com/cinecircle/model/Review.java`
+  2. `src/main/java/com/cinecircle/model/MediaReviewSummary.java`
+  3. `src/main/java/com/cinecircle/model/ReviewForm.java`
+  4. `src/main/java/com/cinecircle/model/EpisodeReview.java`
+  5. `src/main/java/com/cinecircle/model/EpisodeReviewSummary.java`
+  6. `src/main/java/com/cinecircle/repository/ReviewRepository.java`
+  7. `src/main/java/com/cinecircle/repository/EpisodeReviewRepository.java`
+  8. `src/main/java/com/cinecircle/service/ReviewService.java`
+  9. `src/main/java/com/cinecircle/service/EpisodeReviewService.java`
+  10. `src/main/java/com/cinecircle/controller/ReviewController.java`
+  11. `src/main/resources/templates/reviews/hub.html`
+  12. `src/main/resources/templates/reviews/detail.html`
+  13. `src/main/resources/templates/reviews/episode-detail.html`
+  14. `src/main/resources/static/css/f6-reviews.css`
+  15. `src/main/resources/static/js/f6-reviews.js`
+  16. `src/main/resources/sql/f6_seed.sql`
+  17. `src/main/resources/sql/f6_episode_reviews.sql`
+- **Seed & Schema Script Instructions:**
+  - Execute `src/main/resources/sql/f6_episode_reviews.sql` in the **Neon SQL Editor** to create the isolated `episode_reviews` table and indexes idempotently.
+  - Execute `src/main/resources/sql/f6_seed.sql` directly in the **Neon SQL Editor** (idempotent; selects the first 6 `media_items` via `ROW_NUMBER() OVER (ORDER BY id ASC)`, resolves starter accounts by `LOWER(email)`, seeds 15 reviews including an `is_rewatch = TRUE` entry for `obdhi@cinecircle.com`, and guards inserts with `WHERE NOT EXISTS`).
+- **Data Contract Note for Teammates (F3, F4, F7, F8, F10, F11, F12, F13, F14, F20):**
+  - **Exact Weighted Formula (`ReviewService` constants):** `overall_score = (story*0.30) + (acting*0.20) + (visuals*0.20) + (music*0.15) + (rewatch*0.15)`, rounded server-side to 2 decimal places (`Math.round(raw * 100.0) / 100.0`).
+  - **Rewatch Support (`is_rewatch = TRUE`):** Logging a rewatch inserts an additional row into `reviews` with `is_rewatch = TRUE` rather than overwriting the initial review, preserving full watch history for F8 (Watch Diary) and F10 (Watch-Wrapped).
+  - **Latest-Review Deduplication Convention:** Community averages and per-user title ratings in `ReviewRepository` use PostgreSQL `DISTINCT ON (user_id, media_id)` ordered by `watched_date DESC, created_at DESC, id DESC` so multiple rewatches by one user never double-weight community stats or break F11/F14 comparisons; use `COUNT(*)` over `reviews` directly when counting total watch logs.
+  - **Isolated Episode Ratings (`episode_reviews`):** Optional per-episode 5-category ratings are stored exclusively in `episode_reviews` (`UNIQUE (user_id, episode_id)`) and NEVER read, write, or alter `reviews` or overall series scores (zero impact on teammates' features). Syncing missing episodes populates the shared `episodes` table (`season_number > 0`, compatible with F7 via `EpisodeTmdbSyncService`).
+
+---
+
 ## Files You Own (Create/Edit Only These)
 - **Models / ViewModels:**
-  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`
+  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`
 - **Controllers:**
-  - Live (`DONE`): `PlatformController.java`
-  - Planned: `ReviewController.java`, `StatsController.java`, `AdvisoryController.java`, `ModerationController.java`
+  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`
+  - Planned: `StatsController.java`, `AdvisoryController.java`, `ModerationController.java`
 - **Services:**
-  - Live (`DONE`): `PlatformService.java`
-  - Planned: `ReviewService.java`, `WatchWrappedService.java`, `ContentAdvisoryService.java`, `SpoilerModerationService.java`
+  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`
+  - Planned: `WatchWrappedService.java`, `ContentAdvisoryService.java`, `SpoilerModerationService.java`
 - **Repositories:**
-  - Live (`DONE`): `PlatformRepository.java`
+  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`
   - Planned: `AdvisoryRepository.java`, `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`
-  - Planned: `templates/reviews/*.html`, `templates/stats/*.html`, `templates/advisory/*.html`, `templates/moderation/*.html`
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`
+  - Planned: `templates/stats/*.html`, `templates/advisory/*.html`, `templates/moderation/*.html`
