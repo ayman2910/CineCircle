@@ -32,12 +32,12 @@
         </div>
 
         <ul class="nav-links">
-            <li><a th:href="@{/}">Catalog</a></li>
-            <li><a th:href="@{/recommender}">Tonight's Pick</a></li>
+            <li><a th:href="@{/catalog}">Catalog</a></li>
+            <li><a th:href="@{/tonights-pick}">Tonight's Pick</a></li>
             <li><a th:href="@{/watchlist}">Watchlist</a></li>
             <li><a th:href="@{/lobby}">Group Lobby</a></li>
             <li><a th:href="@{/clubs}">Clubs</a></li>
-            <li><a th:href="@{/stats}">Watch-Wrapped</a></li>
+            <li><a th:href="@{/watch-wrapped}">Watch-Wrapped</a></li>
         </ul>
 
         <div class="nav-auth">
@@ -105,7 +105,12 @@
                             <span class="cc-sidebar-pill">Live</span>
                         </a>
                     </li>
-                    <li><a th:href="@{/tonights-pick}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Tonight's Pick</span></a></li>
+                    <li>
+                        <a th:href="@{/tonights-pick}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Tonight's Pick</span>
+                            <span class="cc-sidebar-pill">Live</span>
+                        </a>
+                    </li>
                     <li><a th:href="@{/watchlist}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Smart Watchlist</span></a></li>
                     <li><a th:href="@{/franchises}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Franchise Guides</span></a></li>
                 </ul>
@@ -120,7 +125,12 @@
                             <span class="cc-sidebar-pill">Live</span>
                         </a>
                     </li>
-                    <li><a th:href="@{/reviews}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Ratings &amp; Reviews</span></a></li>
+                    <li>
+                        <a th:href="@{/reviews}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Ratings &amp; Reviews</span>
+                            <span class="cc-sidebar-pill">Live</span>
+                        </a>
+                    </li>
                     <li><a th:href="@{/diary}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Watch Diary</span></a></li>
                     <li><a th:href="@{/lists}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Ranked &amp; Tier Lists</span></a></li>
                     <li><a th:href="@{/watch-wrapped}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Watch-Wrapped</span></a></li>
