@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **F07** | Sprint 1 (Module 2) | TV Series Episode Tracker & Binge-Pace Calculator | **DONE (Merged to `main`)** | `/episodes/**` |
 | **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **DONE** | `/tonights-pick/**` |
-| **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & "Leaving Soon" Priority Sorter | **PLANNED** | `/watchlist/**` |
+| **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & "Leaving Soon" Priority Sorter | **DONE** | `/watchlist/**` |
 | **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **PLANNED** | `/discussions/**` |
 | **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **PLANNED** | `/challenges/**` |
 
@@ -75,6 +75,36 @@
   - F03 is strictly read-only across existing tables (`media_items`, `reviews`, `user_subscriptions`, `streaming_availability`) with zero schema changes.
   - Excludes titles already reviewed by the current user (`reviews.user_id`), deduplicates rewatches via F6's `DISTINCT ON (user_id, media_id)` convention, and matches `user_subscriptions` against `streaming_availability` case-insensitively via `LOWER(platform_name)` per F2's contract.
 
+### F04 — Smart Watchlist & "Leaving Soon" Priority Sorter (`DONE`)
+- **What Is Live:**
+  - Smart priority queue dashboard (`GET /watchlist`) with segmented tabs (`active`, `leaving`, `archived`), sorting (`priority`, `leaving`, `rating`, `recent`), inline queue filtering (`q`), and a searchable quick-add catalog picker (`addQuery` + `POST /watchlist/add`).
+  - Automatic 180-day stale-item archiving executed at dashboard load (`autoArchiveStaleItems`) with a live notification banner showing `autoArchivedCount` and direct navigation to Archived (`Restore & Refresh` resets `last_interacted_at`).
+  - Deterministic 0–100 priority engine (`WatchlistPriorityService`) rounded to 1 decimal and persisted via single-round-trip `UNNEST`: Leaving Soon urgency (`45` pts `0–7d` / `35` pts `8–14d` / `22` pts `15–30d` + `5` pts owned-platform urgency bonus), Circle peer rating (`35` pts scaled from `circleAvgScore`, `15` pts neutral baseline when unrated), owned platform readiness (`10` pts owned `SUBSCRIPTION`/`FREE`, `4` pts partial credit), and 180-day linear freshness decay (`10 -> 0` pts).
+  - Surfaces `"Watched — Remove?"` one-click removal callout whenever the user has already logged a row in `reviews` (without auto-deleting), plus cross-feature deep links to `/platforms/media/{id}`, `/reviews/media/{id}`, and `/episodes/{id}` (when `SERIES`/`TV`).
+  - Neon PostgreSQL query efficiency: `autoArchiveStaleItems`, single-CTE `findUserWatchlistEntries`, single-round-trip `UNION ALL` + `ANY(?)` `findSubscriptionsAndAvailability`, single `UNNEST` `batchUpdatePriorityScores` (only when scores drift), and `findCatalogNotInWatchlist` with zero SQL queries inside Java loops.
+  - Idempotent Neon seed SQL (`src/main/resources/sql/f4_seed.sql`): run in the **Neon SQL Editor** after `data.sql`, `f2_seed.sql`, and `f6_seed.sql`; dynamically resolves `ayman@cinecircle.com` and `obdhi@cinecircle.com` via `LOWER(email)` and seeds 3 Leaving-Soon active titles, 3 normal active titles, and 2 backdated stale titles (`last_interacted_at = CURRENT_TIMESTAMP - INTERVAL '195 days'`, `is_archived = FALSE`) using `ON CONFLICT (user_id, media_id) DO NOTHING`.
+- **Live HTTP Routes (`WatchlistController` — `@RequestMapping("/watchlist")`):**
+  - `GET /watchlist` (`?tab=active|leaving|archived&sort=priority|leaving|rating|recent&q=...&addQuery=...`)
+  - `POST /watchlist/add` (`mediaId`, optional `returnTo`, `tab`, `sort`, `q`)
+  - `POST /watchlist/{watchlistId}/bump` (`tab`, `sort`, `q`, optional `returnTo`)
+  - `POST /watchlist/{watchlistId}/archive` (`tab`, `sort`, `q`, optional `returnTo`)
+  - `POST /watchlist/{watchlistId}/restore` (`tab`, `sort`, `q`, optional `returnTo`)
+  - `POST /watchlist/{watchlistId}/remove` (`tab`, `sort`, `q`, optional `returnTo`)
+- **Live Files:**
+  - `src/main/java/com/cinecircle/model/WatchlistItem.java`
+  - `src/main/java/com/cinecircle/model/WatchlistEntry.java`
+  - `src/main/java/com/cinecircle/model/WatchlistCatalogOption.java`
+  - `src/main/java/com/cinecircle/repository/WatchlistRepository.java`
+  - `src/main/java/com/cinecircle/service/WatchlistPriorityService.java`
+  - `src/main/java/com/cinecircle/controller/WatchlistController.java`
+  - `src/main/resources/templates/watchlist/index.html`
+  - `src/main/resources/static/css/f4-watchlist.css`
+  - `src/main/resources/static/js/f4-watchlist.js`
+  - `src/main/resources/sql/f4_seed.sql`
+- **Data Contract Note for Teammates / Agents:**
+  - **Reusable Add-to-Watchlist Contract:** Any teammate view can submit a CSRF-safe `POST /watchlist/add` form with `mediaId` and a relative `returnTo` path (validated strictly to start with `/` and NOT `//`, otherwise falling back to `/watchlist`).
+  - **Circle Peer & Subscription Matching:** Circle peer stats aggregate other registered users (`reviews.user_id <> currentUser.id`) deduplicated via F6's `DISTINCT ON (user_id, media_id)` convention, and `user_subscriptions` vs `streaming_availability` matches case-insensitively via `LOWER(platform_name)` per F2's contract.
+
 ### Team Lead Shared Infrastructure Completed (`DONE` — Merged to `main`)
 - **Logged-In Slide-Over Sidebar Navigation:**
   - **Live Files:**
@@ -94,13 +124,10 @@
 
 ## 3. Remaining Assigned Features (Planned)
 
-1. **F04 (Module 1 — `/watchlist/**`):** Smart Watchlist & "Leaving Soon" Priority Sorter
-   - Calculate dynamic `priority_score` based on friend ratings in `reviews` + upcoming `leaving_date` in `streaming_availability`.
-   - Auto-archive items with `last_interacted_at` older than 180 days into an Archived tab.
-2. **F16 (Module 4 — `/discussions/**`):** Spoiler-Locked Episode & Ending Discussion Threads
+1. **F16 (Module 4 — `/discussions/**`):** Spoiler-Locked Episode & Ending Discussion Threads
    - Bind every `discussion_posts` entry to a `checkpoint_season` / `checkpoint_episode`.
    - Compare against viewer's `episode_progress`: blur and lock threads if user's logged episode is lower.
-3. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
+2. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
    - Opt into challenges in `watch_challenges` (`user_challenges`).
    - Verify logged `reviews` against challenge rules (genre, country, max runtime, count), update progress bar, and unlock badge at 100%.
 
@@ -109,16 +136,16 @@
 ## 4. Files Owned by Ayman (Updated & Accurate)
 
 - **Controllers:**
-  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`
-  - Planned: `WatchlistController.java`, `DiscussionController.java`, `ChallengeController.java`
+  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`, `WatchlistController.java`
+  - Planned: `DiscussionController.java`, `ChallengeController.java`
 - **Models / ViewModels:**
-  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`
+  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`, `WatchlistItem.java`, `WatchlistEntry.java`, `WatchlistCatalogOption.java`
 - **Services:**
-  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`
-  - Planned: `WatchlistPriorityService.java`, `SpoilerGuardService.java`, `ChallengeService.java`
+  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`, `WatchlistPriorityService.java`
+  - Planned: `SpoilerGuardService.java`, `ChallengeService.java`
 - **Repositories:**
-  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`
-  - Planned: `WatchlistRepository.java`, `ChallengeRepository.java` (plus inject shared `MediaItemRepository`, `ReviewRepository`, `EpisodeProgressRepository`, `EpisodeRepository`, `DiscussionPostRepository`, `UserRepository`)
+  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`, `WatchlistRepository.java`
+  - Planned: `ChallengeRepository.java` (plus inject shared `MediaItemRepository`, `ReviewRepository`, `EpisodeProgressRepository`, `EpisodeRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
-  - Planned: `templates/watchlist/*.html`, `templates/discussions/*.html`, `templates/challenges/*.html`
+  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js`, `templates/watchlist/index.html`, `static/css/f4-watchlist.css`, `static/js/f4-watchlist.js`, `src/main/resources/sql/f4_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
+  - Planned: `templates/discussions/*.html`, `templates/challenges/*.html`
