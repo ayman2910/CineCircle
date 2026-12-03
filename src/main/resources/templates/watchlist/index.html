@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Watchlist — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f4-watchlist.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f4-page">
+        <!-- Flash Messages -->
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f4-flash" role="status">
+            <div class="f4-flash-main">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                <span th:text="${successMessage}">Watchlist updated.</span>
+            </div>
+            <button type="button" class="f4-banner-dismiss" data-dismiss-banner aria-label="Dismiss notification">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning f4-flash" role="status">
+            <div class="f4-flash-main">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <span th:text="${warningMessage}">Watchlist notice.</span>
+            </div>
+            <button type="button" class="f4-banner-dismiss" data-dismiss-banner aria-label="Dismiss warning">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f4-flash" role="alert">
+            <div class="f4-flash-main">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                </svg>
+                <span th:text="${errorMessage}">Something went wrong.</span>
+            </div>
+            <button type="button" class="f4-banner-dismiss" data-dismiss-banner aria-label="Dismiss error">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <!-- 180-Day Auto-Archive Notification Banner -->
+        <div th:if="${hasAutoArchivedNotice}" class="f4-archive-banner" role="status">
+            <div class="f4-archive-banner-body">
+                <span class="f4-archive-banner-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                        <rect x="1" y="3" width="22" height="5" rx="1"></rect>
+                        <line x1="10" y1="12" x2="14" y2="12"></line>
+                    </svg>
+                </span>
+                <p class="f4-archive-banner-text">
+                    <strong class="cc-mono" th:text="${autoArchivedCount}">2</strong>
+                    <span th:text="${autoArchivedCount == 1 ? ' stale title inactive for 180+ days was automatically archived.' : ' stale titles inactive for 180+ days were automatically archived.'}">
+                        stale titles inactive for 180+ days were automatically archived.
+                    </span>
+                    <span class="f4-archive-banner-sub">Restore anytime to bring them back into priority rotation.</span>
+                </p>
+            </div>
+            <div class="f4-archive-banner-actions">
+                <a th:href="@{/watchlist(tab='archived', sort=${activeSort})}" class="cc-btn cc-btn-ghost cc-btn-sm">
+                    View in Archived
+                </a>
+                <button type="button" class="f4-banner-dismiss" data-dismiss-banner aria-label="Dismiss auto-archive banner">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Editorial Header & Telemetry Strip -->
+        <header class="cc-page-header f4-header">
+            <div class="f4-header-copy">
+                <h1>Smart Watchlist</h1>
+                <p class="cc-page-subtitle">
+                    Ranked 0&ndash;100 by streaming departure windows, Circle peer ratings, your active subscriptions, and 180-day queue freshness.
+                </p>
+                <div class="f4-subs-inline">
+                    <span class="f4-subs-label">Your Plans</span>
+                    <span class="f4-plan-chip"
+                          th:each="plat : ${ownedPlatforms}"
+                          th:text="${plat}">Netflix</span>
+                    <span class="f4-plan-chip is-muted"
+                          th:if="${ownedPlatforms == null or #lists.isEmpty(ownedPlatforms)}">
+                        No subscriptions saved
+                    </span>
+                    <a th:href="@{/platforms}" class="f4-inline-link">Manage on Where to Watch</a>
+                    <span class="f4-watched-queue-pill cc-mono"
+                          th:if="${watchedStillQueuedCount > 0}"
+                          th:text="${watchedStillQueuedCount} + ' already watched'">
+                        1 already watched
+                    </span>
+                </div>
+            </div>
+
+            <div class="f4-header-aside">
+                <div class="cc-stat-strip f4-stat-strip" aria-label="Watchlist telemetry">
+                    <div class="cc-stat-tile f4-stat-tile">
+                        <span class="cc-stat-value" th:text="${activeCount}">0</span>
+                        <span class="cc-stat-label">Active Queue</span>
+                        <span class="f4-stat-sub cc-mono"
+                              th:if="${activeCount > 0}"
+                              th:text="'Avg ' + ${#numbers.formatDecimal(averagePriorityScore, 1, 1)}">Avg 64.2</span>
+                    </div>
+                    <div class="cc-stat-tile f4-stat-tile"
+                         th:classappend="${leavingSoonCount > 0} ? ' is-leaving' : ''">
+                        <span class="cc-stat-value" th:text="${leavingSoonCount}">0</span>
+                        <span class="cc-stat-label">Leaving Soon</span>
+                        <span class="f4-stat-sub cc-mono"
+                              th:if="${criticalLeavingCount > 0}"
+                              th:text="${criticalLeavingCount} + ' within 14d'">1 within 14d</span>
+                    </div>
+                    <div class="cc-stat-tile f4-stat-tile">
+                        <span class="cc-stat-value" th:text="${archivedCount}">0</span>
+                        <span class="cc-stat-label">Archived</span>
+                        <span class="f4-stat-sub cc-mono"
+                              th:if="${nearingArchiveCount > 0}"
+                              th:text="${nearingArchiveCount} + ' nearing 180d'">0 nearing 180d</span>
+                    </div>
+                    <div class="cc-stat-tile f4-stat-tile"
+                         th:classappend="${ownedReadyCount > 0} ? ' is-owned' : ''">
+                        <span class="cc-stat-value" th:text="${ownedReadyCount}">0</span>
+                        <span class="cc-stat-label">On Your Plans</span>
+                    </div>
+                </div>
+
+                <a href="#f4AddCatalogPanel" id="f4JumpToAddBtn" class="cc-btn cc-btn-primary f4-jump-btn">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Add Titles</span>
+                </a>
+            </div>
+        </header>
+
+        <!-- Single-Row Segmented Tabs, Queue Filter & Sort Utility Bar -->
+        <section class="cc-panel f4-control-bar" aria-label="Watchlist tabs, search, and sort controls">
+            <nav class="f4-tabs" aria-label="Watchlist views">
+                <a th:href="@{/watchlist(tab='active', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                   class="f4-tab"
+                   th:classappend="${activeTab == 'active'} ? ' is-active' : ''">
+                    <span>Active Queue</span>
+                    <span class="f4-tab-count cc-mono" th:text="${activeCount}">0</span>
+                </a>
+
+                <a th:href="@{/watchlist(tab='leaving', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                   class="f4-tab"
+                   th:classappend="${(activeTab == 'leaving' ? 'is-active ' : '') + (leavingSoonCount > 0 ? 'has-urgent' : '')}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span>Leaving Soon</span>
+                    <span class="f4-tab-count cc-mono" th:text="${leavingSoonCount}">0</span>
+                </a>
+
+                <a th:href="@{/watchlist(tab='archived', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                   class="f4-tab"
+                   th:classappend="${activeTab == 'archived'} ? ' is-active' : ''">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                        <rect x="1" y="3" width="22" height="5" rx="1"></rect>
+                    </svg>
+                    <span>Archived</span>
+                    <span class="f4-tab-count cc-mono" th:text="${archivedCount}">0</span>
+                </a>
+            </nav>
+
+            <form th:action="@{/watchlist}" method="get" id="f4FilterForm" class="f4-filter-form">
+                <input type="hidden" name="tab" th:value="${activeTab}">
+                <input type="hidden" name="addQuery" th:if="${!#strings.isEmpty(addQuery)}" th:value="${addQuery}">
+
+                <div class="f4-search-wrap">
+                    <svg class="f4-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input id="f4QueueSearch"
+                           type="search"
+                           name="q"
+                           class="cc-input f4-search-input"
+                           th:value="${searchQuery}"
+                           placeholder="Filter queue by title, genre, platform..."
+                           aria-label="Filter watchlist queue">
+                </div>
+
+                <div class="f4-sort-wrap">
+                    <label for="f4SortSelect" class="f4-sort-label">Sort</label>
+                    <select id="f4SortSelect" name="sort" class="cc-select f4-sort-select">
+                        <option value="priority" th:selected="${activeSort == 'priority'}">Priority Score</option>
+                        <option value="leaving" th:selected="${activeSort == 'leaving'}">Leaving Soonest</option>
+                        <option value="rating" th:selected="${activeSort == 'rating'}">Circle Rating</option>
+                        <option value="recent" th:selected="${activeSort == 'recent'}">Recently Added</option>
+                    </select>
+                </div>
+
+                <div class="f4-filter-btns">
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Apply</button>
+                    <a th:if="${!#strings.isEmpty(searchQuery) or activeSort != 'priority'}"
+                       th:href="@{/watchlist(tab=${activeTab}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Reset</a>
+                </div>
+            </form>
+        </section>
+
+        <!-- Priority Watchlist Queue -->
+        <section class="f4-queue-section" aria-labelledby="f4-queue-heading">
+            <div class="f4-section-bar">
+                <div class="cc-toolbar-group">
+                    <h2 id="f4-queue-heading"
+                        class="cc-section-title"
+                        th:text="${activeTab == 'leaving' ? 'Leaving Soon Queue' : (activeTab == 'archived' ? 'Archived Watchlist' : 'Active Priority Queue')}">
+                        Active Priority Queue
+                    </h2>
+                    <span class="cc-badge cc-mono" th:text="${visibleCount} + ' shown'">0 shown</span>
+                    <span class="f4-query-chip"
+                          th:if="${!#strings.isEmpty(searchQuery)}"
+                          th:text="'Matching: ' + ${searchQuery}">Matching: thriller</span>
+                </div>
+            </div>
+
+            <!-- Context-Aware Empty States -->
+            <div th:if="${#lists.isEmpty(items)}" class="cc-empty-state f4-empty-state">
+                <span class="f4-empty-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                </span>
+                <h3 th:if="${!#strings.isEmpty(searchQuery)}">No Watchlist Titles Match Your Search</h3>
+                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'leaving'}">No Titles Leaving Soon</h3>
+                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'archived'}">No Archived Titles</h3>
+                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'active'}">Your Active Watchlist Is Empty</h3>
+
+                <p th:if="${!#strings.isEmpty(searchQuery)}">
+                    No entries in this tab match "<span th:text="${searchQuery}">query</span>". Clear the filter or switch tabs to view your full queue.
+                </p>
+                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'leaving'}">
+                    None of your active watchlist titles currently have an upcoming streaming removal date.
+                </p>
+                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'archived'}">
+                    Titles automatically move here after 180 days without interaction, or when you archive them manually.
+                </p>
+                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'active'}">
+                    Add movies or TV series from the catalog below so CineCircle can rank what to watch first before it leaves your platforms.
+                </p>
+
+                <div class="f4-empty-actions">
+                    <a th:if="${!#strings.isEmpty(searchQuery)}"
+                       th:href="@{/watchlist(tab=${activeTab}, sort=${activeSort})}"
+                       class="cc-btn cc-btn-primary cc-btn-sm">Clear Filter</a>
+                    <a th:if="${#strings.isEmpty(searchQuery) and activeTab != 'active'}"
+                       th:href="@{/watchlist(tab='active', sort=${activeSort})}"
+                       class="cc-btn cc-btn-primary cc-btn-sm">Back to Active Queue</a>
+                    <a href="#f4AddCatalogPanel"
+                       data-jump-add
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Browse Catalog Below</a>
+                </div>
+            </div>
+
+            <!-- 2-Column Horizontal Priority Cards -->
+            <div th:if="${!#lists.isEmpty(items)}" class="f4-queue-grid">
+                <article class="f4-card"
+                         th:each="item : ${items}"
+                         th:classappend="${item.archived ? 'is-archived' : (item.urgencyTier == 'CRITICAL' ? 'is-critical' : ((item.urgencyTier == 'HIGH' or item.urgencyTier == 'SOON') ? 'is-soon' : (item.priorityRank == 1 ? 'is-top' : '')))}">
+                    <a th:href="${item.reviewDetailUrl}" class="cc-poster-frame f4-card-poster">
+                        <img th:if="${item.resolvedPosterUrl != null}"
+                             th:src="${item.resolvedPosterUrl}"
+                             th:alt="${item.media.title}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${item.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(item.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.media.title, 0, #strings.length(item.media.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${item.series ? 'SERIES' : item.media.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${item.media.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span class="cc-badge cc-badge-accent f4-rank-badge"
+                                  th:if="${!item.archived and item.priorityRank > 0}"
+                                  th:text="'#' + ${item.priorityRank}">#1</span>
+                            <span class="cc-badge" th:text="${item.series ? 'SERIES' : item.media.mediaType}">MOVIE</span>
+                        </div>
+                    </a>
+
+                    <div class="f4-card-body">
+                        <!-- Top Bar: Urgency / Watched Callouts + Priority Meter -->
+                        <div class="f4-card-topline">
+                            <div class="f4-status-pills">
+                                <span class="f4-urgency-pill cc-mono"
+                                      th:if="${item.leavingSoon}"
+                                      th:classappend="${item.soonestLeavingDays <= 7} ? ' is-critical' : ' is-amber'">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <polyline points="12 6 12 12 16 14"></polyline>
+                                    </svg>
+                                    <span th:text="${(item.soonestLeavingDays == 0 ? 'LEAVING TODAY' : (item.soonestLeavingDays == 1 ? 'LEAVING IN 1D' : 'LEAVING IN ' + item.soonestLeavingDays + 'D')) + (item.leavingPlatformName != null ? ' · ' + #strings.toUpperCase(item.leavingPlatformName) : '')}">
+                                        LEAVING IN 5D · NETFLIX
+                                    </span>
+                                </span>
+
+                                <div class="f4-watched-callout" th:if="${item.alreadyReviewedByUser}">
+                                    <span class="f4-watched-text">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="20 6 9 17 4 12"></polyline>
+                                        </svg>
+                                        <span th:text="${item.userLatestScore != null ? 'Watched (' + #numbers.formatDecimal(item.userLatestScore, 1, 1) + ') —' : 'Watched —'}">Watched —</span>
+                                    </span>
+                                    <form th:action="@{/watchlist/{id}/remove(id=${item.watchlistId})}"
+                                          method="post"
+                                          class="f4-inline-form">
+                                        <input type="hidden" name="tab" th:value="${activeTab}">
+                                        <input type="hidden" name="sort" th:value="${activeSort}">
+                                        <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                        <button type="submit" class="f4-watched-remove-btn">Remove?</button>
+                                    </form>
+                                </div>
+
+                                <span class="f4-archived-pill cc-mono" th:if="${item.archived}">Archived</span>
+                            </div>
+
+                            <div class="f4-score-box"
+                                 th:classappend="${!item.archived and item.computedPriorityScore >= 70.0} ? ' is-high' : ''"
+                                 aria-label="Computed priority score">
+                                <div class="f4-score-numbers">
+                                    <span class="f4-score-value cc-mono"
+                                          th:text="${#numbers.formatDecimal(item.computedPriorityScore, 1, 1)}">88.0</span>
+                                    <span class="f4-score-denom cc-mono">/ 100</span>
+                                </div>
+                                <div class="f4-score-track" aria-hidden="true">
+                                    <div class="f4-score-fill" th:style="'width:' + ${item.priorityPercent} + '%'"></div>
+                                </div>
+                                <span class="f4-score-label">Priority</span>
+                            </div>
+                        </div>
+
+                        <!-- Title & Catalog Meta -->
+                        <div class="f4-title-block">
+                            <h3 class="f4-card-title">
+                                <a th:href="${item.reviewDetailUrl}" th:text="${item.media.title}">Title</a>
+                            </h3>
+                            <div class="f4-meta-row cc-mono">
+                                <span th:if="${item.media.releaseYear != null}" th:text="${item.media.releaseYear}">2018</span>
+                                <span th:if="${item.media.genre != null and !#strings.isEmpty(item.media.genre)}"
+                                      th:text="${item.media.genre}">Thriller</span>
+                                <span th:text="${item.formattedRuntime}">1h 42m</span>
+                                <span class="f4-meta-safe" th:if="${item.media.familySafe}">Family-Safe</span>
+                            </div>
+                        </div>
+
+                        <!-- Key Signals: Circle Rating & Freshness Decay -->
+                        <div class="f4-signals-row">
+                            <span class="f4-circle-badge"
+                                  th:if="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                                </svg>
+                                <span th:text="${'Circle ' + #numbers.formatDecimal(item.circleAvgScore, 1, 1) + '/10 · ' + item.circleReviewerCount + (item.circleReviewerCount == 1 ? ' peer' : ' peers')}">
+                                    Circle 8.6/10 · 3 peers
+                                </span>
+                            </span>
+                            <span class="f4-circle-badge is-muted"
+                                  th:unless="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
+                                Unrated by Circle
+                            </span>
+
+                            <span class="f4-decay-badge cc-mono"
+                                  th:classappend="${item.archived ? 'is-archived' : (item.nearingArchive ? 'is-warning' : (item.daysSinceLastInteraction < 14 ? 'is-fresh' : ''))}">
+                                <span th:if="${item.archived}"
+                                      th:text="'Idle ' + ${item.daysSinceLastInteraction} + 'd'">Idle 195d</span>
+                                <span th:if="${!item.archived and item.daysSinceLastInteraction == 0}"
+                                      th:text="'Active today · 180d left'">Active today · 180d left</span>
+                                <span th:if="${!item.archived and item.daysSinceLastInteraction > 0 and item.daysSinceLastInteraction < 14}"
+                                      th:text="'Active ' + ${item.daysSinceLastInteraction} + 'd ago · ' + ${item.daysUntilAutoArchive} + 'd left'">Active 4d ago · 176d left</span>
+                                <span th:if="${!item.archived and item.daysSinceLastInteraction >= 14}"
+                                      th:text="'Quiet ' + ${item.daysSinceLastInteraction} + 'd — archives in ' + ${item.daysUntilAutoArchive} + 'd'">Quiet 142d — archives in 38d</span>
+                            </span>
+                        </div>
+
+                        <div class="f4-breakdown-line cc-mono"
+                             th:if="${!item.archived}"
+                             th:text="'Urgency ' + ${#numbers.formatDecimal(item.urgencyComponent, 1, 0)} + ' · Circle ' + ${#numbers.formatDecimal(item.circleBuzzComponent, 1, 1)} + ' · Plan ' + ${#numbers.formatDecimal(item.availabilityComponent, 1, 0)} + ' · Fresh ' + ${#numbers.formatDecimal(item.freshnessComponent, 1, 1)}">
+                            Urgency 45 · Circle 30.1 · Plan 10 · Fresh 9.5
+                        </div>
+
+                        <!-- Streaming Plans & Reason Chips -->
+                        <div class="f4-chips-stack">
+                            <div class="f4-platform-row" th:if="${!#lists.isEmpty(item.availabilities)}">
+                                <span class="f4-platform-chip"
+                                      th:each="sa : ${item.availabilities}"
+                                      th:classappend="${sa.ownedByUser} ? ' is-owned' : ''">
+                                    <span class="f4-platform-name" th:text="${sa.platformName}">Netflix</span>
+                                    <span class="f4-platform-access cc-mono"
+                                          th:text="${sa.accessType == 'FREE' ? 'Free' : (sa.accessType == 'SUBSCRIPTION' ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : sa.accessType))}">
+                                        Included
+                                    </span>
+                                </span>
+                            </div>
+
+                            <div class="f4-reasons-row" th:if="${!#lists.isEmpty(item.priorityReasons)}">
+                                <span class="f4-reason-chip"
+                                      th:each="reason : ${item.priorityReasons}"
+                                      th:if="${reason != 'Watched — Remove?'}"
+                                      th:classappend="${#strings.startsWith(reason, 'Leaves') ? 'is-urgent' : (((#strings.startsWith(reason, 'On ') and !#strings.contains(reason, '(unowned)')) or #strings.startsWith(reason, 'Free on')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
+                                      th:text="${reason}">
+                                    Leaves Netflix in 5d
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Tactile Actions & Cross-Feature Links -->
+                        <div class="f4-card-footer">
+                            <div class="f4-queue-actions">
+                                <form th:unless="${item.archived}"
+                                      th:action="@{/watchlist/{id}/bump(id=${item.watchlistId})}"
+                                      method="post"
+                                      class="f4-inline-form">
+                                    <input type="hidden" name="tab" th:value="${activeTab}">
+                                    <input type="hidden" name="sort" th:value="${activeSort}">
+                                    <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="23 4 23 10 17 10"></polyline>
+                                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                                        </svg>
+                                        <span>Keep Fresh</span>
+                                    </button>
+                                </form>
+
+                                <form th:unless="${item.archived}"
+                                      th:action="@{/watchlist/{id}/archive(id=${item.watchlistId})}"
+                                      method="post"
+                                      class="f4-inline-form">
+                                    <input type="hidden" name="tab" th:value="${activeTab}">
+                                    <input type="hidden" name="sort" th:value="${activeSort}">
+                                    <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                                            <rect x="1" y="3" width="22" height="5" rx="1"></rect>
+                                        </svg>
+                                        <span>Archive</span>
+                                    </button>
+                                </form>
+
+                                <form th:if="${item.archived}"
+                                      th:action="@{/watchlist/{id}/restore(id=${item.watchlistId})}"
+                                      method="post"
+                                      class="f4-inline-form">
+                                    <input type="hidden" name="tab" th:value="${activeTab}">
+                                    <input type="hidden" name="sort" th:value="${activeSort}">
+                                    <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="1 4 1 10 7 10"></polyline>
+                                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                                        </svg>
+                                        <span>Restore &amp; Refresh</span>
+                                    </button>
+                                </form>
+
+                                <form th:action="@{/watchlist/{id}/remove(id=${item.watchlistId})}"
+                                      method="post"
+                                      class="f4-inline-form">
+                                    <input type="hidden" name="tab" th:value="${activeTab}">
+                                    <input type="hidden" name="sort" th:value="${activeSort}">
+                                    <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                    <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                            <path d="M10 11v6"></path>
+                                            <path d="M14 11v6"></path>
+                                        </svg>
+                                        <span>Remove</span>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="f4-deep-links">
+                                <a th:href="${item.platformDetailUrl}" class="f4-deep-link">Where to Watch</a>
+                                <a th:href="${item.reviewDetailUrl}" class="f4-deep-link">Rate / Review</a>
+                                <a th:if="${item.series and item.episodeTrackerUrl != null}"
+                                   th:href="${item.episodeTrackerUrl}"
+                                   class="f4-deep-link">Track Episodes</a>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- Compact Quick-Add Catalog Panel -->
+        <section id="f4AddCatalogPanel" class="cc-panel f4-add-panel" aria-labelledby="f4-add-heading">
+            <div class="f4-add-header">
+                <div class="cc-toolbar-group">
+                    <h2 id="f4-add-heading" class="cc-section-title">Add Titles to Watchlist</h2>
+                    <span id="f4CatalogVisibleCount"
+                          class="cc-badge cc-mono"
+                          th:text="${catalogOptions != null ? #lists.size(catalogOptions) : 0} + ' available'">
+                        0 available
+                    </span>
+                </div>
+
+                <div class="f4-add-controls">
+                    <form th:action="@{/watchlist}" method="get" class="f4-add-search-form">
+                        <input type="hidden" name="tab" th:value="${activeTab}">
+                        <input type="hidden" name="sort" th:value="${activeSort}">
+                        <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                        <div class="f4-search-wrap">
+                            <svg class="f4-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input id="f4AddSearchInput"
+                                   type="search"
+                                   name="addQuery"
+                                   class="cc-input f4-search-input"
+                                   th:value="${addQuery}"
+                                   placeholder="Search catalog titles, genres, vibes..."
+                                   aria-label="Search catalog titles to add">
+                        </div>
+                        <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Search</button>
+                        <a th:if="${!#strings.isEmpty(addQuery)}"
+                           th:href="@{/watchlist#f4AddCatalogPanel(tab=${activeTab}, sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery})}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm">Clear</a>
+                    </form>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">+ Import from TMDB</a>
+                </div>
+            </div>
+
+            <div th:if="${catalogOptions == null or #lists.isEmpty(catalogOptions)}" class="cc-empty-state f4-add-empty">
+                <h3 th:if="${!#strings.isEmpty(addQuery)}">No Available Catalog Matches</h3>
+                <h3 th:unless="${!#strings.isEmpty(addQuery)}">Every Catalog Title Is Already on Your Watchlist</h3>
+                <p th:if="${!#strings.isEmpty(addQuery)}">
+                    No unqueued catalog titles matched "<span th:text="${addQuery}">query</span>". Try another keyword or import directly from TMDB.
+                </p>
+                <p th:unless="${!#strings.isEmpty(addQuery)}">
+                    Import additional movies or series from TMDB to expand your watchlist pool.
+                </p>
+                <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-primary cc-btn-sm">Search &amp; Import TMDB</a>
+            </div>
+
+            <div th:if="${catalogOptions != null and !#lists.isEmpty(catalogOptions)}">
+                <div id="f4CatalogGrid" class="cc-poster-grid f4-catalog-grid">
+                    <article class="cc-poster-card f4-catalog-card"
+                             th:each="opt : ${catalogOptions}"
+                             th:attr="data-search-haystack=${#strings.toLowerCase((opt.media != null ? (opt.media.title ?: '') + ' ' + (opt.media.genre ?: '') + ' ' + (opt.media.vibeTags ?: '') + ' ' + (opt.media.mediaType ?: '') : ''))}">
+                        <a th:href="@{/reviews/media/{id}(id=${opt.mediaId})}" class="cc-poster-frame">
+                            <img th:if="${opt.resolvedPosterUrl != null}"
+                                 th:src="${opt.resolvedPosterUrl}"
+                                 th:alt="${opt.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${opt.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(opt.title) ? 'CC' : #strings.toUpperCase(#strings.substring(opt.title, 0, #strings.length(opt.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-type" th:text="${opt.series ? 'SERIES' : opt.media.mediaType}">MOVIE</span>
+                                <span class="cc-poster-fallback-title" th:text="${opt.title}">Title</span>
+                            </div>
+
+                            <div class="cc-poster-scrim"></div>
+                            <div class="cc-poster-badges">
+                                <span class="cc-badge" th:text="${opt.series ? 'SERIES' : opt.media.mediaType}">MOVIE</span>
+                                <span class="cc-badge f4-already-watched-badge"
+                                      th:if="${opt.alreadyReviewedByUser}"
+                                      th:text="${opt.userLatestScore != null ? 'Already Watched · ' + #numbers.formatDecimal(opt.userLatestScore, 1, 1) : 'Already Watched'}">
+                                    Already Watched
+                                </span>
+                            </div>
+                        </a>
+
+                        <div class="cc-poster-body f4-catalog-body">
+                            <h3 class="cc-poster-title f4-catalog-title">
+                                <a th:href="@{/reviews/media/{id}(id=${opt.mediaId})}" th:text="${opt.title}">Title</a>
+                            </h3>
+                            <p class="cc-poster-meta">
+                                <span th:if="${opt.media.releaseYear != null}" th:text="${opt.media.releaseYear}">2020</span>
+                                <span th:if="${opt.media.releaseYear != null and opt.media.genre != null and !#strings.isEmpty(opt.media.genre)}"> &bull; </span>
+                                <span th:if="${opt.media.genre != null and !#strings.isEmpty(opt.media.genre)}" th:text="${opt.media.genre}">Genre</span>
+                            </p>
+                            <div class="f4-catalog-actions">
+                                <form th:action="@{/watchlist/add}" method="post" class="f4-inline-form f4-full-form">
+                                    <input type="hidden" name="mediaId" th:value="${opt.mediaId}">
+                                    <input type="hidden" name="tab" th:value="${activeTab}">
+                                    <input type="hidden" name="sort" th:value="${activeSort}">
+                                    <input type="hidden" name="q" th:if="${!#strings.isEmpty(searchQuery)}" th:value="${searchQuery}">
+                                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">
+                                        + Add to Watchlist
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+
+                <div id="f4ClientSearchEmpty" class="cc-empty-state f4-add-empty" hidden>
+                    <h3>No Matching Titles in This View</h3>
+                    <p>Press Enter or click Search to query the full catalog, or import a new title from TMDB.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script th:src="@{/js/f4-watchlist.js}" defer></script>
+</body>
+</html>
