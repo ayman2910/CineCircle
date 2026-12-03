@@ -39,6 +39,7 @@ public class WatchlistEntry {
     private LocalDate earliestLeavingDate;
     private Long soonestLeavingDays;
     private String leavingPlatformName;
+    private String leavingCountdownLabel;
     private boolean leavingOnOwnedPlatform;
     private boolean availableOnOwnedSubscription;
     private boolean freeToWatch;
@@ -254,6 +255,14 @@ public class WatchlistEntry {
         this.leavingPlatformName = leavingPlatformName;
     }
 
+    public String getLeavingCountdownLabel() {
+        return leavingCountdownLabel;
+    }
+
+    public void setLeavingCountdownLabel(String leavingCountdownLabel) {
+        this.leavingCountdownLabel = leavingCountdownLabel;
+    }
+
     public boolean isLeavingOnOwnedPlatform() {
         return leavingOnOwnedPlatform;
     }
@@ -349,8 +358,16 @@ public class WatchlistEntry {
         return circleReviewerCount > 0 && circleAvgScore != null;
     }
 
+    public boolean hasUpcomingLeavingDate() {
+        return soonestLeavingDays != null && soonestLeavingDays >= 0;
+    }
+
     public boolean isLeavingSoon() {
         return soonestLeavingDays != null && soonestLeavingDays >= 0 && soonestLeavingDays <= 30L;
+    }
+
+    public int getPriorityPercent() {
+        return (int) Math.max(0L, Math.min(100L, Math.round(computedPriorityScore)));
     }
 
     public String getPlatformDetailUrl() {
