@@ -5,13 +5,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +43,40 @@ public class TmdbService {
     private static final Pattern API_KEY_PATTERN = Pattern.compile("(api_key=)[^&\\s\"']+");
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 10_000;
+
+    public static final int DEFAULT_BULK_TARGET = 350;
+    public static final int MAX_BULK_TARGET = 500;
+    public static final int BULK_REQUEST_DELAY_MS = 35;
+    private static final long DEFAULT_RATE_LIMIT_BACKOFF_MS = 1_000L;
+    private static final long MAX_RATE_LIMIT_BACKOFF_MS = 10_000L;
+    private static final int MAX_CURATED_PAGES = 6;
+    private static final int MAX_NON_CANONICAL_PER_BUCKET = 3;
+    private static final List<String> WATCH_PROVIDER_REGIONS = List.of("BD", "IN", "US");
+    private static final BigDecimal ZERO_PRICE = new BigDecimal("0.00");
+
+    public record ProviderListing(String platformName, String accessType, BigDecimal price) {}
+
+    public record ImportedMediaBundle(MediaItem item, List<ProviderListing> providers) {}
+
+    public record BulkFetchSummary(
+            List<ImportedMediaBundle> imported,
+            int skippedAlreadyCached,
+            int pagesScanned,
+            int failedFetches,
+            int providersFetchedCount
+    ) {}
+
+    private record FeedSpec(
+            String label,
+            String pathSegmentA,
+            String pathSegmentB,
+            String mediaSegment,
+            String mediaType,
+            int minVoteCount,
+            Map<String, String> queryParams
+    ) {}
+
+    private record CandidateStub(String mediaSegment, String mediaType, String rawId, String dbTmdbId) {}
 
     private final RestClient restClient = RestClient.builder()
             .requestFactory(createRequestFactory())
@@ -143,20 +181,211 @@ public class TmdbService {
     }
 
     /**
-     * Fetches full metadata for a single movie or TV show from {@code /movie/{id}} or {@code /tv/{id}}.
+     * Fetches full metadata for a single movie or TV show from {@code /movie/{id}} or {@code /tv/{id}},
+     * appending {@code watch/providers} in the same TMDB HTTP request.
      */
     public Optional<MediaItem> fetchFullMediaDetails(String tmdbId, String mediaType) {
-        if (!hasValidConfig() || tmdbId == null || tmdbId.isBlank()) {
+        return fetchFullMediaDetailsWithProviders(tmdbId, mediaType)
+                .map(ImportedMediaBundle::item);
+    }
+
+    /**
+     * Fetches full metadata plus normalized regional Watch Providers ({@code BD -> IN -> US})
+     * for a single movie or TV show in one TMDB v3 HTTP call.
+     */
+    public Optional<ImportedMediaBundle> fetchFullMediaDetailsWithProviders(String tmdbId, String mediaType) {
+        if (tmdbId == null || tmdbId.isBlank()) {
+            return Optional.empty();
+        }
+        return fetchFullMediaDetailsWithProviders(tmdbId, mediaType, truncate(tmdbId.trim(), 50));
+    }
+
+    /**
+     * Fetches full metadata plus Watch Providers while storing the resulting {@link MediaItem}
+     * under an explicit collision-safe {@code storageTmdbId} (e.g., {@code tv-550}).
+     */
+    public Optional<ImportedMediaBundle> fetchFullMediaDetailsWithProviders(String rawOrPrefixedTmdbId,
+                                                                            String mediaType,
+                                                                            String storageTmdbId) {
+        if (!hasValidConfig() || rawOrPrefixedTmdbId == null || rawOrPrefixedTmdbId.isBlank()
+                || storageTmdbId == null || storageTmdbId.isBlank()) {
             return Optional.empty();
         }
         boolean isTv = isTvTypeString(mediaType);
         String mediaSegment = isTv ? "tv" : "movie";
         String dbMediaType = isTv ? "SERIES" : "MOVIE";
+        String cleanId = stripKnownPrefix(rawOrPrefixedTmdbId.trim());
+        if (cleanId.isEmpty()) {
+            return Optional.empty();
+        }
+        return fetchAndMapDetailWithProviders(mediaSegment, cleanId, truncate(storageTmdbId.trim(), 50), dbMediaType);
+    }
+
+    /**
+     * Fetches live TMDB Watch Providers for an existing cached title, distinguishing a failed TMDB request
+     * ({@link Optional#empty()}) from a title that genuinely has no provider listings ({@code Optional.of(List.of())}).
+     */
+    public Optional<List<ProviderListing>> fetchWatchProvidersResult(String tmdbId, String mediaType) {
+        if (!hasValidConfig() || tmdbId == null || tmdbId.isBlank()) {
+            return Optional.empty();
+        }
+        boolean isTv = isTvTypeString(mediaType);
+        String mediaSegment = isTv ? "tv" : "movie";
         String cleanId = stripKnownPrefix(tmdbId.trim());
         if (cleanId.isEmpty()) {
             return Optional.empty();
         }
-        return fetchAndMapDetail(mediaSegment, cleanId, truncate(tmdbId.trim(), 50), dbMediaType);
+        URI uri = UriComponentsBuilder.fromUriString(normalizedBaseUrl())
+                .pathSegment(mediaSegment, cleanId, "watch", "providers")
+                .queryParam("api_key", "{apiKey}")
+                .encode()
+                .buildAndExpand(Map.of("apiKey", apiKey.trim()))
+                .toUri();
+        Optional<Map<String, Object>> response = getJsonMapStrict(uri, mediaSegment + "/" + cleanId + "/watch/providers");
+        if (response.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(extractWatchProvidersFromResults(response.get().get("results")));
+    }
+
+    /**
+     * Convenience wrapper returning extracted TMDB Watch Providers for {@code tmdbId} (or empty list on lookup failure).
+     */
+    public List<ProviderListing> fetchWatchProviders(String tmdbId, String mediaType) {
+        return fetchWatchProvidersResult(tmdbId, mediaType).orElse(List.of());
+    }
+
+    /**
+     * Checks whether a TMDB numeric/prefixed ID for {@code mediaType} is already represented in the local catalog.
+     */
+    public boolean isAlreadyImported(String rawId,
+                                     String mediaType,
+                                     Map<String, String> existingMediaTypeByTmdbId) {
+        if (rawId == null || rawId.isBlank() || existingMediaTypeByTmdbId == null || existingMediaTypeByTmdbId.isEmpty()) {
+            return false;
+        }
+        String trimmed = truncate(rawId.trim(), 50);
+        String targetDbType = isTvTypeString(mediaType) ? "SERIES" : "MOVIE";
+        String mediaSegment = "SERIES".equals(targetDbType) ? "tv" : "movie";
+        String cleanId = stripKnownPrefix(trimmed);
+
+        if (sameMediaFamily(existingMediaTypeByTmdbId.get(trimmed), targetDbType)) {
+            return true;
+        }
+        if (sameMediaFamily(existingMediaTypeByTmdbId.get(truncate(cleanId, 50)), targetDbType)) {
+            return true;
+        }
+        String prefixed = truncate(mediaSegment + "-" + cleanId, 50);
+        return sameMediaFamily(existingMediaTypeByTmdbId.get(prefixed), targetDbType);
+    }
+
+    /**
+     * Resolves a collision-safe {@code media_items.tmdb_id} value, keeping raw numeric IDs when uncontested
+     * and prefixing {@code movie-} / {@code tv-} when the opposite media type already claims that numeric ID.
+     */
+    public String resolveDbTmdbIdForStorage(String rawId,
+                                            String mediaType,
+                                            Map<String, String> existingMediaTypeByTmdbId) {
+        String cleanId = stripKnownPrefix(rawId == null ? "" : rawId.trim());
+        String candidate = truncate(cleanId, 50);
+        if (existingMediaTypeByTmdbId == null || existingMediaTypeByTmdbId.isEmpty()) {
+            return candidate;
+        }
+        String targetDbType = isTvTypeString(mediaType) ? "SERIES" : "MOVIE";
+        String mediaSegment = "SERIES".equals(targetDbType) ? "tv" : "movie";
+        String existingType = existingMediaTypeByTmdbId.get(candidate);
+        if (existingType == null || sameMediaFamily(existingType, targetDbType)) {
+            return candidate;
+        }
+        return truncate(mediaSegment + "-" + cleanId, 50);
+    }
+
+    /**
+     * Curates 300-500 diverse popular, top-rated, regional, anime, thriller, comedy, family, and drama titles
+     * in round-robin order across TMDB feeds, skipping already-cached titles before calling detail endpoints
+     * and fetching Watch Providers via {@code append_to_response=watch/providers}.
+     */
+    public BulkFetchSummary fetchCuratedCatalog(int targetCount, Map<String, String> existingMediaTypeByTmdbId) {
+        if (!hasValidConfig()) {
+            return new BulkFetchSummary(List.of(), 0, 0, 0, 0);
+        }
+        int safeTarget = Math.max(10, Math.min(MAX_BULK_TARGET, targetCount));
+        Map<String, String> seenTypeByTmdbId = existingMediaTypeByTmdbId != null
+                ? new HashMap<>(existingMediaTypeByTmdbId)
+                : new HashMap<>();
+
+        List<FeedSpec> feeds = buildCuratedFeeds();
+        List<ImportedMediaBundle> bundles = new ArrayList<>();
+        int skippedAlreadyCached = 0;
+        int pagesScanned = 0;
+        int failedFetches = 0;
+        int providersFetchedCount = 0;
+
+        for (int page = 1; page <= MAX_CURATED_PAGES && bundles.size() < safeTarget; page++) {
+            for (FeedSpec feed : feeds) {
+                if (bundles.size() >= safeTarget) {
+                    break;
+                }
+                URI listUri = buildFeedUri(feed, page);
+                pauseQuietly(BULK_REQUEST_DELAY_MS);
+                pagesScanned++;
+
+                Optional<Map<String, Object>> listResponseOpt = getJsonMapStrict(listUri, feed.label() + " page=" + page);
+                if (listResponseOpt.isEmpty()) {
+                    failedFetches++;
+                    continue;
+                }
+                Object resultsObj = listResponseOpt.get().get("results");
+                if (!(resultsObj instanceof List<?> results) || results.isEmpty()) {
+                    continue;
+                }
+
+                List<CandidateStub> pageCandidates = new ArrayList<>();
+                for (Object entry : results) {
+                    if (!(entry instanceof Map<?, ?> summary)) {
+                        continue;
+                    }
+                    if (!passesCuratedQualityGate(summary, feed.minVoteCount())) {
+                        continue;
+                    }
+                    String rawId = extractIdString(summary.get("id"));
+                    if (rawId == null || rawId.isBlank()) {
+                        continue;
+                    }
+                    if (isAlreadyImported(rawId, feed.mediaType(), seenTypeByTmdbId)) {
+                        skippedAlreadyCached++;
+                        continue;
+                    }
+                    String dbTmdbId = resolveDbTmdbIdForStorage(rawId, feed.mediaType(), seenTypeByTmdbId);
+                    seenTypeByTmdbId.put(dbTmdbId, feed.mediaType());
+                    pageCandidates.add(new CandidateStub(feed.mediaSegment(), feed.mediaType(), rawId, dbTmdbId));
+                }
+
+                for (CandidateStub candidate : pageCandidates) {
+                    if (bundles.size() >= safeTarget) {
+                        break;
+                    }
+                    pauseQuietly(BULK_REQUEST_DELAY_MS);
+                    Optional<ImportedMediaBundle> bundleOpt = fetchAndMapDetailWithProviders(
+                            candidate.mediaSegment(),
+                            candidate.rawId(),
+                            candidate.dbTmdbId(),
+                            candidate.mediaType()
+                    );
+                    if (bundleOpt.isPresent()) {
+                        ImportedMediaBundle bundle = bundleOpt.get();
+                        bundles.add(bundle);
+                        if (!bundle.providers().isEmpty()) {
+                            providersFetchedCount++;
+                        }
+                    } else {
+                        failedFetches++;
+                    }
+                }
+            }
+        }
+
+        return new BulkFetchSummary(bundles, skippedAlreadyCached, pagesScanned, failedFetches, providersFetchedCount);
     }
 
     /**
@@ -210,29 +439,272 @@ public class TmdbService {
                 continue;
             }
 
-            fetchAndMapDetail(mediaSegment, rawId, dbTmdbId, mediaType).ifPresent(catalog::add);
+            fetchAndMapDetailWithProviders(mediaSegment, rawId, dbTmdbId, mediaType)
+                    .map(ImportedMediaBundle::item)
+                    .ifPresent(catalog::add);
         }
     }
 
-    private Optional<MediaItem> fetchAndMapDetail(String mediaSegment,
-                                                  String rawTmdbId,
-                                                  String dbTmdbId,
-                                                  String dbMediaType) {
+    private Optional<ImportedMediaBundle> fetchAndMapDetailWithProviders(String mediaSegment,
+                                                                       String rawTmdbId,
+                                                                       String dbTmdbId,
+                                                                       String dbMediaType) {
         try {
             URI detailUri = UriComponentsBuilder.fromUriString(normalizedBaseUrl())
                     .pathSegment(mediaSegment, rawTmdbId)
                     .queryParam("api_key", "{apiKey}")
+                    .queryParam("append_to_response", "watch/providers")
                     .encode()
                     .buildAndExpand(Map.of("apiKey", apiKey.trim()))
                     .toUri();
-            Map<String, Object> detail = getJsonMap(detailUri, mediaSegment + "/" + rawTmdbId);
-            if (detail.isEmpty()) {
+            Optional<Map<String, Object>> detailOpt = getJsonMapStrict(detailUri, mediaSegment + "/" + rawTmdbId);
+            if (detailOpt.isEmpty() || detailOpt.get().isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.ofNullable(mapDetailToMediaItem(detail, dbTmdbId, dbMediaType));
+            Map<String, Object> detail = detailOpt.get();
+            MediaItem item = mapDetailToMediaItem(detail, dbTmdbId, dbMediaType);
+            if (item == null) {
+                return Optional.empty();
+            }
+            List<ProviderListing> providers = extractWatchProvidersFromWrapper(detail.get("watch/providers"));
+            return Optional.of(new ImportedMediaBundle(item, providers));
         } catch (Exception ex) {
             log.warn("Failed to map TMDB {} id={}: {}", mediaSegment, rawTmdbId, safeMessage(ex));
             return Optional.empty();
+        }
+    }
+
+    private List<FeedSpec> buildCuratedFeeds() {
+        return List.of(
+                new FeedSpec("movie/popular", "movie", "popular", "movie", "MOVIE", 200, Map.of()),
+                new FeedSpec("tv/popular", "tv", "popular", "tv", "SERIES", 100, Map.of()),
+                new FeedSpec("movie/top_rated", "movie", "top_rated", "movie", "MOVIE", 300, Map.of()),
+                new FeedSpec("tv/top_rated", "tv", "top_rated", "tv", "SERIES", 150, Map.of()),
+                new FeedSpec("discover/movie (BD/IN)", "discover", "movie", "movie", "MOVIE", 30,
+                        Map.of("with_origin_country", "IN|BD", "sort_by", "popularity.desc")),
+                new FeedSpec("discover/tv (Anime)", "discover", "tv", "tv", "SERIES", 80,
+                        Map.of("with_genres", "16", "with_origin_country", "JP", "sort_by", "popularity.desc")),
+                new FeedSpec("discover/movie (Thriller)", "discover", "movie", "movie", "MOVIE", 150,
+                        Map.of("with_genres", "53|9648", "sort_by", "vote_count.desc")),
+                new FeedSpec("discover/movie (Comedy/Romance)", "discover", "movie", "movie", "MOVIE", 150,
+                        Map.of("with_genres", "35|10749", "sort_by", "popularity.desc")),
+                new FeedSpec("discover/movie (Family/Anim)", "discover", "movie", "movie", "MOVIE", 150,
+                        Map.of("with_genres", "16|10751", "sort_by", "popularity.desc")),
+                new FeedSpec("discover/tv (Drama/Crime)", "discover", "tv", "tv", "SERIES", 100,
+                        Map.of("with_genres", "18|80", "sort_by", "popularity.desc"))
+        );
+    }
+
+    private URI buildFeedUri(FeedSpec feed, int page) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(normalizedBaseUrl())
+                .pathSegment(feed.pathSegmentA(), feed.pathSegmentB())
+                .queryParam("api_key", "{apiKey}")
+                .queryParam("page", "{page}");
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("apiKey", apiKey.trim());
+        vars.put("page", page);
+        for (Map.Entry<String, String> entry : feed.queryParams().entrySet()) {
+            String key = entry.getKey();
+            builder.queryParam(key, "{" + key + "}");
+            vars.put(key, entry.getValue());
+        }
+        return builder.encode().buildAndExpand(vars).toUri();
+    }
+
+    private boolean passesCuratedQualityGate(Map<?, ?> summary, int minVoteCount) {
+        if (Boolean.TRUE.equals(summary.get("adult"))) {
+            return false;
+        }
+        if (extractPosterPath(summary) == null) {
+            return false;
+        }
+        if (firstNonBlankString(summary.get("overview")) == null) {
+            return false;
+        }
+        return extractIntValue(summary.get("vote_count")) >= minVoteCount;
+    }
+
+    private List<ProviderListing> extractWatchProvidersFromWrapper(Object wrapperObj) {
+        if (!(wrapperObj instanceof Map<?, ?> wrapper)) {
+            return List.of();
+        }
+        return extractWatchProvidersFromResults(wrapper.get("results"));
+    }
+
+    private List<ProviderListing> extractWatchProvidersFromResults(Object resultsObj) {
+        if (!(resultsObj instanceof Map<?, ?> regionsMap) || regionsMap.isEmpty()) {
+            return List.of();
+        }
+        for (String regionCode : WATCH_PROVIDER_REGIONS) {
+            Object regionObj = regionsMap.get(regionCode);
+            if (!(regionObj instanceof Map<?, ?> regionMap) || regionMap.isEmpty()) {
+                continue;
+            }
+            List<ProviderListing> parsed = parseRegionProviders(regionMap);
+            if (!parsed.isEmpty()) {
+                return parsed;
+            }
+        }
+        return List.of();
+    }
+
+    private List<ProviderListing> parseRegionProviders(Map<?, ?> regionMap) {
+        List<ProviderListing> listings = new ArrayList<>();
+        Set<String> seenKeys = new LinkedHashSet<>();
+
+        collectProviderBucket(regionMap.get("flatrate"), "SUBSCRIPTION", ZERO_PRICE, listings, seenKeys);
+        collectProviderBucket(regionMap.get("free"), "FREE", ZERO_PRICE, listings, seenKeys);
+        collectProviderBucket(regionMap.get("ads"), "FREE", ZERO_PRICE, listings, seenKeys);
+        collectProviderBucket(regionMap.get("rent"), "RENT", null, listings, seenKeys);
+        collectProviderBucket(regionMap.get("buy"), "BUY", null, listings, seenKeys);
+        return listings;
+    }
+
+    private void collectProviderBucket(Object bucketObj,
+                                       String accessType,
+                                       BigDecimal price,
+                                       List<ProviderListing> target,
+                                       Set<String> seenKeys) {
+        if (!(bucketObj instanceof List<?> providers) || providers.isEmpty()) {
+            return;
+        }
+        int nonCanonicalCount = 0;
+        for (Object entry : providers) {
+            if (!(entry instanceof Map<?, ?> providerMap)) {
+                continue;
+            }
+            String rawName = firstNonBlankString(providerMap.get("provider_name"));
+            String normalized = normalizeProviderName(rawName);
+            if (normalized == null) {
+                continue;
+            }
+            boolean isCanonical = PlatformService.SUPPORTED_PLATFORMS.contains(normalized);
+            if (!isCanonical) {
+                if (nonCanonicalCount >= MAX_NON_CANONICAL_PER_BUCKET) {
+                    continue;
+                }
+                nonCanonicalCount++;
+            }
+            String dedupKey = normalized.toLowerCase(Locale.ROOT) + "|" + accessType;
+            if (seenKeys.add(dedupKey)) {
+                target.add(new ProviderListing(normalized, accessType, price));
+            }
+        }
+    }
+
+    private String normalizeProviderName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return null;
+        }
+        String collapsed = rawName.trim().replaceAll("\\s+", " ");
+        String lower = collapsed.toLowerCase(Locale.ROOT);
+        if (lower.contains("amazon channel")
+                || lower.contains("apple tv channel")
+                || lower.contains("roku premium channel")) {
+            return null;
+        }
+
+        if ("netflix".equals(lower) || lower.startsWith("netflix ")) {
+            return "Netflix";
+        }
+        if ("amazon prime video".equals(lower)
+                || "prime video".equals(lower)
+                || "amazon video".equals(lower)
+                || "amazon prime video with ads".equals(lower)) {
+            return "Prime Video";
+        }
+        if (lower.contains("chorki")) {
+            return "Chorki";
+        }
+        if (lower.contains("hoichoi")) {
+            return "Hoichoi";
+        }
+        if ("disney+".equals(lower)
+                || "disney plus".equals(lower)
+                || "disney+ hotstar".equals(lower)
+                || "hotstar".equals(lower)
+                || "jiohotstar".equals(lower)) {
+            return "Disney+";
+        }
+        if ("apple tv+".equals(lower)
+                || "apple tv plus".equals(lower)
+                || "apple tv".equals(lower)
+                || "apple itunes".equals(lower)
+                || "apple tv store".equals(lower)) {
+            return "Apple TV+";
+        }
+        if ("bongo".equals(lower) || "bongo bd".equals(lower)) {
+            return "Bongo";
+        }
+        if ("youtube".equals(lower)
+                || "youtube movies".equals(lower)
+                || "youtube free".equals(lower)
+                || "youtube premium".equals(lower)
+                || "youtube tv".equals(lower)) {
+            return "YouTube";
+        }
+        if ("max".equals(lower) || "hbo max".equals(lower) || lower.startsWith("max ")) {
+            return "Max";
+        }
+        if ("google play movies".equals(lower) || "google play".equals(lower)) {
+            return "Google Play";
+        }
+        if ("paramount+".equals(lower) || "paramount plus".equals(lower)) {
+            return "Paramount+";
+        }
+        if ("peacock".equals(lower) || lower.startsWith("peacock premium")) {
+            return "Peacock";
+        }
+        if ("crunchyroll".equals(lower)) {
+            return "Crunchyroll";
+        }
+        if ("hulu".equals(lower)) {
+            return "Hulu";
+        }
+        if ("mubi".equals(lower)) {
+            return "MUBI";
+        }
+        if ("zee5".equals(lower)) {
+            return "ZEE5";
+        }
+        if ("sonyliv".equals(lower) || "sony liv".equals(lower)) {
+            return "SonyLIV";
+        }
+        if ("jiocinema".equals(lower)) {
+            return "JioCinema";
+        }
+        return truncate(collapsed, 50);
+    }
+
+    private boolean sameMediaFamily(String existingMediaType, String targetDbMediaType) {
+        if (existingMediaType == null || targetDbMediaType == null) {
+            return false;
+        }
+        return isTvTypeString(existingMediaType) == isTvTypeString(targetDbMediaType);
+    }
+
+    private int extractIntValue(Object value) {
+        if (value instanceof Number num) {
+            return num.intValue();
+        }
+        if (value instanceof String s && !s.isBlank()) {
+            try {
+                return Integer.parseInt(s.trim());
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    public static void pauseQuietly(long millis) {
+        if (millis <= 0L) {
+            return;
+        }
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -526,16 +998,47 @@ public class TmdbService {
     }
 
     private Map<String, Object> getJsonMap(URI uri, String context) {
-        try {
-            Map<String, Object> response = restClient.get()
-                    .uri(uri)
-                    .retrieve()
-                    .body(MAP_TYPE);
-            return response != null ? response : Map.of();
-        } catch (Exception ex) {
-            log.warn("TMDB lookup failed for {}: {}", context, safeMessage(ex));
-            return Map.of();
+        return getJsonMapStrict(uri, context).orElse(Map.of());
+    }
+
+    private Optional<Map<String, Object>> getJsonMapStrict(URI uri, String context) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                Map<String, Object> response = restClient.get()
+                        .uri(uri)
+                        .retrieve()
+                        .body(MAP_TYPE);
+                return Optional.of(response != null ? response : Map.of());
+            } catch (HttpClientErrorException ex) {
+                if (attempt == 0 && ex.getStatusCode().value() == 429) {
+                    long backoffMs = resolveRetryAfterMillis(ex.getResponseHeaders());
+                    log.warn("TMDB rate limited on {}; backing off {} ms", context, backoffMs);
+                    pauseQuietly(backoffMs);
+                    continue;
+                }
+                log.warn("TMDB HTTP error for {}: {}", context, safeMessage(ex));
+                return Optional.empty();
+            } catch (Exception ex) {
+                log.warn("TMDB lookup failed for {}: {}", context, safeMessage(ex));
+                return Optional.empty();
+            }
         }
+        return Optional.empty();
+    }
+
+    private long resolveRetryAfterMillis(HttpHeaders headers) {
+        if (headers != null) {
+            String raw = headers.getFirst(HttpHeaders.RETRY_AFTER);
+            if (raw != null && !raw.isBlank()) {
+                try {
+                    long seconds = Long.parseLong(raw.trim());
+                    return Math.max(250L, Math.min(MAX_RATE_LIMIT_BACKOFF_MS, seconds * 1_000L));
+                } catch (NumberFormatException ignored) {
+                    return DEFAULT_RATE_LIMIT_BACKOFF_MS;
+                }
+            }
+        }
+        return DEFAULT_RATE_LIMIT_BACKOFF_MS;
     }
 
     private String extractPosterPath(Map<?, ?> body) {

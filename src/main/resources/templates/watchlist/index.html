@@ -101,7 +101,7 @@
             <div class="f4-header-copy">
                 <h1>Smart Watchlist</h1>
                 <p class="cc-page-subtitle">
-                    Ranked 0&ndash;100 by streaming departure windows, Circle peer ratings, your active subscriptions, and 180-day queue freshness.
+                    Ranked 0&ndash;100 automatically by Circle ratings, peer buzz, your streaming plans, and 180-day queue freshness.
                 </p>
                 <div class="f4-subs-inline">
                     <span class="f4-subs-label">Your Plans</span>
@@ -131,12 +131,20 @@
                               th:text="'Avg ' + ${#numbers.formatDecimal(averagePriorityScore, 1, 1)}">Avg 64.2</span>
                     </div>
                     <div class="cc-stat-tile f4-stat-tile"
-                         th:classappend="${leavingSoonCount > 0} ? ' is-leaving' : ''">
-                        <span class="cc-stat-value" th:text="${leavingSoonCount}">0</span>
-                        <span class="cc-stat-label">Leaving Soon</span>
+                         th:classappend="${readyToStreamCount > 0} ? ' is-owned' : ''">
+                        <span class="cc-stat-value" th:text="${readyToStreamCount}">0</span>
+                        <span class="cc-stat-label">Ready to Stream</span>
                         <span class="f4-stat-sub cc-mono"
-                              th:if="${criticalLeavingCount > 0}"
-                              th:text="${criticalLeavingCount} + ' within 14d'">1 within 14d</span>
+                              th:if="${ownedReadyCount > 0}"
+                              th:text="${ownedReadyCount} + ' on your plans'">2 on your plans</span>
+                    </div>
+                    <div class="cc-stat-tile f4-stat-tile"
+                         th:classappend="${trendingInCircleCount > 0} ? ' is-buzz' : ''">
+                        <span class="cc-stat-value" th:text="${circleBuzzCount}">0</span>
+                        <span class="cc-stat-label">Circle Buzz</span>
+                        <span class="f4-stat-sub cc-mono"
+                              th:if="${trendingInCircleCount > 0}"
+                              th:text="${trendingInCircleCount} + ' trending'">1 trending</span>
                     </div>
                     <div class="cc-stat-tile f4-stat-tile">
                         <span class="cc-stat-value" th:text="${archivedCount}">0</span>
@@ -144,11 +152,6 @@
                         <span class="f4-stat-sub cc-mono"
                               th:if="${nearingArchiveCount > 0}"
                               th:text="${nearingArchiveCount} + ' nearing 180d'">0 nearing 180d</span>
-                    </div>
-                    <div class="cc-stat-tile f4-stat-tile"
-                         th:classappend="${ownedReadyCount > 0} ? ' is-owned' : ''">
-                        <span class="cc-stat-value" th:text="${ownedReadyCount}">0</span>
-                        <span class="cc-stat-label">On Your Plans</span>
                     </div>
                 </div>
 
@@ -172,15 +175,24 @@
                     <span class="f4-tab-count cc-mono" th:text="${activeCount}">0</span>
                 </a>
 
-                <a th:href="@{/watchlist(tab='leaving', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                <a th:href="@{/watchlist(tab='ready', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
                    class="f4-tab"
-                   th:classappend="${(activeTab == 'leaving' ? 'is-active ' : '') + (leavingSoonCount > 0 ? 'has-urgent' : '')}">
+                   th:classappend="${(activeTab == 'ready' ? 'is-active ' : '') + (readyToStreamCount > 0 ? 'has-ready' : '')}">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="12 6 12 12 16 14"></polyline>
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
                     </svg>
-                    <span>Leaving Soon</span>
-                    <span class="f4-tab-count cc-mono" th:text="${leavingSoonCount}">0</span>
+                    <span>Ready to Stream</span>
+                    <span class="f4-tab-count cc-mono" th:text="${readyToStreamCount}">0</span>
+                </a>
+
+                <a th:href="@{/watchlist(tab='buzz', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
+                   class="f4-tab"
+                   th:classappend="${(activeTab == 'buzz' ? 'is-active ' : '') + (trendingInCircleCount > 0 ? 'has-buzz' : '')}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                    </svg>
+                    <span>Circle Buzz</span>
+                    <span class="f4-tab-count cc-mono" th:text="${circleBuzzCount}">0</span>
                 </a>
 
                 <a th:href="@{/watchlist(tab='archived', sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, addQuery=${#strings.isEmpty(addQuery) ? null : addQuery})}"
@@ -217,8 +229,9 @@
                     <label for="f4SortSelect" class="f4-sort-label">Sort</label>
                     <select id="f4SortSelect" name="sort" class="cc-select f4-sort-select">
                         <option value="priority" th:selected="${activeSort == 'priority'}">Priority Score</option>
-                        <option value="leaving" th:selected="${activeSort == 'leaving'}">Leaving Soonest</option>
+                        <option value="streamable" th:selected="${activeSort == 'streamable'}">On My Plans First</option>
                         <option value="rating" th:selected="${activeSort == 'rating'}">Circle Rating</option>
+                        <option value="shortest" th:selected="${activeSort == 'shortest'}">Shortest Runtime</option>
                         <option value="recent" th:selected="${activeSort == 'recent'}">Recently Added</option>
                     </select>
                 </div>
@@ -238,7 +251,7 @@
                 <div class="cc-toolbar-group">
                     <h2 id="f4-queue-heading"
                         class="cc-section-title"
-                        th:text="${activeTab == 'leaving' ? 'Leaving Soon Queue' : (activeTab == 'archived' ? 'Archived Watchlist' : 'Active Priority Queue')}">
+                        th:text="${activeTab == 'ready' ? 'Ready to Stream' : (activeTab == 'buzz' ? 'Circle Buzz Queue' : (activeTab == 'archived' ? 'Archived Watchlist' : 'Active Priority Queue'))}">
                         Active Priority Queue
                     </h2>
                     <span class="cc-badge cc-mono" th:text="${visibleCount} + ' shown'">0 shown</span>
@@ -256,30 +269,37 @@
                     </svg>
                 </span>
                 <h3 th:if="${!#strings.isEmpty(searchQuery)}">No Watchlist Titles Match Your Search</h3>
-                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'leaving'}">No Titles Leaving Soon</h3>
+                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'ready'}">No Titles Ready to Stream Yet</h3>
+                <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'buzz'}">No Circle Buzz Yet</h3>
                 <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'archived'}">No Archived Titles</h3>
                 <h3 th:if="${#strings.isEmpty(searchQuery) and activeTab == 'active'}">Your Active Watchlist Is Empty</h3>
 
                 <p th:if="${!#strings.isEmpty(searchQuery)}">
                     No entries in this tab match "<span th:text="${searchQuery}">query</span>". Clear the filter or switch tabs to view your full queue.
                 </p>
-                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'leaving'}">
-                    None of your active watchlist titles currently have an upcoming streaming removal date.
+                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'ready'}">
+                    None of your active watchlist titles currently match your saved plans or free tiers. Save your streaming plans on Where to Watch or add titles below.
+                </p>
+                <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'buzz'}">
+                    None of your active watchlist titles have peer reviews from other Circle members yet.
                 </p>
                 <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'archived'}">
                     Titles automatically move here after 180 days without interaction, or when you archive them manually.
                 </p>
                 <p th:if="${#strings.isEmpty(searchQuery) and activeTab == 'active'}">
-                    Add movies or TV series from the catalog below so CineCircle can rank what to watch first before it leaves your platforms.
+                    Add movies or TV series from the catalog below so CineCircle can automatically rank what to watch first.
                 </p>
 
                 <div class="f4-empty-actions">
                     <a th:if="${!#strings.isEmpty(searchQuery)}"
                        th:href="@{/watchlist(tab=${activeTab}, sort=${activeSort})}"
                        class="cc-btn cc-btn-primary cc-btn-sm">Clear Filter</a>
+                    <a th:if="${#strings.isEmpty(searchQuery) and activeTab == 'ready'}"
+                       th:href="@{/platforms}"
+                       class="cc-btn cc-btn-primary cc-btn-sm">Manage Streaming Plans</a>
                     <a th:if="${#strings.isEmpty(searchQuery) and activeTab != 'active'}"
                        th:href="@{/watchlist(tab='active', sort=${activeSort})}"
-                       class="cc-btn cc-btn-primary cc-btn-sm">Back to Active Queue</a>
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Back to Active Queue</a>
                     <a href="#f4AddCatalogPanel"
                        data-jump-add
                        class="cc-btn cc-btn-ghost cc-btn-sm">Browse Catalog Below</a>
@@ -290,7 +310,7 @@
             <div th:if="${!#lists.isEmpty(items)}" class="f4-queue-grid">
                 <article class="f4-card"
                          th:each="item : ${items}"
-                         th:classappend="${item.archived ? 'is-archived' : (item.urgencyTier == 'CRITICAL' ? 'is-critical' : ((item.urgencyTier == 'HIGH' or item.urgencyTier == 'SOON') ? 'is-soon' : (item.priorityRank == 1 ? 'is-top' : '')))}">
+                         th:classappend="${item.archived ? 'is-archived' : (item.priorityRank == 1 ? 'is-top' : '')}">
                     <a th:href="${item.reviewDetailUrl}" class="cc-poster-frame f4-card-poster">
                         <img th:if="${item.resolvedPosterUrl != null}"
                              th:src="${item.resolvedPosterUrl}"
@@ -316,19 +336,21 @@
                     </a>
 
                     <div class="f4-card-body">
-                        <!-- Top Bar: Urgency / Watched Callouts + Priority Meter -->
+                        <!-- Top Bar: Circle Rating, Watched Callout & Priority Meter -->
                         <div class="f4-card-topline">
                             <div class="f4-status-pills">
-                                <span class="f4-urgency-pill cc-mono"
-                                      th:if="${item.leavingSoon}"
-                                      th:classappend="${item.soonestLeavingDays <= 7} ? ' is-critical' : ' is-amber'">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="10"></circle>
-                                        <polyline points="12 6 12 12 16 14"></polyline>
+                                <span class="f4-circle-badge"
+                                      th:if="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                                     </svg>
-                                    <span th:text="${(item.soonestLeavingDays == 0 ? 'LEAVING TODAY' : (item.soonestLeavingDays == 1 ? 'LEAVING IN 1D' : 'LEAVING IN ' + item.soonestLeavingDays + 'D')) + (item.leavingPlatformName != null ? ' · ' + #strings.toUpperCase(item.leavingPlatformName) : '')}">
-                                        LEAVING IN 5D · NETFLIX
+                                    <span th:text="${'Circle ' + #numbers.formatDecimal(item.circleAvgScore, 1, 1) + '/10 · ' + item.circleReviewerCount + (item.circleReviewerCount == 1 ? ' peer' : ' peers')}">
+                                        Circle 8.6/10 · 3 peers
                                     </span>
+                                </span>
+                                <span class="f4-circle-badge is-muted"
+                                      th:unless="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
+                                    Unrated by Circle
                                 </span>
 
                                 <div class="f4-watched-callout" th:if="${item.alreadyReviewedByUser}">
@@ -380,22 +402,8 @@
                             </div>
                         </div>
 
-                        <!-- Key Signals: Circle Rating & Freshness Decay -->
+                        <!-- Key Signals: Queue Freshness Decay -->
                         <div class="f4-signals-row">
-                            <span class="f4-circle-badge"
-                                  th:if="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                                </svg>
-                                <span th:text="${'Circle ' + #numbers.formatDecimal(item.circleAvgScore, 1, 1) + '/10 · ' + item.circleReviewerCount + (item.circleReviewerCount == 1 ? ' peer' : ' peers')}">
-                                    Circle 8.6/10 · 3 peers
-                                </span>
-                            </span>
-                            <span class="f4-circle-badge is-muted"
-                                  th:unless="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
-                                Unrated by Circle
-                            </span>
-
                             <span class="f4-decay-badge cc-mono"
                                   th:classappend="${item.archived ? 'is-archived' : (item.nearingArchive ? 'is-warning' : (item.daysSinceLastInteraction < 14 ? 'is-fresh' : ''))}">
                                 <span th:if="${item.archived}"
@@ -411,8 +419,8 @@
 
                         <div class="f4-breakdown-line cc-mono"
                              th:if="${!item.archived}"
-                             th:text="'Urgency ' + ${#numbers.formatDecimal(item.urgencyComponent, 1, 0)} + ' · Circle ' + ${#numbers.formatDecimal(item.circleBuzzComponent, 1, 1)} + ' · Plan ' + ${#numbers.formatDecimal(item.availabilityComponent, 1, 0)} + ' · Fresh ' + ${#numbers.formatDecimal(item.freshnessComponent, 1, 1)}">
-                            Urgency 45 · Circle 30.1 · Plan 10 · Fresh 9.5
+                             th:text="'Rating ' + ${#numbers.formatDecimal(item.circleRatingComponent, 1, 1)} + ' · Buzz ' + ${#numbers.formatDecimal(item.circleBuzzComponent, 1, 0)} + ' · Plan ' + ${#numbers.formatDecimal(item.availabilityComponent, 1, 0)} + ' · Fresh ' + ${#numbers.formatDecimal(item.freshnessComponent, 1, 1)}">
+                            Rating 34.0 · Buzz 15 · Plan 30 · Fresh 14.5
                         </div>
 
                         <!-- Streaming Plans & Reason Chips -->
@@ -433,9 +441,9 @@
                                 <span class="f4-reason-chip"
                                       th:each="reason : ${item.priorityReasons}"
                                       th:if="${reason != 'Watched — Remove?'}"
-                                      th:classappend="${#strings.startsWith(reason, 'Leaves') ? 'is-urgent' : (((#strings.startsWith(reason, 'On ') and !#strings.contains(reason, '(unowned)')) or #strings.startsWith(reason, 'Free on')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
+                                      th:classappend="${reason == 'Trending in Circle' ? 'is-accent' : (((#strings.startsWith(reason, 'On ') and !#strings.contains(reason, '(unowned)')) or #strings.startsWith(reason, 'Free on')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
                                       th:text="${reason}">
-                                    Leaves Netflix in 5d
+                                    Trending in Circle
                                 </span>
                             </div>
                         </div>
@@ -525,13 +533,20 @@
         <!-- Compact Quick-Add Catalog Panel -->
         <section id="f4AddCatalogPanel" class="cc-panel f4-add-panel" aria-labelledby="f4-add-heading">
             <div class="f4-add-header">
-                <div class="cc-toolbar-group">
-                    <h2 id="f4-add-heading" class="cc-section-title">Add Titles to Watchlist</h2>
-                    <span id="f4CatalogVisibleCount"
-                          class="cc-badge cc-mono"
-                          th:text="${catalogOptions != null ? #lists.size(catalogOptions) : 0} + ' available'">
-                        0 available
-                    </span>
+                <div class="f4-add-heading-block">
+                    <div class="cc-toolbar-group">
+                        <h2 id="f4-add-heading" class="cc-section-title">Add Titles to Watchlist</h2>
+                        <span id="f4CatalogVisibleCount"
+                              class="cc-badge cc-mono"
+                              th:attr="data-count-suffix=${#strings.isEmpty(addQuery) ? 'picks shown' : 'matches'}"
+                              th:text="${(catalogOptions != null ? #lists.size(catalogOptions) : 0) + (#strings.isEmpty(addQuery) ? ' picks shown' : ' matches')}">
+                            0 picks shown
+                        </span>
+                    </div>
+                    <p class="f4-add-note"
+                       th:text="${#strings.isEmpty(addQuery) ? 'Showing up to 24 unqueued picks · Use Search to query the full local catalog' : 'Showing up to 48 matching catalog titles'}">
+                        Showing up to 24 unqueued picks &middot; Use Search to query the full local catalog
+                    </p>
                 </div>
 
                 <div class="f4-add-controls">
@@ -557,7 +572,7 @@
                            th:href="@{/watchlist#f4AddCatalogPanel(tab=${activeTab}, sort=${activeSort}, q=${#strings.isEmpty(searchQuery) ? null : searchQuery})}"
                            class="cc-btn cc-btn-ghost cc-btn-sm">Clear</a>
                     </form>
-                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">+ Import from TMDB</a>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">+ Search All of TMDB</a>
                 </div>
             </div>
 

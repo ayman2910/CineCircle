@@ -1,5 +1,5 @@
 /* ============================================================
- * Feature F04 — Smart Watchlist & "Leaving Soon" Priority Sorter
+ * Feature F04 — Smart Watchlist & Priority Queue
  * Scoped .f4-* styles built on shared --cc-* Obsidian Cinema tokens
  * ============================================================ */
 
@@ -213,21 +213,20 @@
     padding: 0.58rem 0.88rem;
 }
 
-.f4-stat-tile.is-leaving {
-    border-color: rgba(217, 78, 52, 0.42);
-    background: rgba(217, 78, 52, 0.08);
-}
-
-.f4-stat-tile.is-leaving .cc-stat-value {
-    color: #fca5a5;
-}
-
 .f4-stat-tile.is-owned {
     border-color: var(--cc-safe-border);
 }
 
 .f4-stat-tile.is-owned .cc-stat-value {
     color: var(--cc-safe);
+}
+
+.f4-stat-tile.is-buzz {
+    border-color: var(--cc-accent-border);
+}
+
+.f4-stat-tile.is-buzz .cc-stat-value {
+    color: var(--cc-accent-text);
 }
 
 .f4-stat-sub {
@@ -294,9 +293,14 @@
     color: var(--cc-text-secondary);
 }
 
-.f4-tab.has-urgent:not(.is-active) .f4-tab-count {
-    background: var(--cc-vermilion-soft);
-    color: #fca5a5;
+.f4-tab.has-ready:not(.is-active) .f4-tab-count {
+    background: var(--cc-safe-soft);
+    color: var(--cc-safe);
+}
+
+.f4-tab.has-buzz:not(.is-active) .f4-tab-count {
+    background: var(--cc-accent-soft);
+    color: var(--cc-accent-text);
 }
 
 .f4-tab.is-active .f4-tab-count {
@@ -412,20 +416,6 @@
     box-shadow: var(--cc-shadow-sm);
 }
 
-.f4-card.is-critical {
-    border-color: rgba(217, 78, 52, 0.46);
-    background:
-        radial-gradient(ellipse 68% 72% at 96% 0%, rgba(217, 78, 52, 0.11), transparent 72%),
-        var(--cc-bg-elevated);
-}
-
-.f4-card.is-soon {
-    border-color: var(--cc-warning-border);
-    background:
-        radial-gradient(ellipse 65% 70% at 96% 0%, rgba(251, 191, 36, 0.08), transparent 72%),
-        var(--cc-bg-elevated);
-}
-
 .f4-card.is-top {
     border-color: var(--cc-accent-border);
     background:
@@ -476,29 +466,6 @@
     align-items: center;
     gap: 0.36rem;
     min-width: 0;
-}
-
-.f4-urgency-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    padding: 0.2rem 0.56rem;
-    border-radius: var(--cc-radius-pill);
-    font-size: 0.69rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-}
-
-.f4-urgency-pill.is-critical {
-    background: var(--cc-vermilion-soft);
-    border: 1px solid rgba(217, 78, 52, 0.48);
-    color: #fecaca;
-}
-
-.f4-urgency-pill.is-amber {
-    background: var(--cc-warning-soft);
-    border: 1px solid var(--cc-warning-border);
-    color: var(--cc-warning);
 }
 
 .f4-watched-callout {
@@ -778,10 +745,10 @@
     font-weight: 600;
 }
 
-.f4-reason-chip.is-urgent {
-    background: var(--cc-vermilion-soft);
-    border-color: rgba(217, 78, 52, 0.38);
-    color: #fca5a5;
+.f4-reason-chip.is-accent {
+    background: var(--cc-accent-soft);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-text);
 }
 
 .f4-reason-chip.is-owned {
@@ -873,6 +840,17 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.75rem 1rem;
+}
+
+.f4-add-heading-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.f4-add-note {
+    font-size: 0.78rem;
+    color: var(--cc-text-muted);
 }
 
 .f4-add-controls {

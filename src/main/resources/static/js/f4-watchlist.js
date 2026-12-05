@@ -62,7 +62,8 @@
                 });
 
                 if (catalogCountEl) {
-                    catalogCountEl.textContent = visible + " available";
+                    var countSuffix = catalogCountEl.getAttribute("data-count-suffix") || "picks shown";
+                    catalogCountEl.textContent = visible + " " + countSuffix;
                 }
                 if (clientEmptyEl) {
                     clientEmptyEl.hidden = visible > 0;

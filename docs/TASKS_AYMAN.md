@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **F07** | Sprint 1 (Module 2) | TV Series Episode Tracker & Binge-Pace Calculator | **DONE (Merged to `main`)** | `/episodes/**` |
 | **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **DONE** | `/tonights-pick/**` |
-| **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & "Leaving Soon" Priority Sorter | **DONE** | `/watchlist/**` |
+| **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & Priority Queue | **DONE** | `/watchlist/**` |
 | **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **PLANNED** | `/discussions/**` |
 | **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **PLANNED** | `/challenges/**` |
 
@@ -75,16 +75,16 @@
   - F03 is strictly read-only across existing tables (`media_items`, `reviews`, `user_subscriptions`, `streaming_availability`) with zero schema changes.
   - Excludes titles already reviewed by the current user (`reviews.user_id`), deduplicates rewatches via F6's `DISTINCT ON (user_id, media_id)` convention, and matches `user_subscriptions` against `streaming_availability` case-insensitively via `LOWER(platform_name)` per F2's contract.
 
-### F04 — Smart Watchlist & "Leaving Soon" Priority Sorter (`DONE`)
+### F04 — Smart Watchlist & Priority Queue (`DONE`)
 - **What Is Live:**
-  - Smart priority queue dashboard (`GET /watchlist`) with segmented tabs (`active`, `leaving`, `archived`), sorting (`priority`, `leaving`, `rating`, `recent`), inline queue filtering (`q`), and a searchable quick-add catalog picker (`addQuery` + `POST /watchlist/add`).
+  - Smart priority queue dashboard (`GET /watchlist`) with 4 segmented tabs (`active`, `ready`, `buzz`, `archived`), 5 sorts (`priority`, `streamable`, `rating`, `shortest`, `recent`), inline queue filtering (`q`), and a searchable quick-add catalog picker (`addQuery`, capped at `24` unqueued picks by default or `48` matching results when filtering + `POST /watchlist/add`).
   - Automatic 180-day stale-item archiving executed at dashboard load (`autoArchiveStaleItems`) with a live notification banner showing `autoArchivedCount` and direct navigation to Archived (`Restore & Refresh` resets `last_interacted_at`).
-  - Deterministic 0–100 priority engine (`WatchlistPriorityService`) rounded to 1 decimal and persisted via single-round-trip `UNNEST`: Leaving Soon urgency (`45` pts `0–7d` / `35` pts `8–14d` / `22` pts `15–30d` + `5` pts owned-platform urgency bonus), Circle peer rating (`35` pts scaled from `circleAvgScore`, `15` pts neutral baseline when unrated), owned platform readiness (`10` pts owned `SUBSCRIPTION`/`FREE`, `4` pts partial credit), and 180-day linear freshness decay (`10 -> 0` pts).
+  - Deterministic 0–100 priority engine (`WatchlistPriorityService`, zero `leaving_date` dependency) rounded to 1 decimal and persisted via single-round-trip `UNNEST`: Circle peer rating (`0–40` pts scaled from `circleAvgScore`, `20` pts neutral baseline when unrated), Circle buzz (`0–12` pts at `4` pts/peer capped at 3 peers + `3` pts recency bonus when a peer watched within `14` days = `0–15` pts), streaming readiness (`30` pts owned `SUBSCRIPTION`/`FREE`, `20` pts non-owned `FREE`, `10` pts `RENT`/`BUY` or non-owned `SUBSCRIPTION`, `0` pts unmapped), and 180-day linear freshness decay (`15 -> 0` pts).
   - Surfaces `"Watched — Remove?"` one-click removal callout whenever the user has already logged a row in `reviews` (without auto-deleting), plus cross-feature deep links to `/platforms/media/{id}`, `/reviews/media/{id}`, and `/episodes/{id}` (when `SERIES`/`TV`).
-  - Neon PostgreSQL query efficiency: `autoArchiveStaleItems`, single-CTE `findUserWatchlistEntries`, single-round-trip `UNION ALL` + `ANY(?)` `findSubscriptionsAndAvailability`, single `UNNEST` `batchUpdatePriorityScores` (only when scores drift), and `findCatalogNotInWatchlist` with zero SQL queries inside Java loops.
-  - Idempotent Neon seed SQL (`src/main/resources/sql/f4_seed.sql`): run in the **Neon SQL Editor** after `data.sql`, `f2_seed.sql`, and `f6_seed.sql`; dynamically resolves `ayman@cinecircle.com` and `obdhi@cinecircle.com` via `LOWER(email)` and seeds 3 Leaving-Soon active titles, 3 normal active titles, and 2 backdated stale titles (`last_interacted_at = CURRENT_TIMESTAMP - INTERVAL '195 days'`, `is_archived = FALSE`) using `ON CONFLICT (user_id, media_id) DO NOTHING`.
+  - Neon PostgreSQL query efficiency: `autoArchiveStaleItems`, single-CTE `findUserWatchlistEntries` (including `MAX(watched_date)` for peer recency), single-round-trip `UNION ALL` + `ANY(?)` `findSubscriptionsAndAvailability`, single `UNNEST` `batchUpdatePriorityScores` (only when scores drift), and capped `findCatalogNotInWatchlist` with zero SQL queries inside Java loops.
+  - Idempotent Neon seed SQL (`src/main/resources/sql/f4_seed.sql`): run in the **Neon SQL Editor** after `data.sql` and `f6_seed.sql` (and live TMDB provider sync / `f2_seed.sql`); dynamically resolves `ayman@cinecircle.com` and `obdhi@cinecircle.com` via `LOWER(email)` and seeds 3 Ready-on-Owned-Plans active titles, 3 Circle-Buzz / Watched / Unrated contrast active titles, and 2 backdated stale titles (`last_interacted_at = CURRENT_TIMESTAMP - INTERVAL '195 days'`, `is_archived = FALSE`) using `ON CONFLICT (user_id, media_id) DO NOTHING`.
 - **Live HTTP Routes (`WatchlistController` — `@RequestMapping("/watchlist")`):**
-  - `GET /watchlist` (`?tab=active|leaving|archived&sort=priority|leaving|rating|recent&q=...&addQuery=...`)
+  - `GET /watchlist` (`?tab=active|ready|buzz|archived&sort=priority|streamable|rating|shortest|recent&q=...&addQuery=...`)
   - `POST /watchlist/add` (`mediaId`, optional `returnTo`, `tab`, `sort`, `q`)
   - `POST /watchlist/{watchlistId}/bump` (`tab`, `sort`, `q`, optional `returnTo`)
   - `POST /watchlist/{watchlistId}/archive` (`tab`, `sort`, `q`, optional `returnTo`)
@@ -112,13 +112,19 @@
     - `src/main/resources/static/css/style.css`
     - `src/main/resources/static/js/sidebar.js`
   - **Handoff Rule for Teammates / Agents:** Every page that includes `th:replace="~{fragments/navbar :: navbar}"` automatically receives the top navbar and the authenticated slide-over sidebar drawer (`#ccSidebar`) with pre-wired links for Home (`/`) and all 20 feature routes (`/tmdb/search`, `/catalog`, `/platforms`, `/tonights-pick`, `/watchlist`, `/franchises`, `/episodes`, `/reviews`, `/diary`, `/lists`, `/watch-wrapped`, `/taste-match`, `/lobby`, `/social`, `/buddy-watch`, `/advisories`, `/discussions`, `/clubs`, `/brackets`, `/challenges`), plus `Episodes` (`/episodes`) in the top bar for logged-in users. **Teammates and their AI agents must NOT edit `navbar.html` or `style.css` to add nav links.**
-- **TMDB Catalog Search & Bulk Import:**
+- **TMDB Catalog Search, Curated Bulk Import & Live Watch Providers Sync:**
   - **Live Files:**
+    - `src/main/java/com/cinecircle/service/TmdbService.java`
     - `src/main/java/com/cinecircle/controller/TmdbCatalogController.java`
     - `src/main/java/com/cinecircle/repository/TmdbCatalogRepository.java`
     - `src/main/resources/templates/tmdb/search.html`
     - `src/main/resources/static/css/tmdb-search.css`
-  - **Live Routes & Data Note:** `GET /tmdb/search`, `POST /tmdb/import`, `GET /tmdb/bulk-import`. Imported TV shows are saved in `media_items` with `media_type = 'SERIES'`; feature SQL queries should filter defensively using `UPPER(media_type) IN ('SERIES', 'TV')`.
+  - **Live Routes & Data Contract:**
+    - `GET /tmdb/search`: Action-first TMDB search gateway showing collision-safe local catalog matching (`{mediaType}:{tmdbId}`), `+ Add to Watchlist` (`POST /watchlist/add` with `returnTo`), `Rate / Review` (`/reviews/media/{id}`), `Where to Watch` (`/platforms/media/{id}`), `Track Episodes` (`/episodes/{id}`), and an `ADMIN`/`MODERATOR`-only Catalog Curation strip.
+    - `POST /tmdb/import`: Supports `nextAction` (`catalog`, `watchlist`, `review`, `platforms`, `episodes`), fetches full details plus `append_to_response=watch/providers` in one HTTP call, and stores real `streaming_availability` rows automatically.
+    - `POST /tmdb/bulk-import` & `GET /tmdb/bulk-import`: `ADMIN`/`MODERATOR`-gated curated importer (`target=350` default, `10..500` clamped; legacy `pages` supported as `pages * 40`) drawing round-robin across popular, top-rated, `IN|BD` regional, Anime TV, Thriller/Mystery, Comedy/Romance, Family/Animation, and Drama/Crime feeds using batched PostgreSQL `UNNEST` inserts and collision-safe `movie-`/`tv-` prefixing on ID collisions.
+    - `POST /tmdb/sync-providers` & `GET /tmdb/sync-providers`: `ADMIN`/`MODERATOR`-gated batch sync refreshing `streaming_availability` from live TMDB `watch/providers` (`BD -> IN -> US` region fallback), normalizing canonical F02 platform names (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`), mapping `flatrate` -> `SUBSCRIPTION` (`0.00`), `free`/`ads` -> `FREE` (`0.00`), `rent` -> `RENT` (`NULL`), `buy` -> `BUY` (`NULL`), and preserving existing moderator/seed future `leaving_date >= CURRENT_DATE` on matching `(media_id, LOWER(platform_name), UPPER(access_type))` rows.
+    - Imported TV shows are saved in `media_items` with `media_type = 'SERIES'`; feature SQL queries should filter defensively using `UPPER(media_type) IN ('SERIES', 'TV')`.
 
 ---
 
