@@ -2,8 +2,8 @@
 
 ## Assigned Features (5)
 1. **F02 (Module 1):** "Where to Watch" Streaming Availability & Price Tracker — **DONE**
-   - Show platforms (`streaming_availability`) on catalog cards and dedicated title detail pages (`/platforms/media/{mediaId}`), with `Cheapest Rent/Buy` pricing and `Leaving Soon` countdown warnings.
-   - Let users toggle owned platforms in `user_subscriptions` (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`), filter by service/access type/max price/leaving soon/owned subscriptions, and sort by owned services first, cheapest price, leaving soonest, or title.
+   - Show platforms (`streaming_availability`) across a 24-card paginated catalog grid and dedicated title detail pages (`/platforms/media/{mediaId}`) with `Best Way to Watch` guidance, `Cheapest Rent/Buy` pricing, `Plan Status`, cross-feature Watchlist/Review/Episodes actions, and Moderator/Admin single-title live TMDB provider refresh.
+   - Let users toggle owned platforms in `user_subscriptions` across 16 canonical services (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`, `Max`, `Crunchyroll`, `Hulu`, `Paramount+`, `MUBI`, `ZEE5`, `SonyLIV`, `JioCinema`), view Subscription Value & Coverage insights (live per-platform counts, catalog coverage %, and "Best next add"), filter by dynamic catalog platforms/access type/max price/`onlyOwned`/`freeOnly`, and sort by owned plans first, most platforms, cheapest price, newest releases, or title.
 2. **F06 (Module 2):** 5-Category Breakdown Rating & Review System — **DONE**
    - Form with 5 sliders (1-10): Story/Pacing, Acting, Visuals, Music, Rewatch Value + written review + watched date + rewatch logging.
    - Service computes weighted `overall_score = (story*0.30) + (acting*0.20) + (visuals*0.20) + (music*0.15) + (rewatch*0.15)` (rounded to 2 decimals) and displays community category averages via PostgreSQL `DISTINCT ON (user_id, media_id)` latest-review CTEs.
@@ -23,11 +23,12 @@
 ## Completed Feature Details — F02 (`DONE`)
 
 - **Live HTTP Routes (`PlatformController` — `@RequestMapping("/platforms")`):**
-  - `GET /platforms` (filters: `search`, `mediaType`, `platform`, `accessType`, `maxPrice`, `onlyOwned`, `leavingSoon`, `sortBy`)
+  - `GET /platforms` (filters: `search`, `mediaType`, `platform`, `accessType`, `maxPrice`, `onlyOwned`, `freeOnly`, `sortBy`, `page`)
   - `POST /platforms/subscriptions` (`platforms` checkbox list; replaces `user_subscriptions` atomically)
-  - `GET /platforms/media/{mediaId}` (title streaming availability & price comparison detail page)
-  - `POST /platforms/media/{mediaId}/availability` (`platformName`, `accessType`, `price`, optional `leavingDate`)
+  - `GET /platforms/media/{mediaId}` (title streaming availability & price comparison detail page with active watchlist status)
+  - `POST /platforms/media/{mediaId}/availability` (`platformName`, `accessType`, `price`)
   - `POST /platforms/media/{mediaId}/availability/{availabilityId}/delete`
+  - `POST /platforms/media/{mediaId}/sync-providers` (`ADMIN`/`MODERATOR`-gated single-title live TMDB Watch Providers refresh)
 - **Created / Updated Files (10 files across Phases 1–3):**
   1. `src/main/java/com/cinecircle/model/StreamingAvailability.java`
   2. `src/main/java/com/cinecircle/model/MediaPlatformSummary.java`
@@ -42,10 +43,9 @@
 - **Seed Script Instructions:**
   - Execute `src/main/resources/sql/f2_seed.sql` directly in the **Neon SQL Editor** (standalone and idempotent; uses a `ROW_NUMBER()` CTE + `WHERE NOT EXISTS` across existing `media_items` and resolves starter user emails with `ON CONFLICT (user_id, platform_name) DO NOTHING`).
 - **Data Contract Notes for Teammates (F3, F4, F12):**
-  - **Canonical `platform_name` values:** `Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`.
+  - **Canonical `platform_name` values (`SUPPORTED_PLATFORMS`):** `Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`, `Max`, `Crunchyroll`, `Hulu`, `Paramount+`, `MUBI`, `ZEE5`, `SonyLIV`, `JioCinema` (plus dynamic `Platform` filter support for any additional TMDB provider stored in `streaming_availability`).
   - **Matching rule:** Always compare/join `user_subscriptions.platform_name` and `streaming_availability.platform_name` using `LOWER(platform_name)`.
-  - **`access_type` values:** `SUBSCRIPTION`, `RENT`, `BUY`, `FREE`.
-  - **Leaving Soon data (`F04`):** `streaming_availability.leaving_date` is populated on a subset of `SUBSCRIPTION` listings (`+5 days`, `+14 days`, `+25 days`) for F4's "Leaving Soon" priority boost.
+  - **`access_type` values:** `SUBSCRIPTION`, `RENT`, `BUY`, `FREE` (with zero `leaving_date` dependency; `leaving_date` removed from `streaming_availability`).
 
 ---
 

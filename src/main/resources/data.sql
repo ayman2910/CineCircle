@@ -27,16 +27,16 @@ INSERT INTO media_items (tmdb_id, title, media_type, genre, country, release_yea
 ON CONFLICT (tmdb_id) DO NOTHING;
 
 -- Seed Streaming Availability
-INSERT INTO streaming_availability (media_id, platform_name, access_type, price, leaving_date) VALUES
-(1, 'Netflix', 'SUBSCRIPTION', 0.00, '2026-12-15'),
-(2, 'Prime Video', 'SUBSCRIPTION', 0.00, NULL),
-(3, 'Hoichoi', 'SUBSCRIPTION', 0.00, NULL),
-(3, 'Prime Video', 'SUBSCRIPTION', 0.00, '2026-12-05'),
-(4, 'Netflix', 'SUBSCRIPTION', 0.00, NULL),
-(5, 'Netflix', 'SUBSCRIPTION', 0.00, NULL),
-(6, 'Netflix', 'SUBSCRIPTION', 0.00, '2026-12-20'),
-(7, 'Netflix', 'SUBSCRIPTION', 0.00, NULL),
-(8, 'Netflix', 'SUBSCRIPTION', 0.00, NULL)
+INSERT INTO streaming_availability (media_id, platform_name, access_type, price) VALUES
+(1, 'Netflix', 'SUBSCRIPTION', 0.00),
+(2, 'Prime Video', 'SUBSCRIPTION', 0.00),
+(3, 'Hoichoi', 'SUBSCRIPTION', 0.00),
+(3, 'Prime Video', 'SUBSCRIPTION', 0.00),
+(4, 'Netflix', 'SUBSCRIPTION', 0.00),
+(5, 'Netflix', 'SUBSCRIPTION', 0.00),
+(6, 'Netflix', 'SUBSCRIPTION', 0.00),
+(7, 'Netflix', 'SUBSCRIPTION', 0.00),
+(8, 'Netflix', 'SUBSCRIPTION', 0.00)
 ON CONFLICT DO NOTHING;
 
 -- Seed Sample Episodes

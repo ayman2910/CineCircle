@@ -14,6 +14,32 @@
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
     <main class="cc-page f3-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f3-flash" role="status">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span th:text="${successMessage}">Watchlist updated.</span>
+        </div>
+
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning f3-flash" role="status">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span th:text="${warningMessage}">Watchlist notice.</span>
+        </div>
+
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f3-flash" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
         <header class="cc-page-header f3-header">
             <div class="f3-header-copy">
                 <h1>What Should I Watch Tonight?</h1>
@@ -302,10 +328,11 @@
                                     <span th:text="${pick.fallbackLabel}">Closest match for your time</span>
                                 </span>
 
-                                <span class="f3-leaving-pill cc-mono"
-                                      th:if="${pick.leavingSoon}"
-                                      th:text="${pick.soonestLeavingDays == 0 ? 'Leaving today' : (pick.soonestLeavingDays == 1 ? 'Leaving tomorrow' : 'Leaving in ' + pick.soonestLeavingDays + 'd')}">
-                                    Leaving in 5d
+                                <span class="f3-watchlist-pill cc-mono" th:if="${pick.inWatchlist}">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                                    </svg>
+                                    <span>On Watchlist</span>
                                 </span>
                             </div>
 
@@ -353,7 +380,7 @@
                             <ul class="f3-reasons-list">
                                 <li class="f3-reason-chip"
                                     th:each="reason : ${pick.matchReasons}"
-                                    th:classappend="${#strings.startsWith(reason, 'Included on') or #strings.startsWith(reason, 'Free on') ? ' is-owned' : (#strings.startsWith(reason, 'Leaving') ? ' is-urgent' : (#strings.startsWith(reason, 'Closest match') ? ' is-fallback' : (#strings.startsWith(reason, 'Matches ') or #strings.startsWith(reason, 'Your top') or #strings.startsWith(reason, 'You rate') ? ' is-accent' : '')))}"
+                                    th:classappend="${#strings.startsWith(reason, 'Included on') or #strings.startsWith(reason, 'Free on') ? ' is-owned' : (reason == 'On Your Watchlist' ? ' is-watchlist' : (#strings.startsWith(reason, 'Closest match') ? ' is-fallback' : (#strings.startsWith(reason, 'Matches ') or #strings.startsWith(reason, 'Your top') or #strings.startsWith(reason, 'You rate') ? ' is-accent' : '')))}"
                                     th:text="${reason}">
                                     Included on Netflix
                                 </li>
@@ -401,6 +428,30 @@
                                     <line x1="3" y1="18" x2="3.01" y2="18"></line>
                                 </svg>
                                 <span>Track Episodes</span>
+                            </a>
+                            <form th:unless="${pick.inWatchlist}"
+                                  th:action="@{/watchlist/add}"
+                                  method="post"
+                                  class="f3-inline-form">
+                                <input type="hidden" name="mediaId" th:value="${pick.media.id}">
+                                <input type="hidden" name="returnTo" th:value="${currentPageUrl}">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                                        <line x1="12" y1="8" x2="12" y2="14"></line>
+                                        <line x1="9" y1="11" x2="15" y2="11"></line>
+                                    </svg>
+                                    <span>Save to Watchlist</span>
+                                </button>
+                            </form>
+                            <a th:if="${pick.inWatchlist}"
+                               th:href="@{/watchlist}"
+                               class="cc-btn cc-btn-ghost cc-btn-sm f3-in-watchlist-btn">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                                    <polyline points="9 11 11 13 15 9"></polyline>
+                                </svg>
+                                <span>In Watchlist</span>
                             </a>
                         </div>
                     </div>

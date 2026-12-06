@@ -28,7 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Explicit SQL repository for Feature F04 (Smart Watchlist &amp; "Leaving Soon" Priority Sorter).
+ * Explicit SQL repository for Feature F04 (Smart Watchlist &amp; Priority Queue).
  *
  * <p>Optimized for remote Neon PostgreSQL latency: uses CTE aggregations, PostgreSQL {@code ANY(?)}
  * bulk lookups, single-round-trip {@code UNION ALL} subscription/availability loading, and
@@ -58,6 +58,9 @@ public class WatchlistRepository {
     private static final ResultSetExtractor<SubscriptionAvailabilitySnapshot> SUBSCRIPTION_AVAILABILITY_EXTRACTOR =
             WatchlistRepository::extractSubscriptionAvailability;
 
+    private static final int CATALOG_PICKER_DEFAULT_LIMIT = 24;
+    private static final int CATALOG_PICKER_SEARCH_LIMIT = 48;
+
     private final JdbcTemplate jdbcTemplate;
 
     public WatchlistRepository(JdbcTemplate jdbcTemplate) {
@@ -82,8 +85,8 @@ public class WatchlistRepository {
 
     /**
      * Fetches all {@code watchlist_items} for {@code userId} joined with {@code media_items}
-     * in a single CTE query, attaching deduplicated Circle peer ratings ({@code user_id <> ?})
-     * and the current user's already-reviewed flag / latest score.
+     * in a single CTE query, attaching deduplicated Circle peer ratings and latest peer watch date
+     * ({@code user_id <> ?}) plus the current user's already-reviewed flag / latest score.
      */
     public List<WatchlistEntry> findUserWatchlistEntries(Long userId) {
         if (userId == null) {
@@ -97,7 +100,7 @@ public class WatchlistRepository {
                 + "), "
                 + "latest_peer_reviews AS ("
                 + "    SELECT DISTINCT ON (r.user_id, r.media_id) "
-                + "        r.user_id, r.media_id, r.overall_score "
+                + "        r.user_id, r.media_id, r.overall_score, r.watched_date "
                 + "    FROM reviews r "
                 + "    JOIN user_watchlist uw ON uw.media_id = r.media_id "
                 + "    WHERE r.user_id <> ? "
@@ -106,7 +109,8 @@ public class WatchlistRepository {
                 + "circle_stats AS ("
                 + "    SELECT lpr.media_id, "
                 + "        COUNT(*)::int AS circle_reviewer_count, "
-                + "        AVG(lpr.overall_score)::double precision AS circle_avg_score "
+                + "        AVG(lpr.overall_score)::double precision AS circle_avg_score, "
+                + "        MAX(lpr.watched_date) AS latest_peer_watched_date "
                 + "    FROM latest_peer_reviews lpr "
                 + "    GROUP BY lpr.media_id"
                 + "), "
@@ -140,6 +144,7 @@ public class WatchlistRepository {
                 + "    m.is_family_safe, "
                 + "    cs.circle_avg_score, "
                 + "    COALESCE(cs.circle_reviewer_count, 0) AS circle_reviewer_count, "
+                + "    cs.latest_peer_watched_date, "
                 + "    (ulr.media_id IS NOT NULL) AS already_reviewed_by_user, "
                 + "    ulr.user_latest_score, "
                 + "    ulr.user_latest_watched_date "
@@ -197,7 +202,7 @@ public class WatchlistRepository {
                 + "    FROM user_subscriptions "
                 + "    WHERE user_id = ?"
                 + ") "
-                + "SELECT sa.id AS sa_id, sa.media_id, sa.platform_name, sa.access_type, sa.price, sa.leaving_date, "
+                + "SELECT sa.id AS sa_id, sa.media_id, sa.platform_name, sa.access_type, sa.price, "
                 + "    (us.norm_platform IS NOT NULL) AS owned_by_user "
                 + "FROM streaming_availability sa "
                 + "LEFT JOIN user_subs us ON us.norm_platform = LOWER(sa.platform_name) "
@@ -211,7 +216,6 @@ public class WatchlistRepository {
                 + "        WHEN 'BUY' THEN 4 "
                 + "        ELSE 5 "
                 + "    END ASC, "
-                + "    sa.leaving_date ASC NULLS LAST, "
                 + "    sa.price ASC NULLS LAST, "
                 + "    LOWER(sa.platform_name) ASC, "
                 + "    sa.platform_name ASC";
@@ -272,7 +276,6 @@ public class WatchlistRepository {
                 + "    NULL::text AS access_type, "
                 + "    0::int AS access_rank, "
                 + "    NULL::numeric(8,2) AS price, "
-                + "    NULL::date AS leaving_date, "
                 + "    TRUE AS owned_by_user "
                 + "FROM user_subs_raw usr "
                 + "UNION ALL "
@@ -290,7 +293,6 @@ public class WatchlistRepository {
                 + "        ELSE 5 "
                 + "    END::int AS access_rank, "
                 + "    sa.price::numeric(8,2) AS price, "
-                + "    sa.leaving_date::date AS leaving_date, "
                 + "    (usn.norm_platform IS NOT NULL) AS owned_by_user "
                 + "FROM streaming_availability sa "
                 + "LEFT JOIN user_subs_norm usn ON usn.norm_platform = LOWER(sa.platform_name) "
@@ -299,7 +301,6 @@ public class WatchlistRepository {
                 + "    media_id ASC NULLS FIRST, "
                 + "    owned_by_user DESC, "
                 + "    access_rank ASC, "
-                + "    leaving_date ASC NULLS LAST, "
                 + "    price ASC NULLS LAST, "
                 + "    norm_platform_sort ASC, "
                 + "    platform_name ASC";
@@ -323,13 +324,14 @@ public class WatchlistRepository {
 
     /**
      * Lightweight catalog picker returning {@code media_items} not currently in {@code userId}'s
-     * {@code watchlist_items}, optionally filtered by search keyword and annotated with
-     * {@code alreadyReviewedByUser}.
+     * {@code watchlist_items}, capped at 24 rows by default (or 48 rows when filtering with
+     * {@code searchQuery}) and annotated with {@code alreadyReviewedByUser}.
      */
     public List<WatchlistCatalogOption> findCatalogNotInWatchlist(Long userId, String searchQuery) {
         if (userId == null) {
             return List.of();
         }
+        boolean hasSearch = searchQuery != null && !searchQuery.isBlank();
         List<Object> params = new ArrayList<>();
         params.add(userId);
         params.add(userId);
@@ -355,7 +357,7 @@ public class WatchlistRepository {
                 .append("    ON ulr.media_id = m.id ")
                 .append("WHERE w.id IS NULL");
 
-        if (searchQuery != null && !searchQuery.isBlank()) {
+        if (hasSearch) {
             String pattern = "%" + searchQuery.trim() + "%";
             sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR COALESCE(m.vibe_tags, '') ILIKE ?)");
             params.add(pattern);
@@ -363,13 +365,14 @@ public class WatchlistRepository {
             params.add(pattern);
         }
 
-        sql.append(" ORDER BY (ulr.media_id IS NOT NULL) ASC, m.title ASC, m.id ASC");
+        sql.append(" ORDER BY (ulr.media_id IS NOT NULL) ASC, m.title ASC, m.id ASC LIMIT ?");
+        params.add(hasSearch ? CATALOG_PICKER_SEARCH_LIMIT : CATALOG_PICKER_DEFAULT_LIMIT);
 
         return jdbcTemplate.query(sql.toString(), CATALOG_OPTION_ROW_MAPPER, params.toArray());
     }
 
     /**
-     * Convenience overload returning all {@code media_items} not in {@code userId}'s watchlist.
+     * Convenience overload returning the top 24 {@code media_items} not in {@code userId}'s watchlist.
      */
     public List<WatchlistCatalogOption> findCatalogNotInWatchlist(Long userId) {
         return findCatalogNotInWatchlist(userId, null);
@@ -535,6 +538,8 @@ public class WatchlistRepository {
         MediaItem media = mapMediaItem(rs);
         Double circleAvgScore = getNullableDouble(rs, "circle_avg_score");
         int circleReviewerCount = rs.getInt("circle_reviewer_count");
+        Date peerWatchedSqlDate = rs.getDate("latest_peer_watched_date");
+        LocalDate latestPeerWatchedDate = peerWatchedSqlDate != null ? peerWatchedSqlDate.toLocalDate() : null;
         boolean alreadyReviewedByUser = rs.getBoolean("already_reviewed_by_user");
         Double userLatestScore = getNullableDouble(rs, "user_latest_score");
         Date watchedSqlDate = rs.getDate("user_latest_watched_date");
@@ -545,6 +550,7 @@ public class WatchlistRepository {
                 media,
                 circleAvgScore,
                 circleReviewerCount,
+                latestPeerWatchedDate,
                 alreadyReviewedByUser,
                 userLatestScore,
                 userLatestWatchedDate
@@ -582,10 +588,6 @@ public class WatchlistRepository {
         availability.setPlatformName(rs.getString("platform_name"));
         availability.setAccessType(rs.getString("access_type"));
         availability.setPrice(rs.getBigDecimal("price"));
-        Date leavingSqlDate = rs.getDate("leaving_date");
-        if (leavingSqlDate != null) {
-            availability.setLeavingDate(leavingSqlDate.toLocalDate());
-        }
         availability.setOwnedByUser(rs.getBoolean("owned_by_user"));
         return availability;
     }

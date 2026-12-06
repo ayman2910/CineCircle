@@ -12,6 +12,7 @@ public class RecommendationCandidate {
     private MediaItem media;
     private Double communityAvgScore;
     private int communityReviewerCount;
+    private boolean inWatchlist;
     private List<StreamingAvailability> availabilities = new ArrayList<>();
 
     public RecommendationCandidate() {
@@ -20,9 +21,17 @@ public class RecommendationCandidate {
     public RecommendationCandidate(MediaItem media,
                                    Double communityAvgScore,
                                    int communityReviewerCount) {
+        this(media, communityAvgScore, communityReviewerCount, false);
+    }
+
+    public RecommendationCandidate(MediaItem media,
+                                   Double communityAvgScore,
+                                   int communityReviewerCount,
+                                   boolean inWatchlist) {
         this.media = media;
         this.communityAvgScore = communityAvgScore;
         this.communityReviewerCount = communityReviewerCount;
+        this.inWatchlist = inWatchlist;
     }
 
     public MediaItem getMedia() {
@@ -47,6 +56,14 @@ public class RecommendationCandidate {
 
     public void setCommunityReviewerCount(int communityReviewerCount) {
         this.communityReviewerCount = communityReviewerCount;
+    }
+
+    public boolean isInWatchlist() {
+        return inWatchlist;
+    }
+
+    public void setInWatchlist(boolean inWatchlist) {
+        this.inWatchlist = inWatchlist;
     }
 
     public List<StreamingAvailability> getAvailabilities() {

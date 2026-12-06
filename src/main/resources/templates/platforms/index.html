@@ -21,7 +21,7 @@
             <div class="f2-header-copy">
                 <h1>Where to Watch</h1>
                 <p class="cc-page-subtitle">
-                    Save your active streaming services, compare rent and buy prices, and spot titles leaving soon.
+                    Save your active streaming plans, measure your catalog coverage, and compare rent or buy options across platforms.
                 </p>
             </div>
             <div class="cc-stat-strip f2-stats-strip" aria-label="Streaming catalog summary">
@@ -33,9 +33,9 @@
                     <span class="cc-stat-value f2-stat-value" th:text="${ownedMatchesCount}">0</span>
                     <span class="cc-stat-label">On Your Plans</span>
                 </div>
-                <div class="cc-stat-tile f2-stat-tile f2-stat-tile-leaving">
-                    <span class="cc-stat-value f2-stat-value" th:text="${leavingSoonCount}">0</span>
-                    <span class="cc-stat-label">Leaving &le; 30d</span>
+                <div class="cc-stat-tile f2-stat-tile f2-stat-tile-free">
+                    <span class="cc-stat-value f2-stat-value" th:text="${freeToWatchCount}">0</span>
+                    <span class="cc-stat-label">Free to Watch</span>
                 </div>
             </div>
         </header>
@@ -53,18 +53,42 @@
 
             <form th:action="@{/platforms/subscriptions}" method="post" class="f2-subs-form">
                 <div class="f2-subs-grid">
-                    <label class="f2-sub-pill" th:each="plat : ${supportedPlatforms}">
+                    <label class="f2-sub-pill" th:each="opt : ${coverage.subscriptionOptions}">
                         <input type="checkbox"
                                name="platforms"
-                               th:value="${plat}"
-                               th:checked="${userSubscriptions != null and #lists.contains(userSubscriptions, plat)}">
-                        <span class="f2-sub-pill-label" th:text="${plat}">Netflix</span>
+                               th:value="${opt.platformName}"
+                               th:checked="${opt.owned}">
+                        <span class="f2-sub-pill-label" th:text="${opt.platformName}">Netflix</span>
+                        <span class="f2-sub-count cc-mono"
+                              th:if="${opt.streamableCount > 0}"
+                              th:text="${opt.streamableCount}">42</span>
                     </label>
                 </div>
                 <div class="f2-subs-actions">
                     <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Save My Subscriptions</button>
                 </div>
             </form>
+
+            <div class="f2-coverage-strip" th:if="${coverage != null and coverage.totalStreamableCount > 0}">
+                <div class="f2-coverage-main">
+                    <span class="f2-coverage-text">
+                        Your plans cover
+                        <strong class="cc-mono" th:text="${coverage.coveredStreamableCount}">0</strong>
+                        of
+                        <span class="cc-mono" th:text="${coverage.totalStreamableCount}">0</span>
+                        streamable titles
+                        (<span class="cc-mono" th:text="${coverage.coveragePercent} + '%'">0%</span>)
+                    </span>
+                    <div class="f2-coverage-bar" aria-hidden="true">
+                        <div class="f2-coverage-fill" th:style="'width:' + ${coverage.coveragePercent} + '%'"></div>
+                    </div>
+                </div>
+                <span class="f2-coverage-next" th:if="${coverage.bestNextPlatform != null}">
+                    <span>Best next add:</span>
+                    <strong th:text="${coverage.bestNextPlatform.platformName}">Prime Video</strong>
+                    <span class="cc-mono" th:text="'(+' + ${coverage.bestNextPlatform.unlockedCount} + ' new titles)'">(+12 new titles)</span>
+                </span>
+            </div>
         </section>
 
         <!-- Section 2: Compact Filter & Sort Toolbar -->
@@ -101,7 +125,7 @@
                         <label for="f2-platform">Platform</label>
                         <select id="f2-platform" name="platform" class="cc-select f2-select">
                             <option value="" th:selected="${#strings.isEmpty(platform)}">All Platforms</option>
-                            <option th:each="plat : ${supportedPlatforms}"
+                            <option th:each="plat : ${filterPlatforms}"
                                     th:value="${plat}"
                                     th:text="${plat}"
                                     th:selected="${#strings.equalsIgnoreCase(platform, plat)}">Netflix</option>
@@ -134,9 +158,10 @@
                     <div class="f2-field">
                         <label for="f2-sort-by">Sort By</label>
                         <select id="f2-sort-by" name="sortBy" class="cc-select f2-select">
-                            <option value="owned_first" th:selected="${#strings.equalsIgnoreCase(sortBy, 'owned_first')}">My Services First</option>
+                            <option value="owned_first" th:selected="${#strings.equalsIgnoreCase(sortBy, 'owned_first')}">My Plans First</option>
+                            <option value="most_platforms" th:selected="${#strings.equalsIgnoreCase(sortBy, 'most_platforms')}">Most Platforms</option>
                             <option value="cheapest" th:selected="${#strings.equalsIgnoreCase(sortBy, 'cheapest')}">Cheapest Rent / Buy</option>
-                            <option value="leaving_soon" th:selected="${#strings.equalsIgnoreCase(sortBy, 'leaving_soon')}">Leaving Soonest</option>
+                            <option value="newest" th:selected="${#strings.equalsIgnoreCase(sortBy, 'newest')}">Newest Releases</option>
                             <option value="title" th:selected="${#strings.equalsIgnoreCase(sortBy, 'title')}">Title (A&ndash;Z)</option>
                         </select>
                     </div>
@@ -149,14 +174,14 @@
                                    name="onlyOwned"
                                    value="true"
                                    th:checked="${onlyOwned}">
-                            <span>Only My Subscriptions</span>
+                            <span>Included on My Plans</span>
                         </label>
-                        <label class="f2-check-pill f2-check-pill-amber">
+                        <label class="f2-check-pill f2-check-pill-free">
                             <input type="checkbox"
-                                   name="leavingSoon"
+                                   name="freeOnly"
                                    value="true"
-                                   th:checked="${leavingSoon}">
-                            <span>Leaving Soon (&le; 30d)</span>
+                                   th:checked="${freeOnly}">
+                            <span>Free to Watch</span>
                         </label>
                     </div>
 
@@ -173,7 +198,7 @@
             <div th:if="${onlyOwned and (userSubscriptions == null or #lists.isEmpty(userSubscriptions))}"
                  class="cc-flash cc-flash-info"
                  role="status">
-                You enabled <strong>Only My Subscriptions</strong>, but you currently have 0 saved subscriptions.
+                You enabled <strong>Included on My Plans</strong>, but you currently have 0 saved subscriptions.
                 Check your platforms in <strong>My Streaming Subscriptions</strong> above and click
                 <strong>Save My Subscriptions</strong> to see matching titles.
             </div>
@@ -206,11 +231,10 @@
 
                         <div class="cc-poster-scrim"></div>
                         <div class="cc-poster-badges">
-                            <span class="cc-badge" th:text="${summary.media.mediaType}">MOVIE</span>
+                            <span class="cc-badge" th:text="${summary.series ? 'SERIES' : summary.media.mediaType}">MOVIE</span>
                             <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
-                            <span class="f2-leaving-badge"
-                                  th:if="${summary.soonestLeavingDays != null and summary.soonestLeavingDays <= 30}"
-                                  th:text="'Leaving ' + ${summary.soonestLeavingDays} + 'd'">Leaving 5d</span>
+                            <span class="cc-badge f2-free-badge"
+                                  th:if="${!summary.matchesUserSubscription and summary.freeToWatch}">Free</span>
                         </div>
                     </a>
 
@@ -242,14 +266,8 @@
                                 </div>
                                 <div class="f2-platform-meta">
                                     <span class="f2-price-tag"
-                                          th:text="${(sa.accessType == 'SUBSCRIPTION' or sa.accessType == 'FREE') and (sa.price == null or sa.price.signum() == 0) ? 'Included' : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : 'N/A')}">
+                                          th:text="${sa.accessType == 'FREE' and (sa.price == null or sa.price.signum() == 0) ? 'Free' : (sa.accessType == 'SUBSCRIPTION' and (sa.price == null or sa.price.signum() == 0) ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
                                         Included
-                                    </span>
-                                    <span class="f2-platform-leaving"
-                                          th:if="${sa.leavingDate != null}"
-                                          th:classappend="${sa.daysUntilLeaving != null and sa.daysUntilLeaving <= 30 ? ' is-urgent' : ''}"
-                                          th:text="'Ends ' + ${#temporals.format(sa.leavingDate, 'MMM d')}">
-                                        Ends Dec 15
                                     </span>
                                 </div>
                             </div>
@@ -264,6 +282,21 @@
                     </div>
                 </article>
             </div>
+
+            <nav class="f2-pager" th:if="${totalPages > 1}" aria-label="Catalog pagination">
+                <span class="f2-pager-summary cc-mono"
+                      th:text="'Showing ' + ${showingFrom} + '–' + ${showingTo} + ' of ' + ${totalResults} + ' · Page ' + ${currentPage} + ' of ' + ${totalPages}">
+                    Showing 1–24 of 120 · Page 1 of 5
+                </span>
+                <div class="f2-pager-actions">
+                    <a th:if="${hasPrevious}"
+                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage - 1})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
+                    <a th:if="${hasNext}"
+                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage + 1})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
+                </div>
+            </nav>
         </section>
     </main>
 </body>

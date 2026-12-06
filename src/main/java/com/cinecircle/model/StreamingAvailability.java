@@ -1,7 +1,6 @@
 package com.cinecircle.model;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 
 /**
  * Plain POJO representing a platform listing in {@code streaming_availability}
@@ -14,10 +13,8 @@ public class StreamingAvailability {
     private String platformName;
     private String accessType;
     private BigDecimal price;
-    private LocalDate leavingDate;
 
     private boolean ownedByUser;
-    private Long daysUntilLeaving;
 
     public StreamingAvailability() {
     }
@@ -25,27 +22,23 @@ public class StreamingAvailability {
     public StreamingAvailability(Long mediaId,
                                  String platformName,
                                  String accessType,
-                                 BigDecimal price,
-                                 LocalDate leavingDate) {
+                                 BigDecimal price) {
         this.mediaId = mediaId;
         this.platformName = platformName;
         this.accessType = accessType;
         this.price = price;
-        this.leavingDate = leavingDate;
     }
 
     public StreamingAvailability(Long id,
                                  Long mediaId,
                                  String platformName,
                                  String accessType,
-                                 BigDecimal price,
-                                 LocalDate leavingDate) {
+                                 BigDecimal price) {
         this.id = id;
         this.mediaId = mediaId;
         this.platformName = platformName;
         this.accessType = accessType;
         this.price = price;
-        this.leavingDate = leavingDate;
     }
 
     public Long getId() {
@@ -88,31 +81,11 @@ public class StreamingAvailability {
         this.price = price;
     }
 
-    public LocalDate getLeavingDate() {
-        return leavingDate;
-    }
-
-    public void setLeavingDate(LocalDate leavingDate) {
-        this.leavingDate = leavingDate;
-    }
-
     public boolean isOwnedByUser() {
         return ownedByUser;
     }
 
     public void setOwnedByUser(boolean ownedByUser) {
         this.ownedByUser = ownedByUser;
-    }
-
-    /**
-     * Days until {@code leavingDate}: {@code null} if unset or already passed,
-     * otherwise {@code 0} or positive days when upcoming.
-     */
-    public Long getDaysUntilLeaving() {
-        return daysUntilLeaving;
-    }
-
-    public void setDaysUntilLeaving(Long daysUntilLeaving) {
-        this.daysUntilLeaving = daysUntilLeaving;
     }
 }

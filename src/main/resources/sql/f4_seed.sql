@@ -1,8 +1,9 @@
 -- ============================================================
 -- Feature F04 Seed Data (Neon PostgreSQL Idempotent)
--- Populates realistic active, "Leaving Soon", and backdated
--- stale watchlist_items for ayman@cinecircle.com and
--- obdhi@cinecircle.com without hardcoded IDs.
+-- Populates realistic Ready-on-Owned-Plans, Circle-Buzz /
+-- Watched / Unrated contrast, and backdated stale
+-- watchlist_items for ayman@cinecircle.com and
+-- obdhi@cinecircle.com without hardcoded IDs or leaving_date.
 -- ============================================================
 
 WITH target_users AS (
@@ -15,12 +16,16 @@ user_subs AS (
     FROM user_subscriptions us
     JOIN target_users tu ON tu.user_id = us.user_id
 ),
-media_leaving AS (
+media_streaming AS (
     SELECT
         tu.user_id,
         m.id AS media_id,
-        MIN(sa.leaving_date) FILTER (WHERE sa.leaving_date >= CURRENT_DATE) AS soonest_leaving_date,
-        BOOL_OR(COALESCE(sa.leaving_date >= CURRENT_DATE AND us.norm_platform IS NOT NULL, FALSE)) AS has_owned_leaving
+        COUNT(sa.id)::int AS listing_count,
+        BOOL_OR(COALESCE(
+            UPPER(sa.access_type) IN ('SUBSCRIPTION', 'FREE') AND us.norm_platform IS NOT NULL,
+            FALSE
+        )) AS is_owned_ready,
+        BOOL_OR(COALESCE(UPPER(sa.access_type) = 'FREE', FALSE)) AS is_free_available
     FROM target_users tu
     CROSS JOIN media_items m
     LEFT JOIN streaming_availability sa ON sa.media_id = m.id
@@ -33,7 +38,8 @@ latest_reviews_per_user AS (
     SELECT DISTINCT ON (r.user_id, r.media_id)
         r.user_id,
         r.media_id,
-        r.overall_score
+        r.overall_score,
+        r.watched_date
     FROM reviews r
     ORDER BY r.user_id, r.media_id, r.watched_date DESC, r.created_at DESC, r.id DESC
 ),
@@ -43,7 +49,8 @@ media_review_signals AS (
         m.id AS media_id,
         BOOL_OR(COALESCE(lr.user_id = tu.user_id, FALSE)) AS reviewed_by_user,
         COUNT(*) FILTER (WHERE lr.user_id IS NOT NULL AND lr.user_id <> tu.user_id)::int AS peer_reviewer_count,
-        AVG(lr.overall_score) FILTER (WHERE lr.user_id IS NOT NULL AND lr.user_id <> tu.user_id) AS peer_avg_score
+        AVG(lr.overall_score) FILTER (WHERE lr.user_id IS NOT NULL AND lr.user_id <> tu.user_id) AS peer_avg_score,
+        MAX(lr.watched_date) FILTER (WHERE lr.user_id IS NOT NULL AND lr.user_id <> tu.user_id) AS latest_peer_watched_date
     FROM target_users tu
     CROSS JOIN media_items m
     LEFT JOIN latest_reviews_per_user lr ON lr.media_id = m.id
@@ -51,61 +58,65 @@ media_review_signals AS (
 ),
 media_features AS (
     SELECT
-        ml.user_id,
-        ml.media_id,
-        ml.soonest_leaving_date,
-        COALESCE(ml.has_owned_leaving, FALSE) AS has_owned_leaving,
+        ms.user_id,
+        ms.media_id,
+        ms.listing_count,
+        COALESCE(ms.is_owned_ready, FALSE) AS is_owned_ready,
+        COALESCE(ms.is_free_available, FALSE) AS is_free_available,
         COALESCE(mrs.reviewed_by_user, FALSE) AS reviewed_by_user,
         COALESCE(mrs.peer_reviewer_count, 0) AS peer_reviewer_count,
-        mrs.peer_avg_score
-    FROM media_leaving ml
+        mrs.peer_avg_score,
+        mrs.latest_peer_watched_date
+    FROM media_streaming ms
     JOIN media_review_signals mrs
-      ON mrs.user_id = ml.user_id
-     AND mrs.media_id = ml.media_id
+      ON mrs.user_id = ms.user_id
+     AND mrs.media_id = ms.media_id
 ),
-leaving_soon_ranked AS (
+owned_ready_ranked AS (
     SELECT
         mf.*,
         ROW_NUMBER() OVER (
             PARTITION BY mf.user_id
-            ORDER BY mf.has_owned_leaving DESC,
+            ORDER BY mf.is_owned_ready DESC,
                      mf.reviewed_by_user ASC,
-                     mf.soonest_leaving_date ASC,
+                     mf.is_free_available DESC,
+                     (mf.listing_count > 0) DESC,
                      mf.peer_reviewer_count DESC,
+                     mf.peer_avg_score DESC NULLS LAST,
                      mf.media_id ASC
         ) AS rn
     FROM media_features mf
-    WHERE mf.soonest_leaving_date IS NOT NULL
 ),
-leaving_soon_picks AS (
+owned_ready_picks AS (
     SELECT user_id, media_id, rn
-    FROM leaving_soon_ranked
+    FROM owned_ready_ranked
     WHERE rn <= 3
 ),
-remaining_after_leaving AS (
+remaining_after_owned AS (
     SELECT mf.*
     FROM media_features mf
     WHERE NOT EXISTS (
         SELECT 1
-        FROM leaving_soon_picks lsp
-        WHERE lsp.user_id = mf.user_id
-          AND lsp.media_id = mf.media_id
+        FROM owned_ready_picks orp
+        WHERE orp.user_id = mf.user_id
+          AND orp.media_id = mf.media_id
     )
 ),
 normal_peer_pick AS (
     SELECT user_id, media_id, 1 AS slot_no
     FROM (
         SELECT
-            ral.*,
+            rao.*,
             ROW_NUMBER() OVER (
-                PARTITION BY ral.user_id
-                ORDER BY (ral.peer_reviewer_count > 0 AND NOT ral.reviewed_by_user) DESC,
-                         (ral.soonest_leaving_date IS NULL) DESC,
-                         ral.peer_reviewer_count DESC,
-                         ral.peer_avg_score DESC NULLS LAST,
-                         ral.media_id ASC
+                PARTITION BY rao.user_id
+                ORDER BY (rao.peer_reviewer_count > 0 AND NOT rao.reviewed_by_user) DESC,
+                         (rao.latest_peer_watched_date IS NOT NULL
+                             AND rao.latest_peer_watched_date >= CURRENT_DATE - INTERVAL '14 days') DESC,
+                         rao.peer_reviewer_count DESC,
+                         rao.peer_avg_score DESC NULLS LAST,
+                         rao.media_id ASC
             ) AS rn
-        FROM remaining_after_leaving ral
+        FROM remaining_after_owned rao
     ) t
     WHERE rn = 1
 ),
@@ -113,20 +124,19 @@ normal_watched_pick AS (
     SELECT user_id, media_id, 2 AS slot_no
     FROM (
         SELECT
-            ral.*,
+            rao.*,
             ROW_NUMBER() OVER (
-                PARTITION BY ral.user_id
-                ORDER BY ral.reviewed_by_user DESC,
-                         (ral.soonest_leaving_date IS NULL) DESC,
-                         ral.peer_reviewer_count DESC,
-                         ral.media_id ASC
+                PARTITION BY rao.user_id
+                ORDER BY rao.reviewed_by_user DESC,
+                         rao.peer_reviewer_count DESC,
+                         rao.media_id ASC
             ) AS rn
-        FROM remaining_after_leaving ral
+        FROM remaining_after_owned rao
         WHERE NOT EXISTS (
             SELECT 1
             FROM normal_peer_pick npp
-            WHERE npp.user_id = ral.user_id
-              AND npp.media_id = ral.media_id
+            WHERE npp.user_id = rao.user_id
+              AND npp.media_id = rao.media_id
         )
     ) t
     WHERE rn = 1
@@ -135,26 +145,26 @@ normal_unrated_pick AS (
     SELECT user_id, media_id, 3 AS slot_no
     FROM (
         SELECT
-            ral.*,
+            rao.*,
             ROW_NUMBER() OVER (
-                PARTITION BY ral.user_id
-                ORDER BY (ral.peer_reviewer_count = 0) DESC,
-                         (ral.soonest_leaving_date IS NULL) DESC,
-                         ral.reviewed_by_user ASC,
-                         ral.media_id ASC
+                PARTITION BY rao.user_id
+                ORDER BY (rao.peer_reviewer_count = 0) DESC,
+                         rao.reviewed_by_user ASC,
+                         (rao.listing_count = 0) DESC,
+                         rao.media_id ASC
             ) AS rn
-        FROM remaining_after_leaving ral
+        FROM remaining_after_owned rao
         WHERE NOT EXISTS (
             SELECT 1
             FROM normal_peer_pick npp
-            WHERE npp.user_id = ral.user_id
-              AND npp.media_id = ral.media_id
+            WHERE npp.user_id = rao.user_id
+              AND npp.media_id = rao.media_id
         )
           AND NOT EXISTS (
             SELECT 1
             FROM normal_watched_pick nwp
-            WHERE nwp.user_id = ral.user_id
-              AND nwp.media_id = ral.media_id
+            WHERE nwp.user_id = rao.user_id
+              AND nwp.media_id = rao.media_id
         )
     ) t
     WHERE rn = 1
@@ -170,37 +180,37 @@ stale_backdated_picks AS (
     SELECT user_id, media_id, rn
     FROM (
         SELECT
-            ral.*,
+            rao.*,
             ROW_NUMBER() OVER (
-                PARTITION BY ral.user_id
-                ORDER BY (ral.soonest_leaving_date IS NULL) DESC,
-                         ral.reviewed_by_user ASC,
-                         ral.media_id DESC
+                PARTITION BY rao.user_id
+                ORDER BY rao.reviewed_by_user ASC,
+                         rao.is_owned_ready ASC,
+                         rao.media_id DESC
             ) AS rn
-        FROM remaining_after_leaving ral
+        FROM remaining_after_owned rao
         WHERE NOT EXISTS (
             SELECT 1
             FROM normal_active_picks nap
-            WHERE nap.user_id = ral.user_id
-              AND nap.media_id = ral.media_id
+            WHERE nap.user_id = rao.user_id
+              AND nap.media_id = rao.media_id
         )
     ) t
     WHERE rn <= 2
 ),
 seed_rows AS (
-    -- Bucket 1: 3 active titles with upcoming streaming_availability.leaving_date
+    -- Bucket 1: 3 active titles available on owned user_subscriptions (SUBSCRIPTION/FREE) or Free tiers
     SELECT
-        lsp.user_id,
-        lsp.media_id,
-        CURRENT_TIMESTAMP - ((10 + lsp.rn * 4) * INTERVAL '1 day') AS added_at,
-        CURRENT_TIMESTAMP - ((lsp.rn * 2) * INTERVAL '1 day') AS last_interacted_at,
+        orp.user_id,
+        orp.media_id,
+        CURRENT_TIMESTAMP - ((10 + orp.rn * 4) * INTERVAL '1 day') AS added_at,
+        CURRENT_TIMESTAMP - ((orp.rn * 2) * INTERVAL '1 day') AS last_interacted_at,
         0.0::double precision AS priority_score,
         FALSE AS is_archived
-    FROM leaving_soon_picks lsp
+    FROM owned_ready_picks orp
 
     UNION ALL
 
-    -- Bucket 2: 3 normal active titles (Circle-reviewed, already-reviewed contrast, and unrated)
+    -- Bucket 2: 3 active contrast titles (Circle-buzz unwatched, already-reviewed callout, and unrated)
     SELECT
         nap.user_id,
         nap.media_id,

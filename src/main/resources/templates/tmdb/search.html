@@ -17,9 +17,13 @@
         <header class="cc-page-header tmdb-header">
             <div>
                 <h1>Search &amp; Import from TMDB</h1>
-                <p class="cc-page-subtitle">Find any movie or TV series live on TMDB and add it directly to the CineCircle catalog.</p>
+                <p class="cc-page-subtitle">Find any movie or TV series live on TMDB and add it directly to your Watchlist, Reviews, Streaming Tracker, or Episode Log.</p>
             </div>
-            <a th:href="@{/}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Catalog</a>
+            <div class="tmdb-header-actions">
+                <a th:href="@{/watchlist}" class="cc-btn cc-btn-ghost cc-btn-sm">Smart Watchlist</a>
+                <a th:href="@{/platforms}" class="cc-btn cc-btn-ghost cc-btn-sm">Where to Watch</a>
+                <a th:href="@{/}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Catalog</a>
+            </div>
         </header>
 
         <form th:action="@{/tmdb/search}" method="get" class="tmdb-search-bar" role="search">
@@ -32,7 +36,7 @@
                        name="q"
                        class="tmdb-search-input"
                        th:value="${q}"
-                       placeholder="Search movies or TV series (e.g., Interstellar, Breaking Bad)..."
+                       placeholder="Search movies or TV series (e.g., Interstellar, Breaking Bad, Devi)..."
                        aria-label="Search query"
                        required>
             </div>
@@ -46,13 +50,46 @@
             </div>
         </form>
 
+        <section th:if="${canManageCatalog}" class="cc-panel tmdb-curation-bar" aria-label="Catalog curation controls">
+            <div class="tmdb-curation-stats">
+                <span class="tmdb-curation-title">Catalog Curation</span>
+                <span class="tmdb-curation-metric">
+                    <strong class="cc-mono" th:text="${cachedMediaCount}">0</strong> cached titles
+                </span>
+                <span class="tmdb-curation-sep" aria-hidden="true">&middot;</span>
+                <span class="tmdb-curation-metric">
+                    <strong class="cc-mono" th:text="${cachedWithProvidersCount}">0</strong> with TMDB Watch Providers
+                </span>
+            </div>
+            <div class="tmdb-curation-actions">
+                <form th:action="@{/tmdb/bulk-import}" method="post" class="tmdb-curation-form js-curation-form"
+                      data-busy-text="Importing Curated Catalog...">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="type" th:value="${type}">
+                    <select name="target" class="tmdb-curation-select" aria-label="Bulk import target count">
+                        <option value="350" selected>350 Curated Titles</option>
+                        <option value="500">500 Curated Titles</option>
+                        <option value="200">200 Curated Titles</option>
+                    </select>
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Populate Curated Catalog</button>
+                </form>
+                <form th:action="@{/tmdb/sync-providers}" method="post" class="tmdb-curation-form js-curation-form"
+                      data-busy-text="Syncing Watch Providers...">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="type" th:value="${type}">
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Sync Live Watch Providers</button>
+                </form>
+            </div>
+        </section>
+
         <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
         <div th:if="${infoMessage}" class="cc-flash cc-flash-warning" th:text="${infoMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
         <section th:if="${#strings.isEmpty(q)}" class="cc-empty-state">
             <h3>Search the Live TMDB Catalog</h3>
-            <p>Enter a movie or TV series title above to inspect posters, release years, and overviews before importing into CineCircle.</p>
+            <p>Enter a movie or TV series title above to inspect posters, release years, and overviews, then send any title straight into your Watchlist, Reviews, Streaming Tracker, or Episode Log.</p>
         </section>
 
         <section th:if="${!#strings.isEmpty(q) and #lists.isEmpty(results)}" class="cc-empty-state">
@@ -72,7 +109,9 @@
             </div>
 
             <div class="tmdb-grid">
-                <article class="cc-poster-card tmdb-card" th:each="item : ${results}">
+                <article class="cc-poster-card tmdb-card"
+                         th:each="item : ${results}"
+                         th:with="lookupKey=${item.mediaType + ':' + item.tmdbId}, localId=${importedMediaIds != null ? importedMediaIds.get(lookupKey) : null}">
                     <div class="cc-poster-frame">
                         <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
                              th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
@@ -104,29 +143,99 @@
                             Overview
                         </p>
 
-                        <div class="tmdb-card-actions">
-                            <span th:if="${existingTmdbIds != null and existingTmdbIds.contains(item.tmdbId)}"
-                                  class="tmdb-existing-badge">
+                        <div class="tmdb-card-actions" th:if="${localId != null}">
+                            <span class="tmdb-existing-badge">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <polyline points="20 6 9 17 4 12"></polyline>
                                 </svg>
-                                <span>Already in Catalog</span>
+                                <span>In CineCircle Catalog</span>
                             </span>
-                            <form th:unless="${existingTmdbIds != null and existingTmdbIds.contains(item.tmdbId)}"
-                                  th:action="@{/tmdb/import}"
-                                  method="post"
-                                  class="import-form">
+
+                            <form th:action="@{/watchlist/add}" method="post" class="import-form">
+                                <input type="hidden" name="mediaId" th:value="${localId}">
+                                <input type="hidden" name="returnTo" th:value="${currentSearchReturnUrl}">
+                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">+ Add to Watchlist</button>
+                            </form>
+
+                            <div class="tmdb-secondary-actions">
+                                <a th:href="@{/reviews/media/{id}(id=${localId})}" class="tmdb-mini-action">Rate / Review</a>
+                                <a th:href="@{/platforms/media/{id}(id=${localId})}" class="tmdb-mini-action">Where to Watch</a>
+                                <a th:if="${item.mediaType == 'SERIES'}"
+                                   th:href="@{/episodes/{id}(id=${localId})}"
+                                   class="tmdb-mini-action tmdb-mini-action-wide">Track Episodes</a>
+                            </div>
+                        </div>
+
+                        <div class="tmdb-card-actions" th:if="${localId == null}">
+                            <form th:action="@{/tmdb/import}" method="post" class="import-form">
                                 <input type="hidden" name="tmdbId" th:value="${item.tmdbId}">
                                 <input type="hidden" name="mediaType" th:value="${item.mediaType}">
+                                <input type="hidden" name="nextAction" value="watchlist">
                                 <input type="hidden" name="q" th:value="${q}">
                                 <input type="hidden" name="type" th:value="${type}">
-                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">+ Add to CineCircle</button>
+                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">+ Import &amp; Watchlist</button>
                             </form>
+
+                            <div class="tmdb-secondary-actions">
+                                <form th:action="@{/tmdb/import}" method="post" class="tmdb-mini-form">
+                                    <input type="hidden" name="tmdbId" th:value="${item.tmdbId}">
+                                    <input type="hidden" name="mediaType" th:value="${item.mediaType}">
+                                    <input type="hidden" name="nextAction" value="review">
+                                    <input type="hidden" name="q" th:value="${q}">
+                                    <input type="hidden" name="type" th:value="${type}">
+                                    <button type="submit" class="tmdb-mini-action">Import &amp; Review</button>
+                                </form>
+
+                                <form th:action="@{/tmdb/import}" method="post" class="tmdb-mini-form">
+                                    <input type="hidden" name="tmdbId" th:value="${item.tmdbId}">
+                                    <input type="hidden" name="mediaType" th:value="${item.mediaType}">
+                                    <input type="hidden" name="nextAction" value="platforms">
+                                    <input type="hidden" name="q" th:value="${q}">
+                                    <input type="hidden" name="type" th:value="${type}">
+                                    <button type="submit" class="tmdb-mini-action">Where to Watch</button>
+                                </form>
+
+                                <form th:action="@{/tmdb/import}" method="post" class="tmdb-mini-form">
+                                    <input type="hidden" name="tmdbId" th:value="${item.tmdbId}">
+                                    <input type="hidden" name="mediaType" th:value="${item.mediaType}">
+                                    <input type="hidden" name="nextAction" value="catalog">
+                                    <input type="hidden" name="q" th:value="${q}">
+                                    <input type="hidden" name="type" th:value="${type}">
+                                    <button type="submit" class="tmdb-mini-action"
+                                            th:classappend="${item.mediaType != 'SERIES'} ? ' tmdb-mini-action-wide' : ''">+ Catalog Only</button>
+                                </form>
+
+                                <form th:if="${item.mediaType == 'SERIES'}"
+                                      th:action="@{/tmdb/import}" method="post" class="tmdb-mini-form">
+                                    <input type="hidden" name="tmdbId" th:value="${item.tmdbId}">
+                                    <input type="hidden" name="mediaType" th:value="${item.mediaType}">
+                                    <input type="hidden" name="nextAction" value="episodes">
+                                    <input type="hidden" name="q" th:value="${q}">
+                                    <input type="hidden" name="type" th:value="${type}">
+                                    <button type="submit" class="tmdb-mini-action">Track Episodes</button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </article>
             </div>
         </section>
     </main>
+
+    <script>
+        (function () {
+            document.querySelectorAll('.js-curation-form').forEach(function (form) {
+                form.addEventListener('submit', function () {
+                    var btn = form.querySelector('button[type="submit"]');
+                    var busyText = form.getAttribute('data-busy-text');
+                    if (btn && busyText) {
+                        btn.textContent = busyText;
+                        btn.setAttribute('aria-busy', 'true');
+                        setTimeout(function () { btn.disabled = true; }, 0);
+                    }
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

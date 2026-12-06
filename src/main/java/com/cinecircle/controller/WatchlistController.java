@@ -19,7 +19,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.security.Principal;
 
 /**
- * Spring MVC controller for Feature F04 (Smart Watchlist &amp; "Leaving Soon" Priority Sorter).
+ * Spring MVC controller for Feature F04 (Smart Watchlist &amp; Priority Queue).
  */
 @Controller
 @RequestMapping("/watchlist")
@@ -64,11 +64,12 @@ public class WatchlistController {
         model.addAttribute("autoArchivedCount", dashboard.getAutoArchivedCount());
         model.addAttribute("hasAutoArchivedNotice", dashboard.isHasAutoArchivedNotice());
         model.addAttribute("activeCount", dashboard.getActiveCount());
-        model.addAttribute("leavingSoonCount", dashboard.getLeavingSoonCount());
+        model.addAttribute("readyToStreamCount", dashboard.getReadyToStreamCount());
+        model.addAttribute("circleBuzzCount", dashboard.getCircleBuzzCount());
+        model.addAttribute("trendingInCircleCount", dashboard.getTrendingInCircleCount());
         model.addAttribute("archivedCount", dashboard.getArchivedCount());
         model.addAttribute("totalWatchlistCount", dashboard.getTotalWatchlistCount());
         model.addAttribute("visibleCount", dashboard.getVisibleCount());
-        model.addAttribute("criticalLeavingCount", dashboard.getCriticalLeavingCount());
         model.addAttribute("ownedReadyCount", dashboard.getOwnedReadyCount());
         model.addAttribute("watchedStillQueuedCount", dashboard.getWatchedStillQueuedCount());
         model.addAttribute("nearingArchiveCount", dashboard.getNearingArchiveCount());

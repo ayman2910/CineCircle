@@ -39,8 +39,7 @@ CREATE TABLE IF NOT EXISTS streaming_availability (
     media_id BIGINT NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
     platform_name VARCHAR(50) NOT NULL,
     access_type VARCHAR(30) NOT NULL DEFAULT 'SUBSCRIPTION',
-    price DECIMAL(8,2) DEFAULT 0.00,
-    leaving_date DATE
+    price DECIMAL(8,2) DEFAULT 0.00
 );
 
 CREATE TABLE IF NOT EXISTS episodes (

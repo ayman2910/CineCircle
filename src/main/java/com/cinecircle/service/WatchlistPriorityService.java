@@ -14,7 +14,6 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -27,7 +26,7 @@ import java.util.Set;
 
 /**
  * Deterministic priority scoring, 180-day auto-archive orchestration, tab/sort filtering,
- * and PRG mutation workflows for Feature F04 (Smart Watchlist &amp; "Leaving Soon" Priority Sorter).
+ * and PRG mutation workflows for Feature F04 (Smart Watchlist &amp; Priority Queue).
  */
 @Service
 public class WatchlistPriorityService {
@@ -37,25 +36,22 @@ public class WatchlistPriorityService {
     public static final long NEARING_ARCHIVE_THRESHOLD_DAYS = 150L;
     public static final long QUIET_NOTICE_DAYS = 14L;
 
-    public static final long LEAVING_CRITICAL_DAYS = 7L;
-    public static final long LEAVING_HIGH_DAYS = 14L;
-    public static final long LEAVING_SOON_DAYS = 30L;
+    public static final double CIRCLE_RATING_MAX_POINTS = 40.0;
+    public static final double CIRCLE_RATING_NEUTRAL_POINTS = 20.0;
 
-    public static final double URGENCY_CRITICAL_POINTS = 45.0;
-    public static final double URGENCY_HIGH_POINTS = 35.0;
-    public static final double URGENCY_SOON_POINTS = 22.0;
-    public static final double URGENCY_OWNED_BONUS_POINTS = 5.0;
+    public static final double CIRCLE_BUZZ_PER_PEER_POINTS = 4.0;
+    public static final double CIRCLE_BUZZ_COUNT_CAP_POINTS = 12.0;
+    public static final double CIRCLE_TRENDING_BONUS_POINTS = 3.0;
+    public static final long CIRCLE_TRENDING_WINDOW_DAYS = 14L;
 
-    public static final double CIRCLE_MAX_POINTS = 35.0;
-    public static final double CIRCLE_NEUTRAL_POINTS = 15.0;
+    public static final double OWNED_PLATFORM_READY_POINTS = 30.0;
+    public static final double FREE_PLATFORM_READY_POINTS = 20.0;
+    public static final double PARTIAL_PLATFORM_POINTS = 10.0;
 
-    public static final double OWNED_PLATFORM_READY_POINTS = 10.0;
-    public static final double PARTIAL_PLATFORM_POINTS = 4.0;
+    public static final double FRESHNESS_MAX_POINTS = 15.0;
 
-    public static final double FRESHNESS_MAX_POINTS = 10.0;
-
-    public static final List<String> VALID_TABS = List.of("active", "leaving", "archived");
-    public static final List<String> VALID_SORTS = List.of("priority", "leaving", "rating", "recent");
+    public static final List<String> VALID_TABS = List.of("active", "ready", "buzz", "archived");
+    public static final List<String> VALID_SORTS = List.of("priority", "streamable", "rating", "shortest", "recent");
 
     private static final double SCORE_PERSIST_EPSILON = 0.05;
     private static final int MAX_REASON_TAGS = 5;
@@ -93,10 +89,11 @@ public class WatchlistPriorityService {
 
         List<WatchlistEntry> allEntries = hydrated.entries();
         List<WatchlistEntry> activeEntries = new ArrayList<>();
-        List<WatchlistEntry> leavingEntries = new ArrayList<>();
+        List<WatchlistEntry> readyEntries = new ArrayList<>();
+        List<WatchlistEntry> buzzEntries = new ArrayList<>();
         List<WatchlistEntry> archivedEntries = new ArrayList<>();
 
-        int criticalLeavingCount = 0;
+        int trendingInCircleCount = 0;
         int ownedReadyCount = 0;
         int watchedStillQueuedCount = 0;
         int nearingArchiveCount = 0;
@@ -109,12 +106,14 @@ public class WatchlistPriorityService {
                 activeEntries.add(entry);
                 activePrioritySum += entry.getComputedPriorityScore();
 
-                if (entry.hasUpcomingLeavingDate()) {
-                    leavingEntries.add(entry);
+                if (entry.isReadyToStream()) {
+                    readyEntries.add(entry);
                 }
-                Long leavingDays = entry.getSoonestLeavingDays();
-                if (leavingDays != null && leavingDays >= 0 && leavingDays <= LEAVING_HIGH_DAYS) {
-                    criticalLeavingCount++;
+                if (entry.getCircleReviewerCount() > 0) {
+                    buzzEntries.add(entry);
+                }
+                if (entry.isTrendingInCircle()) {
+                    trendingInCircleCount++;
                 }
                 if (entry.isAvailableOnOwnedSubscription()) {
                     ownedReadyCount++;
@@ -139,7 +138,8 @@ public class WatchlistPriorityService {
                 : roundOneDecimal(activePrioritySum / activeEntries.size());
 
         List<WatchlistEntry> tabPool = switch (activeTab) {
-            case "leaving" -> new ArrayList<>(leavingEntries);
+            case "ready" -> new ArrayList<>(readyEntries);
+            case "buzz" -> new ArrayList<>(buzzEntries);
             case "archived" -> new ArrayList<>(archivedEntries);
             default -> new ArrayList<>(activeEntries);
         };
@@ -168,9 +168,10 @@ public class WatchlistPriorityService {
                 trimmedAddQuery,
                 autoArchivedCount,
                 activeEntries.size(),
-                leavingEntries.size(),
+                readyEntries.size(),
+                buzzEntries.size(),
+                trendingInCircleCount,
                 archivedEntries.size(),
-                criticalLeavingCount,
                 ownedReadyCount,
                 watchedStillQueuedCount,
                 nearingArchiveCount,
@@ -441,42 +442,44 @@ public class WatchlistPriorityService {
         entry.setFormattedRuntime(media != null ? formatRuntime(media.getRuntimeMinutes(), series) : "Runtime N/A");
         entry.setVibeTagList(media != null ? parseCommaTokens(media.getVibeTags()) : List.of());
 
-        AvailabilitySignals availSignals = evaluateAvailabilityAndUrgency(
+        AvailabilitySignals availSignals = evaluateAvailability(
                 rawAvailabilities,
-                normalizedOwnedPlatforms,
-                today
+                normalizedOwnedPlatforms
         );
         entry.setAvailabilities(availSignals.allAvailabilities());
         entry.setOwnedAvailabilities(availSignals.ownedAvailabilities());
         entry.setAvailableOnOwnedSubscription(availSignals.availableOnOwnedSubscription());
         entry.setFreeToWatch(availSignals.freeToWatch());
         entry.setCheapestPaidPrice(availSignals.cheapestPaidPrice());
-        entry.setEarliestLeavingDate(availSignals.earliestLeavingDate());
-        entry.setSoonestLeavingDays(availSignals.soonestLeavingDays());
-        entry.setLeavingPlatformName(availSignals.leavingPlatformName());
-        entry.setLeavingOnOwnedPlatform(availSignals.leavingOnOwnedPlatform());
-        entry.setLeavingCountdownLabel(availSignals.leavingCountdownLabel());
-        entry.setUrgencyTier(availSignals.urgencyTier());
 
-        // 1. Leaving Soon Urgency (0..45 base + 5 owned-platform bonus = up to 50 pts)
-        double urgencyRaw = availSignals.urgencyPoints();
+        // 1. Circle Rating Signal (0..40 pts; 20.0 neutral baseline if unrated by peers)
+        double circleRatingRaw = entry.hasCircleRating()
+                ? clamp((entry.getCircleAvgScore() / 10.0) * CIRCLE_RATING_MAX_POINTS, 0.0, CIRCLE_RATING_MAX_POINTS)
+                : CIRCLE_RATING_NEUTRAL_POINTS;
 
-        // 2. Circle Peer Rating Signal (0..35 pts; 15.0 neutral baseline if unrated by peers)
-        double circleRaw = entry.hasCircleRating()
-                ? clamp((entry.getCircleAvgScore() / 10.0) * CIRCLE_MAX_POINTS, 0.0, CIRCLE_MAX_POINTS)
-                : CIRCLE_NEUTRAL_POINTS;
+        // 2. Circle Buzz Signal (0..12 pts reviewer depth + 3 pts if peer watched within 14d = 0..15 pts)
+        int peerCount = Math.max(0, entry.getCircleReviewerCount());
+        double buzzVolume = Math.min(CIRCLE_BUZZ_COUNT_CAP_POINTS, peerCount * CIRCLE_BUZZ_PER_PEER_POINTS);
+        LocalDate latestPeerWatched = entry.getLatestPeerWatchedDate();
+        boolean trendingInCircle = peerCount > 0
+                && latestPeerWatched != null
+                && !latestPeerWatched.isBefore(today.minusDays(CIRCLE_TRENDING_WINDOW_DAYS))
+                && !latestPeerWatched.isAfter(today.plusDays(1L));
+        double circleBuzzRaw = buzzVolume + (trendingInCircle ? CIRCLE_TRENDING_BONUS_POINTS : 0.0);
 
-        // 3. Owned Platform Readiness (10 pts owned SUBSCRIPTION/FREE, 4 pts partial, 0 pts none)
+        // 3. Streaming Readiness (30 pts owned SUBSCRIPTION/FREE, 20 pts non-owned FREE, 10 pts RENT/BUY or non-owned Sub, 0 pts none)
         double availabilityRaw;
         if (availSignals.availableOnOwnedSubscription()) {
             availabilityRaw = OWNED_PLATFORM_READY_POINTS;
+        } else if (availSignals.freeToWatch()) {
+            availabilityRaw = FREE_PLATFORM_READY_POINTS;
         } else if (!availSignals.allAvailabilities().isEmpty()) {
             availabilityRaw = PARTIAL_PLATFORM_POINTS;
         } else {
             availabilityRaw = 0.0;
         }
 
-        // 4. Freshness / Engagement Decay (linearly 10 -> 0 pts over 0..180 days since last_interacted_at)
+        // 4. Freshness / Engagement Decay (linearly 15 -> 0 pts over 0..180 days since last_interacted_at)
         LocalDateTime referenceInteraction = entry.getLastInteractedAt() != null
                 ? entry.getLastInteractedAt()
                 : entry.getAddedAt();
@@ -496,11 +499,12 @@ public class WatchlistPriorityService {
         );
 
         double totalPriority = roundOneDecimal(
-                clamp(urgencyRaw + circleRaw + availabilityRaw + freshnessRaw, 0.0, 100.0)
+                clamp(circleRatingRaw + circleBuzzRaw + availabilityRaw + freshnessRaw, 0.0, 100.0)
         );
 
-        entry.setUrgencyComponent(roundOneDecimal(urgencyRaw));
-        entry.setCircleBuzzComponent(roundOneDecimal(circleRaw));
+        entry.setTrendingInCircle(trendingInCircle);
+        entry.setCircleRatingComponent(roundOneDecimal(circleRatingRaw));
+        entry.setCircleBuzzComponent(roundOneDecimal(circleBuzzRaw));
         entry.setAvailabilityComponent(roundOneDecimal(availabilityRaw));
         entry.setFreshnessComponent(roundOneDecimal(freshnessRaw));
         entry.setComputedPriorityScore(totalPriority);
@@ -511,9 +515,8 @@ public class WatchlistPriorityService {
         entry.setPriorityReasons(buildReasonTags(entry, availSignals));
     }
 
-    private AvailabilitySignals evaluateAvailabilityAndUrgency(List<StreamingAvailability> rawAvailabilities,
-                                                               Set<String> normalizedOwnedPlatforms,
-                                                               LocalDate today) {
+    private AvailabilitySignals evaluateAvailability(List<StreamingAvailability> rawAvailabilities,
+                                                     Set<String> normalizedOwnedPlatforms) {
         List<StreamingAvailability> allList = rawAvailabilities != null
                 ? new ArrayList<>(rawAvailabilities)
                 : new ArrayList<>();
@@ -525,11 +528,6 @@ public class WatchlistPriorityService {
         String primaryFreePlatform = null;
         String firstAnyPlatform = null;
         BigDecimal cheapestPaidPrice = null;
-
-        LocalDate earliestLeavingDate = null;
-        Long soonestLeavingDays = null;
-        String leavingPlatformName = null;
-        boolean leavingOnOwnedPlatform = false;
 
         for (StreamingAvailability sa : allList) {
             String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
@@ -574,56 +572,6 @@ public class WatchlistPriorityService {
                     }
                 }
             }
-
-            if (sa.getLeavingDate() != null) {
-                long days = ChronoUnit.DAYS.between(today, sa.getLeavingDate());
-                if (days >= 0L) {
-                    sa.setDaysUntilLeaving(days);
-                    if (earliestLeavingDate == null || sa.getLeavingDate().isBefore(earliestLeavingDate)) {
-                        earliestLeavingDate = sa.getLeavingDate();
-                        soonestLeavingDays = days;
-                        leavingPlatformName = !platform.isEmpty() ? platform : "Streaming";
-                        leavingOnOwnedPlatform = owned;
-                    } else if (sa.getLeavingDate().isEqual(earliestLeavingDate)
-                            && !leavingOnOwnedPlatform
-                            && owned) {
-                        leavingPlatformName = !platform.isEmpty() ? platform : leavingPlatformName;
-                        leavingOnOwnedPlatform = true;
-                    }
-                } else {
-                    sa.setDaysUntilLeaving(null);
-                }
-            } else {
-                sa.setDaysUntilLeaving(null);
-            }
-        }
-
-        double urgencyPoints = 0.0;
-        String urgencyTier = "NONE";
-        String countdownLabel = null;
-
-        if (soonestLeavingDays != null && soonestLeavingDays >= 0L) {
-            String safePlatform = (leavingPlatformName != null && !leavingPlatformName.isBlank())
-                    ? leavingPlatformName
-                    : "Streaming";
-            countdownLabel = buildLeavingLabel(safePlatform, soonestLeavingDays);
-
-            if (soonestLeavingDays <= LEAVING_CRITICAL_DAYS) {
-                urgencyPoints = URGENCY_CRITICAL_POINTS;
-                urgencyTier = "CRITICAL";
-            } else if (soonestLeavingDays <= LEAVING_HIGH_DAYS) {
-                urgencyPoints = URGENCY_HIGH_POINTS;
-                urgencyTier = "HIGH";
-            } else if (soonestLeavingDays <= LEAVING_SOON_DAYS) {
-                urgencyPoints = URGENCY_SOON_POINTS;
-                urgencyTier = "SOON";
-            } else {
-                urgencyTier = "UPCOMING";
-            }
-
-            if (soonestLeavingDays <= LEAVING_SOON_DAYS && leavingOnOwnedPlatform) {
-                urgencyPoints += URGENCY_OWNED_BONUS_POINTS;
-            }
         }
 
         return new AvailabilitySignals(
@@ -634,14 +582,7 @@ public class WatchlistPriorityService {
                 primaryOwnedPlatform,
                 primaryFreePlatform,
                 firstAnyPlatform,
-                cheapestPaidPrice,
-                earliestLeavingDate,
-                soonestLeavingDays,
-                leavingPlatformName,
-                leavingOnOwnedPlatform,
-                countdownLabel,
-                urgencyTier,
-                urgencyPoints
+                cheapestPaidPrice
         );
     }
 
@@ -652,11 +593,8 @@ public class WatchlistPriorityService {
             reasons.add("Watched — Remove?");
         }
 
-        if (availSignals.soonestLeavingDays() != null
-                && availSignals.soonestLeavingDays() >= 0L
-                && availSignals.soonestLeavingDays() <= LEAVING_SOON_DAYS
-                && availSignals.leavingCountdownLabel() != null) {
-            reasons.add(availSignals.leavingCountdownLabel());
+        if (entry.isTrendingInCircle()) {
+            reasons.add("Trending in Circle");
         }
 
         if (entry.hasCircleRating()) {
@@ -699,16 +637,6 @@ public class WatchlistPriorityService {
         return result;
     }
 
-    private String buildLeavingLabel(String platformName, long days) {
-        if (days <= 0L) {
-            return "Leaves " + platformName + " today";
-        }
-        if (days == 1L) {
-            return "Leaves " + platformName + " tomorrow";
-        }
-        return "Leaves " + platformName + " in " + days + "d";
-    }
-
     private boolean matchesSearchQuery(WatchlistEntry entry, String rawQuery) {
         if (rawQuery == null || rawQuery.isBlank()) {
             return true;
@@ -736,8 +664,9 @@ public class WatchlistPriorityService {
 
     private Comparator<WatchlistEntry> resolveComparator(String normalizedSort) {
         return switch (normalizedSort) {
-            case "leaving" -> buildLeavingComparator();
+            case "streamable" -> buildStreamableComparator();
             case "rating" -> buildRatingComparator();
+            case "shortest" -> buildShortestComparator();
             case "recent" -> buildRecentComparator();
             default -> buildPriorityComparator();
         };
@@ -745,15 +674,13 @@ public class WatchlistPriorityService {
 
     private Comparator<WatchlistEntry> buildPriorityComparator() {
         return Comparator.comparingDouble(WatchlistEntry::getComputedPriorityScore).reversed()
-                .thenComparing(
-                        WatchlistEntry::getSoonestLeavingDays,
-                        Comparator.nullsLast(Comparator.naturalOrder())
-                )
                 .thenComparing(WatchlistEntry::isAvailableOnOwnedSubscription, Comparator.reverseOrder())
+                .thenComparing(WatchlistEntry::isTrendingInCircle, Comparator.reverseOrder())
                 .thenComparing(
                         WatchlistEntry::getCircleAvgScore,
                         Comparator.nullsLast(Comparator.reverseOrder())
                 )
+                .thenComparing(WatchlistEntry::getCircleReviewerCount, Comparator.reverseOrder())
                 .thenComparing(
                         WatchlistEntry::getLastInteractedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())
@@ -770,12 +697,13 @@ public class WatchlistPriorityService {
                 );
     }
 
-    private Comparator<WatchlistEntry> buildLeavingComparator() {
-        return Comparator.comparing(
-                        WatchlistEntry::getSoonestLeavingDays,
-                        Comparator.nullsLast(Comparator.naturalOrder())
+    private Comparator<WatchlistEntry> buildStreamableComparator() {
+        return Comparator.comparing(WatchlistEntry::isAvailableOnOwnedSubscription, Comparator.reverseOrder())
+                .thenComparing(WatchlistEntry::isFreeToWatch, Comparator.reverseOrder())
+                .thenComparing(
+                        entry -> !entry.getAvailabilities().isEmpty(),
+                        Comparator.reverseOrder()
                 )
-                .thenComparing(WatchlistEntry::isLeavingOnOwnedPlatform, Comparator.reverseOrder())
                 .thenComparing(
                         Comparator.comparingDouble(WatchlistEntry::getComputedPriorityScore).reversed()
                 )
@@ -810,6 +738,34 @@ public class WatchlistPriorityService {
                         WatchlistEntry::getWatchlistId,
                         Comparator.nullsLast(Comparator.naturalOrder())
                 );
+    }
+
+    private Comparator<WatchlistEntry> buildShortestComparator() {
+        return Comparator.comparing(
+                        WatchlistPriorityService::extractPositiveRuntime,
+                        Comparator.nullsLast(Comparator.naturalOrder())
+                )
+                .thenComparing(
+                        Comparator.comparingDouble(WatchlistEntry::getComputedPriorityScore).reversed()
+                )
+                .thenComparing(
+                        entry -> entry.getMedia() != null && entry.getMedia().getTitle() != null
+                                ? entry.getMedia().getTitle()
+                                : "",
+                        String.CASE_INSENSITIVE_ORDER
+                )
+                .thenComparing(
+                        WatchlistEntry::getWatchlistId,
+                        Comparator.nullsLast(Comparator.naturalOrder())
+                );
+    }
+
+    private static Integer extractPositiveRuntime(WatchlistEntry entry) {
+        if (entry == null || entry.getMedia() == null) {
+            return null;
+        }
+        int runtime = entry.getMedia().getRuntimeMinutes();
+        return runtime > 0 ? runtime : null;
     }
 
     private Comparator<WatchlistEntry> buildRecentComparator() {
@@ -872,14 +828,7 @@ public class WatchlistPriorityService {
                                        String primaryOwnedPlatform,
                                        String primaryFreePlatform,
                                        String firstAnyPlatform,
-                                       BigDecimal cheapestPaidPrice,
-                                       LocalDate earliestLeavingDate,
-                                       Long soonestLeavingDays,
-                                       String leavingPlatformName,
-                                       boolean leavingOnOwnedPlatform,
-                                       String leavingCountdownLabel,
-                                       String urgencyTier,
-                                       double urgencyPoints) {
+                                       BigDecimal cheapestPaidPrice) {
     }
 
     /**
@@ -924,9 +873,10 @@ public class WatchlistPriorityService {
         private final String addQuery;
         private final int autoArchivedCount;
         private final int activeCount;
-        private final int leavingSoonCount;
+        private final int readyToStreamCount;
+        private final int circleBuzzCount;
+        private final int trendingInCircleCount;
         private final int archivedCount;
-        private final int criticalLeavingCount;
         private final int ownedReadyCount;
         private final int watchedStillQueuedCount;
         private final int nearingArchiveCount;
@@ -941,9 +891,10 @@ public class WatchlistPriorityService {
                                         String addQuery,
                                         int autoArchivedCount,
                                         int activeCount,
-                                        int leavingSoonCount,
+                                        int readyToStreamCount,
+                                        int circleBuzzCount,
+                                        int trendingInCircleCount,
                                         int archivedCount,
-                                        int criticalLeavingCount,
                                         int ownedReadyCount,
                                         int watchedStillQueuedCount,
                                         int nearingArchiveCount,
@@ -957,9 +908,10 @@ public class WatchlistPriorityService {
             this.addQuery = addQuery != null ? addQuery : "";
             this.autoArchivedCount = autoArchivedCount;
             this.activeCount = activeCount;
-            this.leavingSoonCount = leavingSoonCount;
+            this.readyToStreamCount = readyToStreamCount;
+            this.circleBuzzCount = circleBuzzCount;
+            this.trendingInCircleCount = trendingInCircleCount;
             this.archivedCount = archivedCount;
-            this.criticalLeavingCount = criticalLeavingCount;
             this.ownedReadyCount = ownedReadyCount;
             this.watchedStillQueuedCount = watchedStillQueuedCount;
             this.nearingArchiveCount = nearingArchiveCount;
@@ -1006,8 +958,16 @@ public class WatchlistPriorityService {
             return activeCount;
         }
 
-        public int getLeavingSoonCount() {
-            return leavingSoonCount;
+        public int getReadyToStreamCount() {
+            return readyToStreamCount;
+        }
+
+        public int getCircleBuzzCount() {
+            return circleBuzzCount;
+        }
+
+        public int getTrendingInCircleCount() {
+            return trendingInCircleCount;
         }
 
         public int getArchivedCount() {
@@ -1020,10 +980,6 @@ public class WatchlistPriorityService {
 
         public int getVisibleCount() {
             return items.size();
-        }
-
-        public int getCriticalLeavingCount() {
-            return criticalLeavingCount;
         }
 
         public int getOwnedReadyCount() {

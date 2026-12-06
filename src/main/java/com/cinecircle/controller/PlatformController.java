@@ -4,8 +4,10 @@ import com.cinecircle.model.MediaPlatformSummary;
 import com.cinecircle.model.User;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.PlatformService;
+import com.cinecircle.service.PlatformService.CatalogPageResult;
 import com.cinecircle.service.PlatformService.CatalogStats;
-import org.springframework.format.annotation.DateTimeFormat;
+import com.cinecircle.service.PlatformService.ProviderRefreshOutcome;
+import com.cinecircle.service.PlatformService.SubscriptionCoverage;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +19,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.security.Principal;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,14 +44,14 @@ public class PlatformController {
                                     @RequestParam(required = false) String accessType,
                                     @RequestParam(required = false) BigDecimal maxPrice,
                                     @RequestParam(defaultValue = "false") boolean onlyOwned,
-                                    @RequestParam(defaultValue = "false") boolean leavingSoon,
+                                    @RequestParam(defaultValue = "false") boolean freeOnly,
                                     @RequestParam(defaultValue = "owned_first") String sortBy,
+                                    @RequestParam(defaultValue = "1") int page,
                                     Principal principal,
                                     Model model) {
         User currentUser = getCurrentUser(principal);
         List<String> userSubscriptions = platformService.getUserSubscriptions(currentUser.getId());
-        List<MediaPlatformSummary> mediaList = platformService.getFilteredCatalog(
-                currentUser.getId(),
+        CatalogPageResult pageResult = platformService.getFilteredCatalogPage(
                 userSubscriptions,
                 search,
                 mediaType,
@@ -58,19 +59,29 @@ public class PlatformController {
                 accessType,
                 maxPrice,
                 onlyOwned,
-                leavingSoon,
-                sortBy
+                freeOnly,
+                sortBy,
+                page
         );
-        CatalogStats stats = platformService.computeCatalogStats(mediaList);
+        SubscriptionCoverage coverage = platformService.getSubscriptionCoverage(userSubscriptions);
+        CatalogStats stats = pageResult.stats();
 
         model.addAttribute("currentUser", currentUser);
         model.addAttribute("supportedPlatforms", PlatformService.SUPPORTED_PLATFORMS);
+        model.addAttribute("filterPlatforms", coverage.filterPlatforms());
         model.addAttribute("accessTypes", PlatformService.ACCESS_TYPES);
         model.addAttribute("userSubscriptions", userSubscriptions);
-        model.addAttribute("mediaList", mediaList);
+        model.addAttribute("coverage", coverage);
+        model.addAttribute("mediaList", pageResult.items());
         model.addAttribute("totalResults", stats.totalResults());
         model.addAttribute("ownedMatchesCount", stats.ownedMatchesCount());
-        model.addAttribute("leavingSoonCount", stats.leavingSoonCount());
+        model.addAttribute("freeToWatchCount", stats.freeToWatchCount());
+        model.addAttribute("currentPage", pageResult.currentPage());
+        model.addAttribute("totalPages", pageResult.totalPages());
+        model.addAttribute("showingFrom", pageResult.showingFrom());
+        model.addAttribute("showingTo", pageResult.showingTo());
+        model.addAttribute("hasPrevious", pageResult.hasPrevious());
+        model.addAttribute("hasNext", pageResult.hasNext());
 
         model.addAttribute("search", search != null ? search.trim() : "");
         model.addAttribute("mediaType", mediaType != null ? mediaType.trim() : "");
@@ -78,7 +89,7 @@ public class PlatformController {
         model.addAttribute("accessType", accessType != null ? accessType.trim() : "");
         model.addAttribute("maxPrice", maxPrice);
         model.addAttribute("onlyOwned", onlyOwned);
-        model.addAttribute("leavingSoon", leavingSoon);
+        model.addAttribute("freeOnly", freeOnly);
         model.addAttribute("sortBy", (sortBy == null || sortBy.isBlank()) ? "owned_first" : sortBy.trim());
 
         return "platforms/index";
@@ -103,7 +114,8 @@ public class PlatformController {
                                         RedirectAttributes redirectAttributes) {
         User currentUser = getCurrentUser(principal);
         List<String> userSubscriptions = platformService.getUserSubscriptions(currentUser.getId());
-        Optional<MediaPlatformSummary> summaryOpt = platformService.getMediaDetail(mediaId, userSubscriptions);
+        Optional<MediaPlatformSummary> summaryOpt =
+                platformService.getMediaDetail(mediaId, currentUser.getId(), userSubscriptions);
 
         if (summaryOpt.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Title not found.");
@@ -123,8 +135,6 @@ public class PlatformController {
                                    @RequestParam String platformName,
                                    @RequestParam String accessType,
                                    @RequestParam(required = false) BigDecimal price,
-                                   @RequestParam(required = false)
-                                   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate leavingDate,
                                    Principal principal,
                                    RedirectAttributes redirectAttributes) {
         User currentUser = getCurrentUser(principal);
@@ -134,10 +144,29 @@ public class PlatformController {
             return "redirect:/platforms/media/" + mediaId;
         }
         try {
-            platformService.upsertAvailability(mediaId, platformName, accessType, price, leavingDate);
+            platformService.upsertAvailability(mediaId, platformName, accessType, price);
             redirectAttributes.addFlashAttribute("successMessage", "Streaming listing saved.");
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/platforms/media/" + mediaId;
+    }
+
+    @PostMapping("/media/{mediaId}/sync-providers")
+    public String syncProviders(@PathVariable Long mediaId,
+                                Principal principal,
+                                RedirectAttributes redirectAttributes) {
+        User currentUser = getCurrentUser(principal);
+        if (!canManageAvailability(currentUser)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Only Moderators and Admins can sync TMDB streaming providers.");
+            return "redirect:/platforms/media/" + mediaId;
+        }
+        ProviderRefreshOutcome outcome = platformService.syncProvidersForMedia(mediaId);
+        if (outcome.success()) {
+            redirectAttributes.addFlashAttribute("successMessage", outcome.message());
+        } else {
+            redirectAttributes.addFlashAttribute("errorMessage", outcome.message());
         }
         return "redirect:/platforms/media/" + mediaId;
     }

@@ -9,7 +9,7 @@ import java.util.Locale;
 
 /**
  * Aggregated and priority-scored watchlist ViewModel DTO for Feature F04
- * (Smart Watchlist &amp; "Leaving Soon" Priority Sorter).
+ * (Smart Watchlist &amp; Priority Queue).
  */
 public class WatchlistEntry {
 
@@ -19,6 +19,8 @@ public class WatchlistEntry {
     private MediaItem media;
     private Double circleAvgScore;
     private int circleReviewerCount;
+    private LocalDate latestPeerWatchedDate;
+    private boolean trendingInCircle;
     private boolean alreadyReviewedByUser;
     private Double userLatestScore;
     private LocalDate userLatestWatchedDate;
@@ -31,16 +33,10 @@ public class WatchlistEntry {
     private List<String> vibeTagList = new ArrayList<>();
     private double computedPriorityScore;
     private int priorityRank;
-    private double urgencyComponent;
+    private double circleRatingComponent;
     private double circleBuzzComponent;
     private double availabilityComponent;
     private double freshnessComponent;
-    private String urgencyTier = "NONE";
-    private LocalDate earliestLeavingDate;
-    private Long soonestLeavingDays;
-    private String leavingPlatformName;
-    private String leavingCountdownLabel;
-    private boolean leavingOnOwnedPlatform;
     private boolean availableOnOwnedSubscription;
     private boolean freeToWatch;
     private BigDecimal cheapestPaidPrice;
@@ -56,6 +52,7 @@ public class WatchlistEntry {
                           MediaItem media,
                           Double circleAvgScore,
                           int circleReviewerCount,
+                          LocalDate latestPeerWatchedDate,
                           boolean alreadyReviewedByUser,
                           Double userLatestScore,
                           LocalDate userLatestWatchedDate) {
@@ -63,6 +60,7 @@ public class WatchlistEntry {
         this.media = media;
         this.circleAvgScore = circleAvgScore;
         this.circleReviewerCount = circleReviewerCount;
+        this.latestPeerWatchedDate = latestPeerWatchedDate;
         this.alreadyReviewedByUser = alreadyReviewedByUser;
         this.userLatestScore = userLatestScore;
         this.userLatestWatchedDate = userLatestWatchedDate;
@@ -101,6 +99,22 @@ public class WatchlistEntry {
 
     public void setCircleReviewerCount(int circleReviewerCount) {
         this.circleReviewerCount = circleReviewerCount;
+    }
+
+    public LocalDate getLatestPeerWatchedDate() {
+        return latestPeerWatchedDate;
+    }
+
+    public void setLatestPeerWatchedDate(LocalDate latestPeerWatchedDate) {
+        this.latestPeerWatchedDate = latestPeerWatchedDate;
+    }
+
+    public boolean isTrendingInCircle() {
+        return trendingInCircle;
+    }
+
+    public void setTrendingInCircle(boolean trendingInCircle) {
+        this.trendingInCircle = trendingInCircle;
     }
 
     public boolean isAlreadyReviewedByUser() {
@@ -191,12 +205,12 @@ public class WatchlistEntry {
         this.priorityRank = priorityRank;
     }
 
-    public double getUrgencyComponent() {
-        return urgencyComponent;
+    public double getCircleRatingComponent() {
+        return circleRatingComponent;
     }
 
-    public void setUrgencyComponent(double urgencyComponent) {
-        this.urgencyComponent = urgencyComponent;
+    public void setCircleRatingComponent(double circleRatingComponent) {
+        this.circleRatingComponent = circleRatingComponent;
     }
 
     public double getCircleBuzzComponent() {
@@ -221,54 +235,6 @@ public class WatchlistEntry {
 
     public void setFreshnessComponent(double freshnessComponent) {
         this.freshnessComponent = freshnessComponent;
-    }
-
-    public String getUrgencyTier() {
-        return urgencyTier;
-    }
-
-    public void setUrgencyTier(String urgencyTier) {
-        this.urgencyTier = urgencyTier;
-    }
-
-    public LocalDate getEarliestLeavingDate() {
-        return earliestLeavingDate;
-    }
-
-    public void setEarliestLeavingDate(LocalDate earliestLeavingDate) {
-        this.earliestLeavingDate = earliestLeavingDate;
-    }
-
-    public Long getSoonestLeavingDays() {
-        return soonestLeavingDays;
-    }
-
-    public void setSoonestLeavingDays(Long soonestLeavingDays) {
-        this.soonestLeavingDays = soonestLeavingDays;
-    }
-
-    public String getLeavingPlatformName() {
-        return leavingPlatformName;
-    }
-
-    public void setLeavingPlatformName(String leavingPlatformName) {
-        this.leavingPlatformName = leavingPlatformName;
-    }
-
-    public String getLeavingCountdownLabel() {
-        return leavingCountdownLabel;
-    }
-
-    public void setLeavingCountdownLabel(String leavingCountdownLabel) {
-        this.leavingCountdownLabel = leavingCountdownLabel;
-    }
-
-    public boolean isLeavingOnOwnedPlatform() {
-        return leavingOnOwnedPlatform;
-    }
-
-    public void setLeavingOnOwnedPlatform(boolean leavingOnOwnedPlatform) {
-        this.leavingOnOwnedPlatform = leavingOnOwnedPlatform;
     }
 
     public boolean isAvailableOnOwnedSubscription() {
@@ -358,12 +324,8 @@ public class WatchlistEntry {
         return circleReviewerCount > 0 && circleAvgScore != null;
     }
 
-    public boolean hasUpcomingLeavingDate() {
-        return soonestLeavingDays != null && soonestLeavingDays >= 0;
-    }
-
-    public boolean isLeavingSoon() {
-        return soonestLeavingDays != null && soonestLeavingDays >= 0 && soonestLeavingDays <= 30L;
+    public boolean isReadyToStream() {
+        return availableOnOwnedSubscription || freeToWatch;
     }
 
     public int getPriorityPercent() {

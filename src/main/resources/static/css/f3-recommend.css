@@ -21,6 +21,22 @@
     gap: 1.1rem;
 }
 
+.f3-inline-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.f3-flash {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0;
+}
+
+.f3-flash svg {
+    flex-shrink: 0;
+}
+
 /* Header & Personal Context Strip */
 .f3-header {
     margin-bottom: 0.15rem;
@@ -489,14 +505,15 @@
     font-weight: 600;
 }
 
-.f3-leaving-pill {
+.f3-watchlist-pill {
     display: inline-flex;
     align-items: center;
+    gap: 0.3rem;
     padding: 0.2rem 0.56rem;
     border-radius: var(--cc-radius-pill);
-    background: var(--cc-vermilion-soft);
-    border: 1px solid rgba(217, 78, 52, 0.4);
-    color: #fca5a5;
+    background: var(--cc-info-soft);
+    border: 1px solid var(--cc-info-border);
+    color: var(--cc-info);
     font-size: 0.72rem;
     font-weight: 600;
 }
@@ -657,10 +674,10 @@
     color: var(--cc-accent-text);
 }
 
-.f3-reason-chip.is-urgent {
-    background: var(--cc-vermilion-soft);
-    border-color: rgba(217, 78, 52, 0.38);
-    color: #fca5a5;
+.f3-reason-chip.is-watchlist {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
 }
 
 .f3-reason-chip.is-fallback {
@@ -712,6 +729,17 @@
     gap: 0.45rem;
     margin-top: auto;
     padding-top: 0.35rem;
+}
+
+.f3-in-watchlist-btn {
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
+}
+
+.f3-in-watchlist-btn:hover {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info);
+    color: var(--cc-info);
 }
 
 .f3-bottom-pager {
