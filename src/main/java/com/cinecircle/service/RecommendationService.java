@@ -9,11 +9,10 @@ import com.cinecircle.model.UserTasteProfile;
 import com.cinecircle.model.UserTasteProfile.GenreAffinity;
 import com.cinecircle.repository.RecommendRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -32,7 +31,7 @@ public class RecommendationService {
 
     public static final int PAGE_SIZE = 3;
     public static final String TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
-    public static final long LEAVING_SOON_DAYS = 30L;
+    public static final double WATCHLIST_SYNERGY_BONUS = 6.0;
     public static final List<Integer> RUNTIME_PRESETS = List.of(90, 120, 150, 180);
     public static final List<String> MEDIA_TYPE_OPTIONS = List.of("MOVIE", "SERIES", "BOTH");
     public static final String FALLBACK_LABEL = "Closest match for your time";
@@ -99,7 +98,6 @@ public class RecommendationService {
         // Round-trip 4: dynamic catalog mood/genre options
         CatalogMoodOptions moodOptions = recommendRepository.findCatalogMoodOptions(normalizedMediaType);
 
-        LocalDate today = LocalDate.now();
         Set<String> ownedPlatforms = tasteProfile.getNormalizedOwnedPlatforms();
         Map<String, GenreAffinity> genreAffinityMap = tasteProfile.getGenreAffinityByNormalizedName();
         String topUserGenre = resolveTopUserGenre(tasteProfile);
@@ -116,8 +114,7 @@ public class RecommendationService {
                     tasteProfile,
                     ownedPlatforms,
                     genreAffinityMap,
-                    topUserGenre,
-                    today
+                    topUserGenre
             ));
         }
 
@@ -217,6 +214,14 @@ public class RecommendationService {
             showingTo = endIndex;
         }
 
+        String currentPageUrl = buildCurrentPageUrl(
+                activeMood,
+                normalizedMaxRuntime,
+                familySafeOnly,
+                normalizedMediaType,
+                effectiveOffset
+        );
+
         return new TonightsPickResult(
                 pagePicks,
                 totalCount,
@@ -237,8 +242,34 @@ public class RecommendationService {
                 wrappedAround,
                 emptyStateTitle,
                 emptyStateMessage,
-                emptyStateSuggestions
+                emptyStateSuggestions,
+                currentPageUrl
         );
+    }
+
+    public String buildCurrentPageUrl(String activeMood,
+                                      Integer maxRuntime,
+                                      boolean familySafeOnly,
+                                      String mediaType,
+                                      int offset) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/tonights-pick");
+        if (activeMood != null && !activeMood.isBlank()) {
+            builder.queryParam("mood", activeMood.trim());
+        }
+        if (maxRuntime != null && maxRuntime > 0) {
+            builder.queryParam("maxRuntime", maxRuntime);
+        }
+        if (familySafeOnly) {
+            builder.queryParam("familySafe", true);
+        }
+        String normalizedType = normalizeMediaType(mediaType);
+        if (!"MOVIE".equals(normalizedType)) {
+            builder.queryParam("mediaType", normalizedType);
+        }
+        if (offset > 0) {
+            builder.queryParam("offset", offset);
+        }
+        return builder.build().encode().toUriString();
     }
 
     public String resolvePosterUrl(String posterPath) {
@@ -302,8 +333,7 @@ public class RecommendationService {
                                               UserTasteProfile tasteProfile,
                                               Set<String> ownedPlatforms,
                                               Map<String, GenreAffinity> genreAffinityMap,
-                                              String topUserGenre,
-                                              LocalDate today) {
+                                              String topUserGenre) {
         MediaItem media = candidate.getMedia();
         boolean series = isSeriesType(media.getMediaType());
         List<String> vibeTagList = parseCommaTokens(media.getVibeTags());
@@ -314,12 +344,11 @@ public class RecommendationService {
                 ? evaluateMoodMatch(activeMood, vibeTagList, genreList)
                 : new MoodEvaluation(0.0, false, null);
 
-        // 2. Platform & urgency component (0.0 .. 1.0)
+        // 2. Platform readiness component (0.0 .. 1.0)
         PlatformEvaluation platformEval = evaluatePlatformAvailability(
                 candidate.getAvailabilities(),
                 ownedPlatforms,
-                tasteProfile.hasSubscriptions(),
-                today
+                tasteProfile.hasSubscriptions()
         );
 
         // 3. Personal taste component (0.0 .. 1.0)
@@ -336,7 +365,7 @@ public class RecommendationService {
                 candidate.getCommunityReviewerCount()
         );
 
-        // Dynamic weight normalization (always sums to 100.0)
+        // Dynamic weight normalization (base weights always sum to 100.0)
         boolean personalized = tasteProfile.isPersonalized();
         double moodWeight;
         double platformWeight;
@@ -370,11 +399,15 @@ public class RecommendationService {
         double tastePoints = roundTwoDecimals(tasteEval.unitScore() * tasteWeight);
         double communityPoints = roundTwoDecimals(communityUnit * communityWeight);
 
+        boolean inWatchlist = candidate.isInWatchlist();
+        double watchlistBonus = inWatchlist ? WATCHLIST_SYNERGY_BONUS : 0.0;
+
         double rawTotal = clamp(
                 (moodEval.unitScore() * moodWeight)
                         + (platformEval.unitScore() * platformWeight)
                         + (tasteEval.unitScore() * tasteWeight)
-                        + (communityUnit * communityWeight),
+                        + (communityUnit * communityWeight)
+                        + watchlistBonus,
                 0.0,
                 100.0
         );
@@ -394,8 +427,7 @@ public class RecommendationService {
         pick.setAvailableOnOwnedSubscription(platformEval.availableOnOwnedSubscription());
         pick.setFreeToWatch(platformEval.freeToWatch());
         pick.setCheapestPaidPrice(platformEval.cheapestPaidPrice());
-        pick.setEarliestLeavingDate(platformEval.earliestLeavingDate());
-        pick.setSoonestLeavingDays(platformEval.soonestLeavingDays());
+        pick.setInWatchlist(inWatchlist);
 
         pick.setMoodMatched(moodEval.matched());
         pick.setMoodScore(moodPoints);
@@ -409,6 +441,7 @@ public class RecommendationService {
                 media,
                 series,
                 activeMood,
+                inWatchlist,
                 moodEval,
                 platformEval,
                 tasteEval,
@@ -457,8 +490,7 @@ public class RecommendationService {
 
     private PlatformEvaluation evaluatePlatformAvailability(List<StreamingAvailability> rawAvailabilities,
                                                             Set<String> ownedPlatforms,
-                                                            boolean userHasSubscriptions,
-                                                            LocalDate today) {
+                                                            boolean userHasSubscriptions) {
         List<StreamingAvailability> availabilities = rawAvailabilities != null
                 ? new ArrayList<>(rawAvailabilities)
                 : new ArrayList<>();
@@ -472,8 +504,6 @@ public class RecommendationService {
         String primaryIncludedPlatform = null;
         String primaryFreePlatform = null;
         BigDecimal cheapestPaidPrice = null;
-        LocalDate earliestLeavingDate = null;
-        Long soonestLeavingDays = null;
 
         for (StreamingAvailability sa : availabilities) {
             String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
@@ -484,21 +514,6 @@ public class RecommendationService {
             String access = sa.getAccessType() != null
                     ? sa.getAccessType().trim().toUpperCase(Locale.ROOT)
                     : "";
-
-            if (sa.getLeavingDate() != null) {
-                long days = ChronoUnit.DAYS.between(today, sa.getLeavingDate());
-                if (days >= 0) {
-                    sa.setDaysUntilLeaving(days);
-                    if (earliestLeavingDate == null || sa.getLeavingDate().isBefore(earliestLeavingDate)) {
-                        earliestLeavingDate = sa.getLeavingDate();
-                        soonestLeavingDays = days;
-                    }
-                } else {
-                    sa.setDaysUntilLeaving(null);
-                }
-            } else {
-                sa.setDaysUntilLeaving(null);
-            }
 
             if (owned) {
                 ownedList.add(sa);
@@ -537,39 +552,29 @@ public class RecommendationService {
         }
 
         double unitScore;
-        boolean leavingSoonUrgency = soonestLeavingDays != null && soonestLeavingDays <= LEAVING_SOON_DAYS;
-
         if (userHasSubscriptions) {
             if (hasOwnedSubOrFree) {
-                double urgencyBoost = 0.0;
-                if (soonestLeavingDays != null) {
-                    if (soonestLeavingDays <= 14L) {
-                        urgencyBoost = 0.10;
-                    } else if (soonestLeavingDays <= LEAVING_SOON_DAYS) {
-                        urgencyBoost = 0.06;
-                    }
-                }
-                unitScore = clamp(0.90 + urgencyBoost, 0.0, 1.0);
+                unitScore = 1.00;
             } else if (hasFree) {
-                unitScore = clamp(0.78 + (leavingSoonUrgency ? 0.07 : 0.0), 0.0, 1.0);
+                unitScore = 0.82;
             } else if (hasOwnedPaid) {
-                unitScore = 0.50;
+                unitScore = 0.55;
             } else if (hasAnyPaid) {
                 boolean budgetRent = cheapestPaidPrice != null
                         && cheapestPaidPrice.compareTo(new BigDecimal("4.99")) <= 0;
-                unitScore = 0.32 + (budgetRent ? 0.05 : 0.0);
+                unitScore = 0.35 + (budgetRent ? 0.05 : 0.0);
             } else if (hasAnySubscription) {
-                unitScore = 0.22;
+                unitScore = 0.25;
             } else {
                 unitScore = 0.15;
             }
         } else {
             if (hasFree) {
-                unitScore = clamp(0.90 + (leavingSoonUrgency ? 0.08 : 0.0), 0.0, 1.0);
+                unitScore = 0.95;
             } else if (hasAnySubscription) {
-                unitScore = clamp(0.68 + (leavingSoonUrgency ? 0.08 : 0.0), 0.0, 1.0);
+                unitScore = 0.75;
             } else if (hasAnyPaid) {
-                unitScore = 0.48;
+                unitScore = 0.50;
             } else {
                 unitScore = 0.30;
             }
@@ -583,9 +588,7 @@ public class RecommendationService {
                 hasFree,
                 primaryIncludedPlatform,
                 primaryFreePlatform,
-                cheapestPaidPrice,
-                earliestLeavingDate,
-                soonestLeavingDays
+                cheapestPaidPrice
         );
     }
 
@@ -637,6 +640,7 @@ public class RecommendationService {
     private List<String> buildReasonChips(MediaItem media,
                                           boolean series,
                                           String activeMood,
+                                          boolean inWatchlist,
                                           MoodEvaluation moodEval,
                                           PlatformEvaluation platformEval,
                                           TasteEvaluation tasteEval,
@@ -648,23 +652,16 @@ public class RecommendationService {
             reasons.add("Matches " + activeMood);
         }
 
+        if (inWatchlist) {
+            reasons.add("On Your Watchlist");
+        }
+
         if (platformEval.availableOnOwnedSubscription() && platformEval.primaryIncludedPlatform() != null) {
             reasons.add("Included on " + platformEval.primaryIncludedPlatform());
         } else if (platformEval.freeToWatch() && platformEval.primaryFreePlatform() != null) {
             reasons.add("Free on " + platformEval.primaryFreePlatform());
         } else if (platformEval.cheapestPaidPrice() != null) {
             reasons.add("Rent/Buy from $" + formatPrice(platformEval.cheapestPaidPrice()));
-        }
-
-        if (platformEval.soonestLeavingDays() != null && platformEval.soonestLeavingDays() <= LEAVING_SOON_DAYS) {
-            long days = platformEval.soonestLeavingDays();
-            if (days == 0L) {
-                reasons.add("Leaving today");
-            } else if (days == 1L) {
-                reasons.add("Leaving tomorrow");
-            } else {
-                reasons.add("Leaving in " + days + " days");
-            }
         }
 
         if (tasteEval.matchedGenre() != null && tasteEval.avgScore() != null && tasteEval.avgScore() >= 7.0) {
@@ -715,6 +712,7 @@ public class RecommendationService {
     private Comparator<RecommendationPick> buildPickComparator() {
         return Comparator.comparingDouble(RecommendationPick::getMatchScore).reversed()
                 .thenComparing(RecommendationPick::isAvailableOnOwnedSubscription, Comparator.reverseOrder())
+                .thenComparing(RecommendationPick::isInWatchlist, Comparator.reverseOrder())
                 .thenComparing(
                         RecommendationPick::getCommunityAvgScore,
                         Comparator.nullsLast(Comparator.reverseOrder())
@@ -850,9 +848,7 @@ public class RecommendationService {
                                       boolean freeToWatch,
                                       String primaryIncludedPlatform,
                                       String primaryFreePlatform,
-                                      BigDecimal cheapestPaidPrice,
-                                      LocalDate earliestLeavingDate,
-                                      Long soonestLeavingDays) {
+                                      BigDecimal cheapestPaidPrice) {
     }
 
     private record TasteEvaluation(double unitScore,
@@ -888,6 +884,7 @@ public class RecommendationService {
         private final String emptyStateTitle;
         private final String emptyStateMessage;
         private final List<String> emptyStateSuggestions;
+        private final String currentPageUrl;
 
         public TonightsPickResult(List<RecommendationPick> picks,
                                   int totalMatchingCount,
@@ -908,7 +905,8 @@ public class RecommendationService {
                                   boolean wrappedAround,
                                   String emptyStateTitle,
                                   String emptyStateMessage,
-                                  List<String> emptyStateSuggestions) {
+                                  List<String> emptyStateSuggestions,
+                                  String currentPageUrl) {
             this.picks = picks != null ? picks : List.of();
             this.totalMatchingCount = totalMatchingCount;
             this.strictMoodMatchCount = strictMoodMatchCount;
@@ -929,6 +927,7 @@ public class RecommendationService {
             this.emptyStateTitle = emptyStateTitle;
             this.emptyStateMessage = emptyStateMessage;
             this.emptyStateSuggestions = emptyStateSuggestions != null ? emptyStateSuggestions : List.of();
+            this.currentPageUrl = currentPageUrl != null ? currentPageUrl : "/tonights-pick";
         }
 
         public List<RecommendationPick> getPicks() {
@@ -1009,6 +1008,10 @@ public class RecommendationService {
 
         public List<String> getEmptyStateSuggestions() {
             return emptyStateSuggestions;
+        }
+
+        public String getCurrentPageUrl() {
+            return currentPageUrl;
         }
     }
 }

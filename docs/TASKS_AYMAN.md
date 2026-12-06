@@ -53,10 +53,10 @@
 ### F03 — "What Should I Watch Tonight?" Personal Recommender (`DONE`)
 - **What Is Live:**
   - Personalized 3-prompt + media-type recommender (`GET /tonights-pick`) filtering by dynamic catalog `mood` (vibes & genres from `media_items`), `maxRuntime` presets or custom minutes, `familySafe` (`Solo / Any` vs `Family-Safe Only`), `mediaType` (`MOVIE`, `SERIES`, `BOTH`), and `offset` cycling (`"Not Feeling These? Show Next 3"`).
-  - Deterministic 0–100% weighted scoring engine (`RecommendationService`) combining mood/vibe match, owned platform availability (`SUBSCRIPTION`/`FREE` + `leaving_date <= 30d` urgency), deduplicated personal genre affinity (`DISTINCT ON (r.media_id)` with graceful cold-start re-weighting when user has 0 reviews), and Bayesian-smoothed community ratings (`DISTINCT ON (r.user_id, r.media_id)`).
+  - Deterministic 0–100% weighted scoring engine (`RecommendationService`, zero `leaving_date` dependency) combining mood/vibe match, owned platform readiness (`SUBSCRIPTION`/`FREE` full `1.00` readiness), deduplicated personal genre affinity (`DISTINCT ON (r.media_id)` with graceful cold-start re-weighting when user has 0 reviews), Bayesian-smoothed community ratings (`DISTINCT ON (r.user_id, r.media_id)`), and `+6.0` pt additive synergy for titles already on the user's active (non-archived) watchlist.
   - Smart low-result fallback: strictly preserves unwatched, `maxRuntime`, `familySafe`, and `mediaType`, relaxing only the mood filter when fewer than 3 titles match and flagging fallback picks (`"Closest match for your time"`).
-  - Neon PostgreSQL query efficiency: `GET /tonights-pick` executes at most 4 read-only queries total (`findUnwatchedCandidates`, `findUserTasteProfile`, bulk `findAvailabilityByMediaIds` via `ANY(?)`, and `findCatalogMoodOptions`) with zero queries inside loops.
-  - Cross-feature deep links on every pick card to `/platforms/media/{id}`, `/reviews/media/{id}`, and `/episodes/{id}` (when `SERIES`/`TV`).
+  - Neon PostgreSQL query efficiency: `GET /tonights-pick` executes at most 4 read-only queries total (`findUnwatchedCandidates` with inline `active_watchlist` CTE, `findUserTasteProfile`, bulk `findAvailabilityByMediaIds` via `ANY(?)`, and `findCatalogMoodOptions`) with zero queries inside loops.
+  - Cross-feature actions & deep links on every pick card to `/platforms/media/{id}`, `/reviews/media/{id}`, `/episodes/{id}` (when `SERIES`/`TV`), plus `"On Watchlist"` badge / `In Watchlist` link or one-click `Save to Watchlist` (`POST /watchlist/add` with safe `returnTo` + PRG flash notice).
 - **Live HTTP Routes (`RecommendController` — `@RequestMapping("/tonights-pick")`):**
   - `GET /tonights-pick` (`?mood=...&maxRuntime=...&familySafe=false&mediaType=MOVIE|SERIES|BOTH&offset=0`)
 - **Live Files:**
@@ -72,7 +72,7 @@
   - `src/main/resources/static/css/f3-recommend.css`
   - `src/main/resources/static/js/f3-recommend.js`
 - **Data Contract Note for Teammates / Agents:**
-  - F03 is strictly read-only across existing tables (`media_items`, `reviews`, `user_subscriptions`, `streaming_availability`) with zero schema changes.
+  - F03 is strictly read-only across existing tables (`media_items`, `reviews`, `watchlist_items`, `user_subscriptions`, `streaming_availability`) with zero schema changes; the one-click `Save to Watchlist` action posts directly to F04's `POST /watchlist/add` endpoint with `returnTo`.
   - Excludes titles already reviewed by the current user (`reviews.user_id`), deduplicates rewatches via F6's `DISTINCT ON (user_id, media_id)` convention, and matches `user_subscriptions` against `streaming_availability` case-insensitively via `LOWER(platform_name)` per F2's contract.
 
 ### F04 — Smart Watchlist & Priority Queue (`DONE`)

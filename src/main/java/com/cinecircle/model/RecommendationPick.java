@@ -1,7 +1,6 @@
 package com.cinecircle.model;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,8 +21,7 @@ public class RecommendationPick {
     private boolean availableOnOwnedSubscription;
     private boolean freeToWatch;
     private BigDecimal cheapestPaidPrice;
-    private LocalDate earliestLeavingDate;
-    private Long soonestLeavingDays;
+    private boolean inWatchlist;
     private List<String> matchReasons = new ArrayList<>();
     private List<String> vibeTagList = new ArrayList<>();
 
@@ -137,20 +135,12 @@ public class RecommendationPick {
         this.cheapestPaidPrice = cheapestPaidPrice;
     }
 
-    public LocalDate getEarliestLeavingDate() {
-        return earliestLeavingDate;
+    public boolean isInWatchlist() {
+        return inWatchlist;
     }
 
-    public void setEarliestLeavingDate(LocalDate earliestLeavingDate) {
-        this.earliestLeavingDate = earliestLeavingDate;
-    }
-
-    public Long getSoonestLeavingDays() {
-        return soonestLeavingDays;
-    }
-
-    public void setSoonestLeavingDays(Long soonestLeavingDays) {
-        this.soonestLeavingDays = soonestLeavingDays;
+    public void setInWatchlist(boolean inWatchlist) {
+        this.inWatchlist = inWatchlist;
     }
 
     public List<String> getMatchReasons() {
@@ -239,10 +229,6 @@ public class RecommendationPick {
 
     public void setFormattedRuntime(String formattedRuntime) {
         this.formattedRuntime = formattedRuntime;
-    }
-
-    public boolean isLeavingSoon() {
-        return soonestLeavingDays != null && soonestLeavingDays >= 0 && soonestLeavingDays <= 30L;
     }
 
     public String getPlatformDetailUrl() {

@@ -70,6 +70,7 @@ public class RecommendController {
         model.addAttribute("emptyStateTitle", result.getEmptyStateTitle());
         model.addAttribute("emptyStateMessage", result.getEmptyStateMessage());
         model.addAttribute("emptyStateSuggestions", result.getEmptyStateSuggestions());
+        model.addAttribute("currentPageUrl", result.getCurrentPageUrl());
 
         return "recommender/index";
     }

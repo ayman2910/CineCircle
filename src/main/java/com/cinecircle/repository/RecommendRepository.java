@@ -13,7 +13,6 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -51,13 +50,14 @@ public class RecommendRepository {
     /**
      * Fetches unwatched catalog candidates for {@code userId} (excluding any {@code media_id}
      * present in {@code reviews} for that user) along with deduplicated community rating stats
-     * using F6's {@code DISTINCT ON (user_id, media_id)} convention.
+     * using F6's {@code DISTINCT ON (user_id, media_id)} convention and active watchlist status.
      */
     public List<RecommendationCandidate> findUnwatchedCandidates(Long userId,
                                                                  String mediaType,
                                                                  Integer maxRuntime,
                                                                  boolean familySafeOnly) {
         List<Object> params = new ArrayList<>();
+        params.add(new SqlParameterValue(Types.BIGINT, userId));
         params.add(new SqlParameterValue(Types.BIGINT, userId));
 
         StringBuilder sql = new StringBuilder()
@@ -78,14 +78,22 @@ public class RecommendRepository {
                 .append("    SELECT DISTINCT r.media_id ")
                 .append("    FROM reviews r ")
                 .append("    WHERE r.user_id = ?")
+                .append("), ")
+                .append("active_watchlist AS (")
+                .append("    SELECT DISTINCT w.media_id ")
+                .append("    FROM watchlist_items w ")
+                .append("    WHERE w.user_id = ? ")
+                .append("      AND w.is_archived = FALSE")
                 .append(") ")
                 .append("SELECT m.id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, ")
                 .append("    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, ")
                 .append("    m.overview, m.is_family_safe, ")
-                .append("    cs.avg_overall, COALESCE(cs.reviewer_count, 0) AS reviewer_count ")
+                .append("    cs.avg_overall, COALESCE(cs.reviewer_count, 0) AS reviewer_count, ")
+                .append("    (aw.media_id IS NOT NULL) AS in_watchlist ")
                 .append("FROM media_items m ")
                 .append("LEFT JOIN user_watched uw ON uw.media_id = m.id ")
                 .append("LEFT JOIN community_stats cs ON cs.media_id = m.id ")
+                .append("LEFT JOIN active_watchlist aw ON aw.media_id = m.id ")
                 .append("WHERE uw.media_id IS NULL");
 
         appendMediaTypeFilter(sql, mediaType, "m");
@@ -198,7 +206,7 @@ public class RecommendRepository {
                 + "    FROM user_subscriptions "
                 + "    WHERE user_id = ?"
                 + ") "
-                + "SELECT sa.id, sa.media_id, sa.platform_name, sa.access_type, sa.price, sa.leaving_date, "
+                + "SELECT sa.id, sa.media_id, sa.platform_name, sa.access_type, sa.price, "
                 + "    (us.norm_platform IS NOT NULL) AS owned_by_user "
                 + "FROM streaming_availability sa "
                 + "LEFT JOIN user_subs us ON us.norm_platform = LOWER(sa.platform_name) "
@@ -339,7 +347,8 @@ public class RecommendRepository {
 
         Double avgOverall = getNullableDouble(rs, "avg_overall");
         int reviewerCount = rs.getInt("reviewer_count");
-        return new RecommendationCandidate(media, avgOverall, reviewerCount);
+        boolean inWatchlist = rs.getBoolean("in_watchlist");
+        return new RecommendationCandidate(media, avgOverall, reviewerCount, inWatchlist);
     }
 
     private static StreamingAvailability mapStreamingAvailability(ResultSet rs) throws SQLException {
@@ -349,10 +358,6 @@ public class RecommendRepository {
         availability.setPlatformName(rs.getString("platform_name"));
         availability.setAccessType(rs.getString("access_type"));
         availability.setPrice(rs.getBigDecimal("price"));
-        Date leavingSqlDate = rs.getDate("leaving_date");
-        if (leavingSqlDate != null) {
-            availability.setLeavingDate(leavingSqlDate.toLocalDate());
-        }
         availability.setOwnedByUser(rs.getBoolean("owned_by_user"));
         return availability;
     }
