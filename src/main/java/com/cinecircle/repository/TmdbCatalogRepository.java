@@ -9,8 +9,6 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.sql.Date;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -35,11 +33,10 @@ public class TmdbCatalogRepository {
             long mediaId,
             String platformName,
             String accessType,
-            BigDecimal price,
-            LocalDate leavingDate
+            BigDecimal price
     ) {}
 
-    public record BatchAvailabilityOutcome(int rowsInserted, int leavingDatesPreserved) {}
+    public record BatchAvailabilityOutcome(int rowsInserted) {}
 
     private static final ResultSetExtractor<Map<String, ExistingMediaRef>> EXISTING_REF_EXTRACTOR = rs -> {
         Map<String, ExistingMediaRef> refs = new LinkedHashMap<>();
@@ -65,25 +62,6 @@ public class TmdbCatalogRepository {
             }
         }
         return inserted;
-    };
-
-    private static final ResultSetExtractor<Map<Long, Map<String, LocalDate>>> PRESERVED_LEAVING_DATE_EXTRACTOR = rs -> {
-        Map<Long, Map<String, LocalDate>> preserved = new HashMap<>();
-        while (rs.next()) {
-            Date rawDate = rs.getDate("leaving_date");
-            if (rawDate == null) {
-                continue;
-            }
-            long mediaId = rs.getLong("media_id");
-            String platformKey = rs.getString("p_key");
-            String accessKey = rs.getString("a_key");
-            if (platformKey == null || accessKey == null) {
-                continue;
-            }
-            preserved.computeIfAbsent(mediaId, k -> new HashMap<>())
-                    .put(platformKey + "|" + accessKey, rawDate.toLocalDate());
-        }
-        return preserved;
     };
 
     private final JdbcTemplate jdbcTemplate;
@@ -349,15 +327,13 @@ public class TmdbCatalogRepository {
     }
 
     /**
-     * Atomically replaces {@code streaming_availability} rows ONLY for the given {@code mediaId} keys,
-     * preserving any moderator/seed future {@code leaving_date >= CURRENT_DATE} whose
-     * {@code (LOWER(platform_name), UPPER(access_type))} still matches a refreshed provider listing.
+     * Atomically replaces {@code streaming_availability} rows ONLY for the given {@code mediaId} keys.
      */
     @Transactional
     public BatchAvailabilityOutcome replaceAvailabilityForMediaBatch(
             Map<Long, List<ProviderListing>> listingsByMediaId) {
         if (listingsByMediaId == null || listingsByMediaId.isEmpty()) {
-            return new BatchAvailabilityOutcome(0, 0);
+            return new BatchAvailabilityOutcome(0);
         }
 
         List<Long> mediaIds = new ArrayList<>();
@@ -367,23 +343,10 @@ public class TmdbCatalogRepository {
             }
         }
         if (mediaIds.isEmpty()) {
-            return new BatchAvailabilityOutcome(0, 0);
+            return new BatchAvailabilityOutcome(0);
         }
 
         Long[] mediaIdArray = mediaIds.toArray(new Long[0]);
-
-        Map<Long, Map<String, LocalDate>> preservedLeavingDates = jdbcTemplate.query(
-                "SELECT media_id, LOWER(platform_name) AS p_key, UPPER(access_type) AS a_key, "
-                        + "MIN(leaving_date) AS leaving_date "
-                        + "FROM streaming_availability "
-                        + "WHERE media_id = ANY(?::bigint[]) "
-                        + "AND leaving_date IS NOT NULL AND leaving_date >= CURRENT_DATE "
-                        + "GROUP BY media_id, LOWER(platform_name), UPPER(access_type)",
-                ps -> ps.setArray(1, ps.getConnection().createArrayOf("bigint", mediaIdArray)),
-                PRESERVED_LEAVING_DATE_EXTRACTOR);
-        Map<Long, Map<String, LocalDate>> preserved = preservedLeavingDates != null
-                ? preservedLeavingDates
-                : Collections.emptyMap();
 
         jdbcTemplate.update(
                 "DELETE FROM streaming_availability WHERE media_id = ANY(?::bigint[])",
@@ -391,14 +354,12 @@ public class TmdbCatalogRepository {
 
         List<AvailabilityRow> dedupedRows = new ArrayList<>();
         Set<String> seenKeys = new HashSet<>();
-        int leavingDatesPreserved = 0;
 
         for (Long mediaId : mediaIds) {
             List<ProviderListing> listings = listingsByMediaId.get(mediaId);
             if (listings == null || listings.isEmpty()) {
                 continue;
             }
-            Map<String, LocalDate> preservedForMedia = preserved.getOrDefault(mediaId, Collections.emptyMap());
             for (ProviderListing listing : listings) {
                 if (listing == null || listing.platformName() == null || listing.platformName().isBlank()
                         || listing.accessType() == null || listing.accessType().isBlank()) {
@@ -411,16 +372,12 @@ public class TmdbCatalogRepository {
                 if (!seenKeys.add(rowKey)) {
                     continue;
                 }
-                LocalDate leavingDate = preservedForMedia.get(pairKey);
-                if (leavingDate != null) {
-                    leavingDatesPreserved++;
-                }
-                dedupedRows.add(new AvailabilityRow(mediaId, platformName, accessType, listing.price(), leavingDate));
+                dedupedRows.add(new AvailabilityRow(mediaId, platformName, accessType, listing.price()));
             }
         }
 
         if (dedupedRows.isEmpty()) {
-            return new BatchAvailabilityOutcome(0, 0);
+            return new BatchAvailabilityOutcome(0);
         }
 
         int n = dedupedRows.size();
@@ -428,7 +385,6 @@ public class TmdbCatalogRepository {
         String[] platformNames = new String[n];
         String[] accessTypes = new String[n];
         BigDecimal[] prices = new BigDecimal[n];
-        Date[] leavingDates = new Date[n];
 
         for (int i = 0; i < n; i++) {
             AvailabilityRow row = dedupedRows.get(i);
@@ -436,11 +392,10 @@ public class TmdbCatalogRepository {
             platformNames[i] = row.platformName();
             accessTypes[i] = row.accessType();
             prices[i] = row.price();
-            leavingDates[i] = row.leavingDate() != null ? Date.valueOf(row.leavingDate()) : null;
         }
 
-        String insertSql = "INSERT INTO streaming_availability (media_id, platform_name, access_type, price, leaving_date) "
-                + "SELECT * FROM UNNEST(?::bigint[], ?::varchar[], ?::varchar[], ?::numeric[], ?::date[])";
+        String insertSql = "INSERT INTO streaming_availability (media_id, platform_name, access_type, price) "
+                + "SELECT * FROM UNNEST(?::bigint[], ?::varchar[], ?::varchar[], ?::numeric[])";
         int rowsInserted = jdbcTemplate.update(
                 insertSql,
                 ps -> {
@@ -449,10 +404,9 @@ public class TmdbCatalogRepository {
                     ps.setArray(2, con.createArrayOf("varchar", platformNames));
                     ps.setArray(3, con.createArrayOf("varchar", accessTypes));
                     ps.setArray(4, con.createArrayOf("numeric", prices));
-                    ps.setArray(5, con.createArrayOf("date", leavingDates));
                 });
 
-        return new BatchAvailabilityOutcome(rowsInserted, leavingDatesPreserved);
+        return new BatchAvailabilityOutcome(rowsInserted);
     }
 
     private String truncate(String value, int maxLength) {

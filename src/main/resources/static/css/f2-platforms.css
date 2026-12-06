@@ -26,7 +26,12 @@
 }
 
 .f2-inline-form {
+    display: inline-flex;
     margin: 0;
+}
+
+.f2-full-form {
+    width: 100%;
 }
 
 /* Header & Stats Strip */
@@ -56,13 +61,13 @@
     color: var(--cc-safe);
 }
 
-.f2-stat-tile-leaving {
-    border-color: var(--cc-warning-border);
-    background: var(--cc-warning-soft);
+.f2-stat-tile-free {
+    border-color: var(--cc-info-border);
+    background: var(--cc-info-soft);
 }
 
-.f2-stat-tile-leaving .f2-stat-value {
-    color: var(--cc-warning);
+.f2-stat-tile-free .f2-stat-value {
+    color: var(--cc-info);
 }
 
 /* Compact My Streaming Subscriptions Chip-Toggle Bar */
@@ -171,6 +176,69 @@
     flex-shrink: 0;
 }
 
+.f2-sub-count {
+    font-size: 0.69rem;
+    opacity: 0.78;
+    padding: 0.05rem 0.36rem;
+    border-radius: var(--cc-radius-pill);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.f2-sub-pill:has(input:checked) .f2-sub-count {
+    background: rgba(52, 211, 153, 0.2);
+}
+
+.f2-coverage-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.25rem;
+    padding-top: 0.68rem;
+    border-top: 1px solid var(--cc-border);
+    font-size: 0.82rem;
+    color: var(--cc-text-secondary);
+}
+
+.f2-coverage-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+.f2-coverage-text strong {
+    color: var(--cc-text);
+}
+
+.f2-coverage-bar {
+    width: 132px;
+    height: 6px;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-bg);
+    border: 1px solid var(--cc-border);
+    overflow: hidden;
+}
+
+.f2-coverage-fill {
+    height: 100%;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-safe);
+}
+
+.f2-coverage-next {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.58rem;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-accent-soft);
+    border: 1px solid var(--cc-accent-border);
+    color: var(--cc-accent-text);
+    font-size: 0.77rem;
+    font-weight: 600;
+}
+
 /* Compact Single-Strip Filter & Sort Toolbar */
 .f2-filter-bar {
     padding: 0.95rem 1.2rem;
@@ -272,10 +340,10 @@
     color: var(--cc-safe);
 }
 
-.f2-check-pill-amber:has(input:checked) {
-    background: var(--cc-warning-soft);
-    border-color: var(--cc-warning-border);
-    color: var(--cc-warning);
+.f2-check-pill-free:has(input:checked) {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
 }
 
 .f2-filter-actions {
@@ -313,21 +381,10 @@
     text-decoration: none;
 }
 
-.f2-leaving-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.18rem 0.52rem;
-    border-radius: 5px;
-    font-family: var(--cc-font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    background: rgba(69, 18, 14, 0.88);
-    border: 1px solid var(--cc-danger-border);
-    color: var(--cc-danger);
-    backdrop-filter: blur(6px);
+.f2-free-badge {
+    background: rgba(23, 37, 56, 0.9);
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
 }
 
 .f2-card-body {
@@ -421,26 +478,33 @@
     color: var(--cc-safe);
 }
 
-.f2-platform-leaving {
-    font-family: var(--cc-font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.66rem;
-    font-weight: 600;
-    padding: 0.1rem 0.38rem;
-    border-radius: 4px;
-    background: var(--cc-bg-subtle);
-    color: var(--cc-text-secondary);
-}
-
-.f2-platform-leaving.is-urgent {
-    background: var(--cc-danger-soft);
-    color: var(--cc-danger);
-    border: 1px solid var(--cc-danger-border);
-}
-
 .f2-card-actions {
     margin-top: auto;
     padding-top: 0.35rem;
+}
+
+.f2-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.35rem;
+    padding: 0.78rem 1rem;
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-elevated);
+    border: 1px solid var(--cc-border);
+}
+
+.f2-pager-summary {
+    font-size: 0.78rem;
+    color: var(--cc-text-secondary);
+}
+
+.f2-pager-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
 }
 
 /* Detail Page: Breadcrumb & Editorial 2-Column Split */
@@ -534,9 +598,27 @@
     background: var(--cc-safe-soft);
 }
 
-.f2-cheapest-pill-leaving {
-    border-color: var(--cc-warning-border);
-    background: var(--cc-warning-soft);
+.f2-cheapest-pill.is-best-free {
+    border-color: var(--cc-info-border);
+    background: var(--cc-info-soft);
+}
+
+.f2-sidebar-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-top: 0.25rem;
+}
+
+.f2-in-watchlist-btn {
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
+}
+
+.f2-in-watchlist-btn:hover {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info);
+    color: var(--cc-info);
 }
 
 .f2-summary-label {
@@ -574,6 +656,13 @@
     align-items: center;
     gap: 0.75rem;
     flex-wrap: wrap;
+}
+
+.f2-panel-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 
 .f2-section-title {
@@ -633,34 +722,34 @@
     color: var(--cc-safe);
 }
 
-.f2-leaving-cell {
-    display: flex;
+.f2-status-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.f2-leaving-date {
-    font-size: 0.82rem;
-    color: var(--cc-text-secondary);
-}
-
-.f2-countdown-pill {
-    font-family: var(--cc-font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.69rem;
-    font-weight: 600;
-    padding: 0.14rem 0.46rem;
+    padding: 0.16rem 0.52rem;
     border-radius: var(--cc-radius-pill);
     background: var(--cc-bg-subtle);
     border: 1px solid var(--cc-border);
     color: var(--cc-text-secondary);
+    font-size: 0.74rem;
+    font-weight: 600;
 }
 
-.f2-countdown-pill.is-urgent {
-    background: var(--cc-danger-soft);
-    border-color: var(--cc-danger-border);
-    color: var(--cc-danger);
+.f2-status-pill.is-owned {
+    background: var(--cc-safe-soft);
+    border-color: var(--cc-safe-border);
+    color: var(--cc-safe);
+}
+
+.f2-status-pill.is-free {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
+}
+
+.f2-status-pill.is-paid {
+    background: var(--cc-accent-soft);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-text);
 }
 
 .f2-col-action {
@@ -677,7 +766,7 @@
 
 .f2-form-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.85rem;
 }
 

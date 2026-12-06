@@ -33,7 +33,7 @@ com.cinecircle
 1. **`users`**: `id`, `name`, `email`, `password_hash`, `role` (`VIEWER`, `HOST`, `MODERATOR`, `ADMIN`), `trust_score`, `created_at`
 2. **`user_subscriptions`**: `user_id`, `platform_name` (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Cinema`)
 3. **`media_items`**: `id`, `tmdb_id`, `title`, `media_type` (`MOVIE`, `SERIES`), `genre`, `country`, `release_year`, `runtime_minutes`, `vibe_tags` (comma-separated), `poster_path`, `overview`, `is_family_safe`
-4. **`streaming_availability`**: `id`, `media_id`, `platform_name`, `access_type` (`SUBSCRIPTION`, `RENT`, `BUY`), `price`, `leaving_date`
+4. **`streaming_availability`**: `id`, `media_id`, `platform_name`, `access_type` (`SUBSCRIPTION`, `RENT`, `BUY`, `FREE`), `price`
 5. **`episodes`**: `id`, `series_media_id`, `season_number`, `episode_number`, `title`, `runtime_minutes`
 6. **`reviews`**: `id`, `user_id`, `media_id`, `story_score`, `acting_score`, `visuals_score`, `music_score`, `rewatch_score`, `overall_score`, `review_text`, `is_rewatch`, `watched_date`, `created_at`
 7. **`episode_progress`**: `id`, `user_id`, `series_media_id`, `highest_season`, `highest_episode`, `watch_status` (`WATCHING`, `ON_HOLD`, `DROPPED`, `COMPLETED`), `target_finish_date`

@@ -10,10 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
-import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,10 +26,13 @@ import java.util.Optional;
 @Repository
 public class PlatformRepository {
 
+    public record CatalogPlatformRow(long mediaId, String platformName, String accessType) {
+    }
+
     private static final String BASE_MEDIA_AVAILABILITY_SELECT =
             "SELECT m.id AS media_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
                     + "m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
-                    + "sa.id AS sa_id, sa.platform_name, sa.access_type, sa.price, sa.leaving_date "
+                    + "sa.id AS sa_id, sa.platform_name, sa.access_type, sa.price "
                     + "FROM media_items m "
                     + "LEFT JOIN streaming_availability sa ON sa.media_id = m.id ";
 
@@ -133,8 +134,7 @@ public class PlatformRepository {
     public void upsertAvailability(Long mediaId,
                                    String platformName,
                                    String accessType,
-                                   BigDecimal price,
-                                   LocalDate leavingDate) {
+                                   BigDecimal price) {
         if (mediaId == null || platformName == null || platformName.isBlank()) {
             return;
         }
@@ -142,17 +142,15 @@ public class PlatformRepository {
         String normalizedAccessType = (accessType == null || accessType.isBlank())
                 ? "SUBSCRIPTION"
                 : accessType.trim().toUpperCase(Locale.ROOT);
-        Date sqlLeavingDate = leavingDate != null ? Date.valueOf(leavingDate) : null;
 
         String updateSql = "UPDATE streaming_availability "
-                + "SET platform_name = ?, price = ?, leaving_date = ? "
+                + "SET platform_name = ?, price = ? "
                 + "WHERE media_id = ? AND LOWER(platform_name) = LOWER(?) AND UPPER(access_type) = UPPER(?)";
 
         int updatedRows = jdbcTemplate.update(
                 updateSql,
                 trimmedPlatform,
                 price,
-                sqlLeavingDate,
                 mediaId,
                 trimmedPlatform,
                 normalizedAccessType
@@ -160,17 +158,44 @@ public class PlatformRepository {
 
         if (updatedRows == 0) {
             String insertSql = "INSERT INTO streaming_availability "
-                    + "(media_id, platform_name, access_type, price, leaving_date) "
-                    + "VALUES (?, ?, ?, ?, ?)";
+                    + "(media_id, platform_name, access_type, price) "
+                    + "VALUES (?, ?, ?, ?)";
             jdbcTemplate.update(
                     insertSql,
                     mediaId,
                     trimmedPlatform,
                     normalizedAccessType,
-                    price,
-                    sqlLeavingDate
+                    price
             );
         }
+    }
+
+    public List<CatalogPlatformRow> findGlobalPlatformCoverage() {
+        String sql = "SELECT DISTINCT media_id, TRIM(platform_name) AS platform_name, UPPER(access_type) AS access_type "
+                + "FROM streaming_availability "
+                + "WHERE platform_name IS NOT NULL AND TRIM(platform_name) <> ''";
+        return jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new CatalogPlatformRow(
+                        rs.getLong("media_id"),
+                        rs.getString("platform_name"),
+                        rs.getString("access_type")
+                )
+        );
+    }
+
+    public boolean isMediaInActiveWatchlist(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null) {
+            return false;
+        }
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM watchlist_items "
+                        + "WHERE user_id = ? AND media_id = ? AND is_archived = FALSE)",
+                Boolean.class,
+                userId,
+                mediaId
+        );
+        return Boolean.TRUE.equals(exists);
     }
 
     public void deleteAvailability(Long availabilityId, Long mediaId) {
@@ -229,10 +254,6 @@ public class PlatformRepository {
         availability.setPlatformName(rs.getString("platform_name"));
         availability.setAccessType(rs.getString("access_type"));
         availability.setPrice(rs.getBigDecimal("price"));
-        Date leavingSqlDate = rs.getDate("leaving_date");
-        if (leavingSqlDate != null) {
-            availability.setLeavingDate(leavingSqlDate.toLocalDate());
-        }
         return availability;
     }
 }

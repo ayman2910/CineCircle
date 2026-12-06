@@ -334,7 +334,7 @@ public class TmdbCatalogController {
         }
 
         BatchAvailabilityOutcome availOutcome = providersByMediaId.isEmpty()
-                ? new BatchAvailabilityOutcome(0, 0)
+                ? new BatchAvailabilityOutcome(0)
                 : tmdbCatalogRepository.replaceAvailabilityForMediaBatch(providersByMediaId);
 
         redirectAttributes.addFlashAttribute("successMessage",
@@ -399,8 +399,7 @@ public class TmdbCatalogController {
         redirectAttributes.addFlashAttribute("successMessage",
                 "Synced Watch Providers for " + syncedTitles + "/" + allCached.size() + " titles ("
                         + titlesWithListings + " with regional listings, "
-                        + outcome.rowsInserted() + " rows saved, "
-                        + outcome.leavingDatesPreserved() + " leaving dates preserved"
+                        + outcome.rowsInserted() + " rows saved"
                         + failureNote + ").");
         return redirectToSearch(q, type, redirectAttributes);
     }

@@ -20,13 +20,7 @@ candidate_listings AS (
             ELSE 'Apple TV+'
         END AS platform_name,
         'SUBSCRIPTION'::text AS access_type,
-        0.00::numeric(8,2) AS price,
-        CASE rm.rn % 6
-            WHEN 0 THEN (CURRENT_DATE + INTERVAL '5 days')::date
-            WHEN 2 THEN (CURRENT_DATE + INTERVAL '14 days')::date
-            WHEN 1 THEN (CURRENT_DATE + INTERVAL '25 days')::date
-            ELSE NULL::date
-        END AS leaving_date
+        0.00::numeric(8,2) AS price
     FROM ranked_media rm
 
     UNION ALL
@@ -45,12 +39,7 @@ candidate_listings AS (
             WHEN 1 THEN 'SUBSCRIPTION'
             ELSE 'FREE'
         END AS access_type,
-        0.00::numeric(8,2) AS price,
-        CASE
-            WHEN rm.rn % 8 = 0 THEN (CURRENT_DATE + INTERVAL '14 days')::date
-            WHEN rm.rn % 8 = 5 THEN (CURRENT_DATE + INTERVAL '5 days')::date
-            ELSE NULL::date
-        END AS leaving_date
+        0.00::numeric(8,2) AS price
     FROM ranked_media rm
 
     UNION ALL
@@ -81,13 +70,12 @@ candidate_listings AS (
             WHEN 4 THEN 14.99::numeric(8,2)
             WHEN 5 THEN 9.99::numeric(8,2)
             ELSE 2.99::numeric(8,2)
-        END AS price,
-        NULL::date AS leaving_date
+        END AS price
     FROM ranked_media rm
     WHERE rm.rn % 4 <> 3
 )
-INSERT INTO streaming_availability (media_id, platform_name, access_type, price, leaving_date)
-SELECT cl.media_id, cl.platform_name, cl.access_type, cl.price, cl.leaving_date
+INSERT INTO streaming_availability (media_id, platform_name, access_type, price)
+SELECT cl.media_id, cl.platform_name, cl.access_type, cl.price
 FROM candidate_listings cl
 WHERE NOT EXISTS (
     SELECT 1

@@ -1,7 +1,6 @@
 package com.cinecircle.model;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,9 +14,12 @@ public class MediaPlatformSummary {
     private String resolvedPosterUrl;
     private List<StreamingAvailability> availabilities = new ArrayList<>();
     private boolean matchesUserSubscription;
+    private boolean freeToWatch;
+    private boolean series;
     private BigDecimal cheapestPaidPrice;
-    private LocalDate earliestLeavingDate;
-    private Long soonestLeavingDays;
+    private String bestWayLabel = "Not listed yet";
+    private String bestWayTone = "MUTED";
+    private boolean inWatchlist;
 
     public MediaPlatformSummary() {
     }
@@ -66,6 +68,22 @@ public class MediaPlatformSummary {
         this.matchesUserSubscription = matchesUserSubscription;
     }
 
+    public boolean isFreeToWatch() {
+        return freeToWatch;
+    }
+
+    public void setFreeToWatch(boolean freeToWatch) {
+        this.freeToWatch = freeToWatch;
+    }
+
+    public boolean isSeries() {
+        return series;
+    }
+
+    public void setSeries(boolean series) {
+        this.series = series;
+    }
+
     public BigDecimal getCheapestPaidPrice() {
         return cheapestPaidPrice;
     }
@@ -74,19 +92,43 @@ public class MediaPlatformSummary {
         this.cheapestPaidPrice = cheapestPaidPrice;
     }
 
-    public LocalDate getEarliestLeavingDate() {
-        return earliestLeavingDate;
+    public String getBestWayLabel() {
+        return bestWayLabel;
     }
 
-    public void setEarliestLeavingDate(LocalDate earliestLeavingDate) {
-        this.earliestLeavingDate = earliestLeavingDate;
+    public void setBestWayLabel(String bestWayLabel) {
+        this.bestWayLabel = bestWayLabel;
     }
 
-    public Long getSoonestLeavingDays() {
-        return soonestLeavingDays;
+    public String getBestWayTone() {
+        return bestWayTone;
     }
 
-    public void setSoonestLeavingDays(Long soonestLeavingDays) {
-        this.soonestLeavingDays = soonestLeavingDays;
+    public void setBestWayTone(String bestWayTone) {
+        this.bestWayTone = bestWayTone;
+    }
+
+    public boolean isInWatchlist() {
+        return inWatchlist;
+    }
+
+    public void setInWatchlist(boolean inWatchlist) {
+        this.inWatchlist = inWatchlist;
+    }
+
+    public boolean isWatchableNow() {
+        return matchesUserSubscription || freeToWatch;
+    }
+
+    public int getPlatformCount() {
+        return availabilities != null ? availabilities.size() : 0;
+    }
+
+    public String getReviewDetailUrl() {
+        return media != null && media.getId() != null ? "/reviews/media/" + media.getId() : null;
+    }
+
+    public String getEpisodeTrackerUrl() {
+        return series && media != null && media.getId() != null ? "/episodes/" + media.getId() : null;
     }
 }
