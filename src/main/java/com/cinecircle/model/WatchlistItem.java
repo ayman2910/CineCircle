@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 /**
  * Plain POJO representing a row in {@code watchlist_items} for Feature F04
- * (Smart Watchlist &amp; "Leaving Soon" Priority Sorter).
+ * (Smart Watchlist &amp; Priority Queue).
  */
 public class WatchlistItem {
 
