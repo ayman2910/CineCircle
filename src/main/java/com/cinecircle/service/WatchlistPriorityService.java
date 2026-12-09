@@ -517,17 +517,8 @@ public class WatchlistPriorityService {
 
     private AvailabilitySignals evaluateAvailability(List<StreamingAvailability> rawAvailabilities,
                                                      Set<String> normalizedOwnedPlatforms) {
-        List<StreamingAvailability> allList = rawAvailabilities != null
-                ? new ArrayList<>(rawAvailabilities)
-                : new ArrayList<>();
+        List<StreamingAvailability> allList = deduplicateAvailabilities(rawAvailabilities);
         List<StreamingAvailability> ownedList = new ArrayList<>();
-
-        boolean hasOwnedSubOrFree = false;
-        boolean hasFree = false;
-        String primaryOwnedPlatform = null;
-        String primaryFreePlatform = null;
-        String firstAnyPlatform = null;
-        BigDecimal cheapestPaidPrice = null;
 
         for (StreamingAvailability sa : allList) {
             String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
@@ -536,16 +527,32 @@ public class WatchlistPriorityService {
                     || (!normalizedPlatform.isEmpty() && normalizedOwnedPlatforms.contains(normalizedPlatform));
             sa.setOwnedByUser(owned);
 
-            if (firstAnyPlatform == null && !platform.isEmpty()) {
-                firstAnyPlatform = platform;
-            }
-            if (owned) {
-                ownedList.add(sa);
-            }
-
             String access = sa.getAccessType() != null
                     ? sa.getAccessType().trim().toUpperCase(Locale.ROOT)
                     : "";
+            sa.setAccessType(access);
+
+            if (owned) {
+                ownedList.add(sa);
+            }
+        }
+
+        allList.sort(buildAvailabilityComparator());
+        ownedList.sort(buildAvailabilityComparator());
+
+        boolean hasOwnedSubOrFree = false;
+        boolean hasFree = false;
+        String primaryOwnedPlatform = null;
+        String primaryFreePlatform = null;
+        String primaryPaidPlatform = null;
+        String primaryPaidAccessType = null;
+        String primaryUnownedSubPlatform = null;
+        BigDecimal cheapestPaidPrice = null;
+
+        for (StreamingAvailability sa : allList) {
+            String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
+            String access = sa.getAccessType() != null ? sa.getAccessType() : "";
+            boolean owned = sa.isOwnedByUser();
 
             if ("SUBSCRIPTION".equals(access)) {
                 if (owned) {
@@ -553,6 +560,8 @@ public class WatchlistPriorityService {
                     if (primaryOwnedPlatform == null && !platform.isEmpty()) {
                         primaryOwnedPlatform = platform;
                     }
+                } else if (primaryUnownedSubPlatform == null && !platform.isEmpty()) {
+                    primaryUnownedSubPlatform = platform;
                 }
             } else if ("FREE".equals(access)) {
                 hasFree = true;
@@ -566,6 +575,10 @@ public class WatchlistPriorityService {
                     }
                 }
             } else if ("RENT".equals(access) || "BUY".equals(access)) {
+                if (primaryPaidPlatform == null && !platform.isEmpty()) {
+                    primaryPaidPlatform = platform;
+                    primaryPaidAccessType = access;
+                }
                 if (sa.getPrice() != null) {
                     if (cheapestPaidPrice == null || sa.getPrice().compareTo(cheapestPaidPrice) < 0) {
                         cheapestPaidPrice = sa.getPrice();
@@ -581,9 +594,76 @@ public class WatchlistPriorityService {
                 hasFree,
                 primaryOwnedPlatform,
                 primaryFreePlatform,
-                firstAnyPlatform,
+                primaryPaidPlatform,
+                primaryPaidAccessType,
+                primaryUnownedSubPlatform,
                 cheapestPaidPrice
         );
+    }
+
+    private List<StreamingAvailability> deduplicateAvailabilities(List<StreamingAvailability> rawAvailabilities) {
+        if (rawAvailabilities == null || rawAvailabilities.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, StreamingAvailability> byKey = new LinkedHashMap<>();
+        for (StreamingAvailability sa : rawAvailabilities) {
+            if (sa == null) {
+                continue;
+            }
+            String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
+            String access = sa.getAccessType() != null ? sa.getAccessType().trim().toUpperCase(Locale.ROOT) : "";
+            if (platform.isEmpty() || access.isEmpty()) {
+                continue;
+            }
+            String key = platform.toLowerCase(Locale.ROOT) + "|" + access;
+            StreamingAvailability existing = byKey.get(key);
+            if (existing == null || isBetterDuplicate(sa, existing)) {
+                byKey.put(key, sa);
+            }
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    private boolean isBetterDuplicate(StreamingAvailability candidate, StreamingAvailability existing) {
+        BigDecimal candidatePrice = candidate.getPrice();
+        BigDecimal existingPrice = existing.getPrice();
+        if (candidatePrice != null && existingPrice == null) {
+            return true;
+        }
+        if (candidatePrice != null && existingPrice != null) {
+            return candidatePrice.compareTo(existingPrice) < 0;
+        }
+        return false;
+    }
+
+    private Comparator<StreamingAvailability> buildAvailabilityComparator() {
+        return Comparator.comparingInt(WatchlistPriorityService::availabilityDisplayPriority)
+                .thenComparing(StreamingAvailability::getPrice, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(
+                        sa -> sa.getPlatformName() != null ? sa.getPlatformName().trim() : "",
+                        String.CASE_INSENSITIVE_ORDER
+                );
+    }
+
+    private static int availabilityDisplayPriority(StreamingAvailability sa) {
+        String access = sa.getAccessType() != null ? sa.getAccessType().trim().toUpperCase(Locale.ROOT) : "";
+        boolean owned = sa.isOwnedByUser();
+        if (owned && ("SUBSCRIPTION".equals(access) || "FREE".equals(access))) {
+            return 1;
+        }
+        if ("FREE".equals(access)) {
+            return 2;
+        }
+        if (owned && ("RENT".equals(access) || "BUY".equals(access))) {
+            return 3;
+        }
+        if ("RENT".equals(access) || "BUY".equals(access)) {
+            return 4;
+        }
+        if ("SUBSCRIPTION".equals(access)) {
+            return 5;
+        }
+        return 6;
     }
 
     private List<String> buildReasonTags(WatchlistEntry entry, AvailabilitySignals availSignals) {
@@ -611,13 +691,16 @@ public class WatchlistPriorityService {
         }
 
         if (availSignals.availableOnOwnedSubscription() && availSignals.primaryOwnedPlatform() != null) {
-            reasons.add("On " + availSignals.primaryOwnedPlatform());
+            reasons.add("Included on " + availSignals.primaryOwnedPlatform());
         } else if (availSignals.freeToWatch() && availSignals.primaryFreePlatform() != null) {
             reasons.add("Free on " + availSignals.primaryFreePlatform());
         } else if (availSignals.cheapestPaidPrice() != null) {
             reasons.add("Rent/Buy from $" + formatPrice(availSignals.cheapestPaidPrice()));
-        } else if (availSignals.firstAnyPlatform() != null) {
-            reasons.add("On " + availSignals.firstAnyPlatform() + " (unowned)");
+        } else if (availSignals.primaryPaidPlatform() != null) {
+            String actionLabel = "BUY".equals(availSignals.primaryPaidAccessType()) ? "Buy" : "Rent";
+            reasons.add(actionLabel + " on " + availSignals.primaryPaidPlatform());
+        } else if (availSignals.primaryUnownedSubPlatform() != null) {
+            reasons.add("On " + availSignals.primaryUnownedSubPlatform() + " (unowned)");
         }
 
         if (entry.isArchived()) {
@@ -827,7 +910,9 @@ public class WatchlistPriorityService {
                                        boolean freeToWatch,
                                        String primaryOwnedPlatform,
                                        String primaryFreePlatform,
-                                       String firstAnyPlatform,
+                                       String primaryPaidPlatform,
+                                       String primaryPaidAccessType,
+                                       String primaryUnownedSubPlatform,
                                        BigDecimal cheapestPaidPrice) {
     }
 

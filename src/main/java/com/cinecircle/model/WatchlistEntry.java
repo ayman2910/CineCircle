@@ -13,6 +13,8 @@ import java.util.Locale;
  */
 public class WatchlistEntry {
 
+    public static final int MAX_VISIBLE_PLATFORM_CHIPS = 4;
+
     private static final String TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
 
     private WatchlistItem watchlistItem;
@@ -143,6 +145,21 @@ public class WatchlistEntry {
 
     public List<StreamingAvailability> getAvailabilities() {
         return availabilities;
+    }
+
+    public List<StreamingAvailability> getDisplayedAvailabilities() {
+        if (availabilities == null || availabilities.isEmpty()) {
+            return List.of();
+        }
+        int end = Math.min(MAX_VISIBLE_PLATFORM_CHIPS, availabilities.size());
+        return availabilities.subList(0, end);
+    }
+
+    public int getExtraAvailabilityCount() {
+        if (availabilities == null || availabilities.size() <= MAX_VISIBLE_PLATFORM_CHIPS) {
+            return 0;
+        }
+        return availabilities.size() - MAX_VISIBLE_PLATFORM_CHIPS;
     }
 
     public void setAvailabilities(List<StreamingAvailability> availabilities) {
