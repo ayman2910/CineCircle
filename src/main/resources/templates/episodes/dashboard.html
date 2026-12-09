@@ -33,31 +33,31 @@
         </header>
 
         <nav class="f7-filter-bar" aria-label="Filter tracked series by watch status">
-            <a th:href="@{/episodes(status='ALL')}"
+            <a th:href="@{/episodes(status='ALL', q=${#strings.isEmpty(browseQuery) ? null : browseQuery})}"
                class="f7-filter-pill"
                th:classappend="${activeStatus == 'ALL'} ? ' is-active' : ''">
                 <span>All</span>
                 <span class="f7-pill-count" th:text="${statusCounts != null ? (statusCounts['ALL'] ?: 0) : 0}">0</span>
             </a>
-            <a th:href="@{/episodes(status='WATCHING')}"
+            <a th:href="@{/episodes(status='WATCHING', q=${#strings.isEmpty(browseQuery) ? null : browseQuery})}"
                class="f7-filter-pill"
                th:classappend="${activeStatus == 'WATCHING'} ? ' is-active' : ''">
                 <span>Watching</span>
                 <span class="f7-pill-count" th:text="${statusCounts != null ? (statusCounts['WATCHING'] ?: 0) : 0}">0</span>
             </a>
-            <a th:href="@{/episodes(status='ON_HOLD')}"
+            <a th:href="@{/episodes(status='ON_HOLD', q=${#strings.isEmpty(browseQuery) ? null : browseQuery})}"
                class="f7-filter-pill"
                th:classappend="${activeStatus == 'ON_HOLD'} ? ' is-active' : ''">
                 <span>On Hold</span>
                 <span class="f7-pill-count" th:text="${statusCounts != null ? (statusCounts['ON_HOLD'] ?: 0) : 0}">0</span>
             </a>
-            <a th:href="@{/episodes(status='COMPLETED')}"
+            <a th:href="@{/episodes(status='COMPLETED', q=${#strings.isEmpty(browseQuery) ? null : browseQuery})}"
                class="f7-filter-pill"
                th:classappend="${activeStatus == 'COMPLETED'} ? ' is-active' : ''">
                 <span>Completed</span>
                 <span class="f7-pill-count" th:text="${statusCounts != null ? (statusCounts['COMPLETED'] ?: 0) : 0}">0</span>
             </a>
-            <a th:href="@{/episodes(status='DROPPED')}"
+            <a th:href="@{/episodes(status='DROPPED', q=${#strings.isEmpty(browseQuery) ? null : browseQuery})}"
                class="f7-filter-pill"
                th:classappend="${activeStatus == 'DROPPED'} ? ' is-active' : ''">
                 <span>Dropped</span>
@@ -141,9 +141,17 @@
                         </div>
 
                         <div class="f7-pace-badge"
-                             th:classappend="${item.stats.overdue ? ' is-overdue' : (item.stats.completed ? ' is-completed' : '')}"
-                             th:text="${item.stats.paceSummaryLabel}">
-                            Pace summary
+                             th:classappend="${item.stats.overdue ? ' is-overdue' : (item.stats.completed ? ' is-completed' : (item.stats.unrealisticPace ? ' is-unrealistic' : ''))}"
+                             th:attr="title=${item.stats.paceWarningMessage}">
+                            <span th:text="${item.stats.paceSummaryLabel}">Pace summary</span>
+                            <span class="f7-pace-alert-tag cc-mono" th:if="${item.stats.unrealisticPace}">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                </svg>
+                                <span>&gt;24h/day</span>
+                            </span>
                         </div>
 
                         <div class="f7-card-actions">
@@ -164,19 +172,64 @@
             </div>
         </section>
 
-        <section class="f7-section f7-untracked-section" aria-labelledby="f7-untracked-heading">
-            <div class="cc-toolbar">
+        <section id="f7-untracked-section" class="f7-section f7-untracked-section" aria-labelledby="f7-untracked-heading">
+            <div class="cc-toolbar f7-browse-toolbar">
                 <div class="cc-toolbar-group">
                     <h2 id="f7-untracked-heading" class="cc-section-title">Browse &amp; Start Tracking</h2>
                     <span class="cc-badge cc-mono"
-                          th:text="${#lists.size(untrackedSeries)} + ' available'">0 available</span>
+                          th:if="${#strings.isEmpty(browseQuery)}"
+                          th:text="${totalUntrackedCount > 0 ? 'Showing ' + showingFrom + '–' + showingTo + ' of ' + totalUntrackedCount : '0 available'}">
+                        Showing 1–24 of 284
+                    </span>
+                    <span class="cc-badge cc-mono"
+                          th:unless="${#strings.isEmpty(browseQuery)}"
+                          th:text="${filteredUntrackedCount + (filteredUntrackedCount == 1 ? ' match' : ' matches')}">
+                        0 matches
+                    </span>
                 </div>
+
+                <form th:if="${totalUntrackedCount > 0}"
+                      th:action="@{/episodes#f7-untracked-section}"
+                      method="get"
+                      class="f7-browse-search-form">
+                    <input type="hidden" name="status" th:if="${activeStatus != 'ALL'}" th:value="${activeStatus}">
+                    <div class="f7-search-wrap">
+                        <svg class="f7-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input id="f7BrowseSearchInput"
+                               type="search"
+                               name="q"
+                               class="cc-input f7-search-input"
+                               th:value="${browseQuery}"
+                               placeholder="Search series by title, genre, year..."
+                               aria-label="Search untracked TV series">
+                    </div>
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Search</button>
+                    <a th:if="${!#strings.isEmpty(browseQuery)}"
+                       th:href="@{/episodes#f7-untracked-section(status=${activeStatus != 'ALL' ? activeStatus : null})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Clear</a>
+                </form>
             </div>
 
-            <div th:if="${#lists.isEmpty(untrackedSeries)}" class="cc-empty-state">
+            <div th:if="${#lists.isEmpty(untrackedSeries) and totalUntrackedCount == 0}" class="cc-empty-state">
                 <h3>Catalog Fully Tracked</h3>
                 <p>You are already tracking every TV series currently in the CineCircle catalog.</p>
                 <a th:href="@{/tmdb/search(type='TV')}" class="cc-btn cc-btn-primary cc-btn-sm">Import More Series from TMDB</a>
+            </div>
+
+            <div th:if="${#lists.isEmpty(untrackedSeries) and totalUntrackedCount > 0}" class="cc-empty-state">
+                <h3>No Untracked Series Match Your Search</h3>
+                <p>
+                    No available series matched &ldquo;<span th:text="${browseQuery}">query</span>&rdquo;. Try another keyword or import directly from TMDB.
+                </p>
+                <div class="f7-empty-actions">
+                    <a th:href="@{/episodes#f7-untracked-section(status=${activeStatus != 'ALL' ? activeStatus : null})}"
+                       class="cc-btn cc-btn-primary cc-btn-sm">Clear Search</a>
+                    <a th:href="@{/tmdb/search(type='TV', q=${browseQuery})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Search TMDB</a>
+                </div>
             </div>
 
             <div th:if="${!#lists.isEmpty(untrackedSeries)}" class="f7-untracked-grid">
@@ -227,6 +280,27 @@
                     </div>
                 </article>
             </div>
+
+            <nav th:if="${totalPages > 1}" class="f7-pagination" aria-label="Untracked series pagination">
+                <a th:if="${hasPreviousPage}"
+                   th:href="@{/episodes#f7-untracked-section(status=${activeStatus != 'ALL' ? activeStatus : null}, q=${#strings.isEmpty(browseQuery) ? null : browseQuery}, page=${currentPage - 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
+                <span th:unless="${hasPreviousPage}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm f7-page-disabled"
+                      aria-disabled="true">&larr; Previous</span>
+
+                <span class="f7-pagination-meta cc-mono"
+                      th:text="'Showing ' + ${showingFrom} + '–' + ${showingTo} + ' of ' + ${filteredUntrackedCount} + ' · Page ' + ${currentPage} + ' of ' + ${totalPages}">
+                    Showing 1–24 of 284 · Page 1 of 12
+                </span>
+
+                <a th:if="${hasNextPage}"
+                   th:href="@{/episodes#f7-untracked-section(status=${activeStatus != 'ALL' ? activeStatus : null}, q=${#strings.isEmpty(browseQuery) ? null : browseQuery}, page=${currentPage + 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
+                <span th:unless="${hasNextPage}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm f7-page-disabled"
+                      aria-disabled="true">Next &rarr;</span>
+            </nav>
         </section>
     </main>
 </body>

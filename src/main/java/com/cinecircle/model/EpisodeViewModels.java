@@ -24,7 +24,9 @@ public final class EpisodeViewModels {
         private double minutesPerDay;
         private boolean overdue;
         private boolean completed;
+        private boolean unrealisticPace;
         private String paceSummaryLabel;
+        private String paceWarningMessage;
         private String formattedRemainingTime;
         private String formattedDailyTime;
 
@@ -127,12 +129,28 @@ public final class EpisodeViewModels {
             this.completed = completed;
         }
 
+        public boolean isUnrealisticPace() {
+            return unrealisticPace;
+        }
+
+        public void setUnrealisticPace(boolean unrealisticPace) {
+            this.unrealisticPace = unrealisticPace;
+        }
+
         public String getPaceSummaryLabel() {
             return paceSummaryLabel;
         }
 
         public void setPaceSummaryLabel(String paceSummaryLabel) {
             this.paceSummaryLabel = paceSummaryLabel;
+        }
+
+        public String getPaceWarningMessage() {
+            return paceWarningMessage;
+        }
+
+        public void setPaceWarningMessage(String paceWarningMessage) {
+            this.paceWarningMessage = paceWarningMessage;
         }
 
         public String getFormattedRemainingTime() {
