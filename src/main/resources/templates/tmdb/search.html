@@ -22,7 +22,7 @@
             <div class="tmdb-header-actions">
                 <a th:href="@{/watchlist}" class="cc-btn cc-btn-ghost cc-btn-sm">Smart Watchlist</a>
                 <a th:href="@{/platforms}" class="cc-btn cc-btn-ghost cc-btn-sm">Where to Watch</a>
-                <a th:href="@{/}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Catalog</a>
+                <a th:href="@{/}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Home</a>
             </div>
         </header>
 
@@ -183,7 +183,7 @@
                                     <input type="hidden" name="nextAction" value="review">
                                     <input type="hidden" name="q" th:value="${q}">
                                     <input type="hidden" name="type" th:value="${type}">
-                                    <button type="submit" class="tmdb-mini-action">Import &amp; Review</button>
+                                    <button type="submit" class="tmdb-mini-action">Rate / Review</button>
                                 </form>
 
                                 <form th:action="@{/tmdb/import}" method="post" class="tmdb-mini-form">
