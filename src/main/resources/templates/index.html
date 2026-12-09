@@ -34,19 +34,20 @@
 
                 <nav class="cc-quick-jumps" sec:authorize="isAuthenticated()" aria-label="Quick feature shortcuts">
                     <a th:href="@{/platforms}" class="cc-pill">Where to Watch</a>
-                    <a th:href="@{/episodes}" class="cc-pill">Episode Tracker</a>
+                    <a th:href="@{/tonights-pick}" class="cc-pill">Tonight's Pick</a>
                     <a th:href="@{/watchlist}" class="cc-pill">Smart Watchlist</a>
-                    <a th:href="@{/lobby}" class="cc-pill">Group Lobby</a>
+                    <a th:href="@{/episodes}" class="cc-pill">Episode Tracker</a>
+                    <a th:href="@{/reviews}" class="cc-pill">Reviews</a>
                 </nav>
             </div>
         </header>
 
-        <section aria-labelledby="cc-featured-heading">
+        <section id="cc-featured-catalog" aria-labelledby="cc-featured-heading">
             <div class="cc-toolbar">
                 <div class="cc-toolbar-group">
                     <h2 id="cc-featured-heading" class="cc-section-title">Featured Catalog</h2>
                     <span class="cc-badge cc-mono"
-                          th:text="${mediaList != null ? #lists.size(mediaList) : 0} + ' titles'">0 titles</span>
+                          th:text="${totalCatalogCount != null and totalCatalogCount > 0 ? 'Showing ' + showingFrom + '–' + showingTo + ' of ' + totalCatalogCount : '0 titles'}">0 titles</span>
                 </div>
                 <a th:href="@{/platforms}" class="cc-pill" sec:authorize="isAuthenticated()">Compare Streaming Plans &rarr;</a>
             </div>
@@ -59,7 +60,7 @@
 
             <div th:if="${mediaList != null and !#lists.isEmpty(mediaList)}" class="cc-poster-grid">
                 <article class="cc-poster-card" th:each="item : ${mediaList}">
-                    <div class="cc-poster-frame">
+                    <a th:href="@{/reviews/media/{id}(id=${item.id})}" class="cc-poster-frame cc-poster-frame-link">
                         <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
                              th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
                              th:alt="${item.title}"
@@ -79,10 +80,12 @@
                             <span class="cc-badge" th:text="${item.mediaType}">MOVIE</span>
                             <span class="cc-badge cc-badge-safe" th:if="${item.familySafe}">Family Safe</span>
                         </div>
-                    </div>
+                    </a>
 
                     <div class="cc-poster-body">
-                        <h3 class="cc-poster-title" th:text="${item.title}">Title</h3>
+                        <h3 class="cc-poster-title">
+                            <a th:href="@{/reviews/media/{id}(id=${item.id})}" th:text="${item.title}">Title</a>
+                        </h3>
                         <p class="cc-poster-meta">
                             <span th:if="${item.releaseYear != null}" th:text="${item.releaseYear}">2024</span>
                             <span th:if="${item.releaseYear != null}"> &bull; </span>
@@ -93,10 +96,38 @@
                         </p>
                         <p class="cc-poster-vibes"
                            th:if="${item.vibeTags != null and !#strings.isEmpty(item.vibeTags)}"
-                           th:text="${item.vibeTags}">Vibes</p>
+                           th:text="${#strings.replace(#strings.replace(item.vibeTags, ', ', ','), ',', ', ')}">Vibes</p>
+                        <div class="cc-poster-links">
+                            <a th:href="@{/platforms/media/{id}(id=${item.id})}" class="cc-poster-quick-link">Where to Watch</a>
+                            <a th:href="@{/reviews/media/{id}(id=${item.id})}" class="cc-poster-quick-link">Reviews</a>
+                            <a th:if="${#strings.equalsIgnoreCase(item.mediaType, 'SERIES') or #strings.equalsIgnoreCase(item.mediaType, 'TV')}"
+                               th:href="@{/episodes/{id}(id=${item.id})}"
+                               class="cc-poster-quick-link">Episodes</a>
+                        </div>
                     </div>
                 </article>
             </div>
+
+            <nav th:if="${totalPages != null and totalPages > 1}" class="cc-pagination" aria-label="Featured catalog pagination">
+                <a th:if="${hasPreviousPage}"
+                   th:href="@{/#cc-featured-catalog(page=${currentPage - 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
+                <span th:unless="${hasPreviousPage}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm cc-page-disabled"
+                      aria-disabled="true">&larr; Previous</span>
+
+                <span class="cc-pagination-meta cc-mono"
+                      th:text="'Showing ' + ${showingFrom} + '–' + ${showingTo} + ' of ' + ${totalCatalogCount} + ' · Page ' + ${currentPage} + ' of ' + ${totalPages}">
+                    Showing 1–24 of 680 · Page 1 of 29
+                </span>
+
+                <a th:if="${hasNextPage}"
+                   th:href="@{/#cc-featured-catalog(page=${currentPage + 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
+                <span th:unless="${hasNextPage}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm cc-page-disabled"
+                      aria-disabled="true">Next &rarr;</span>
+            </nav>
         </section>
     </main>
 </body>

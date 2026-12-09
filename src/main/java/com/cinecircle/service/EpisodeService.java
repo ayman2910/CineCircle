@@ -30,20 +30,56 @@ import java.util.Set;
 @Service
 public class EpisodeService {
 
+    public static final int UNTRACKED_PAGE_SIZE = 24;
+    public static final double MINUTES_PER_DAY_LIMIT = 1440.0;
+
     public static class DashboardViewData {
         private final List<SeriesTrackerSummary> trackedSeries;
         private final List<SeriesTrackerSummary> untrackedSeries;
         private final String activeStatus;
         private final Map<String, Integer> statusCounts;
+        private final String browseQuery;
+        private final int totalUntrackedCount;
+        private final int filteredUntrackedCount;
+        private final int currentPage;
+        private final int totalPages;
+        private final int showingFrom;
+        private final int showingTo;
 
         public DashboardViewData(List<SeriesTrackerSummary> trackedSeries,
                                  List<SeriesTrackerSummary> untrackedSeries,
                                  String activeStatus,
                                  Map<String, Integer> statusCounts) {
+            this(trackedSeries, untrackedSeries, activeStatus, statusCounts,
+                    "", untrackedSeries != null ? untrackedSeries.size() : 0,
+                    untrackedSeries != null ? untrackedSeries.size() : 0,
+                    1, 1,
+                    (untrackedSeries == null || untrackedSeries.isEmpty()) ? 0 : 1,
+                    untrackedSeries != null ? untrackedSeries.size() : 0);
+        }
+
+        public DashboardViewData(List<SeriesTrackerSummary> trackedSeries,
+                                 List<SeriesTrackerSummary> untrackedSeries,
+                                 String activeStatus,
+                                 Map<String, Integer> statusCounts,
+                                 String browseQuery,
+                                 int totalUntrackedCount,
+                                 int filteredUntrackedCount,
+                                 int currentPage,
+                                 int totalPages,
+                                 int showingFrom,
+                                 int showingTo) {
             this.trackedSeries = trackedSeries;
             this.untrackedSeries = untrackedSeries;
             this.activeStatus = activeStatus;
             this.statusCounts = statusCounts;
+            this.browseQuery = browseQuery != null ? browseQuery : "";
+            this.totalUntrackedCount = totalUntrackedCount;
+            this.filteredUntrackedCount = filteredUntrackedCount;
+            this.currentPage = currentPage;
+            this.totalPages = totalPages;
+            this.showingFrom = showingFrom;
+            this.showingTo = showingTo;
         }
 
         public List<SeriesTrackerSummary> getTrackedSeries() {
@@ -60,6 +96,42 @@ public class EpisodeService {
 
         public Map<String, Integer> getStatusCounts() {
             return statusCounts;
+        }
+
+        public String getBrowseQuery() {
+            return browseQuery;
+        }
+
+        public int getTotalUntrackedCount() {
+            return totalUntrackedCount;
+        }
+
+        public int getFilteredUntrackedCount() {
+            return filteredUntrackedCount;
+        }
+
+        public int getCurrentPage() {
+            return currentPage;
+        }
+
+        public int getTotalPages() {
+            return totalPages;
+        }
+
+        public int getShowingFrom() {
+            return showingFrom;
+        }
+
+        public int getShowingTo() {
+            return showingTo;
+        }
+
+        public boolean isHasPreviousPage() {
+            return currentPage > 1;
+        }
+
+        public boolean isHasNextPage() {
+            return currentPage < totalPages;
         }
     }
 
@@ -162,6 +234,8 @@ public class EpisodeService {
 
         if (days < 0) {
             stats.setOverdue(true);
+            stats.setUnrealisticPace(false);
+            stats.setPaceWarningMessage(null);
             stats.setEpisodesPerDay(0.0);
             stats.setMinutesPerDay(0.0);
             stats.setFormattedDailyTime("0m/day");
@@ -172,6 +246,7 @@ public class EpisodeService {
             stats.setMinutesPerDay(remainingMinutes);
             stats.setFormattedDailyTime(formattedRemaining + "/day");
             stats.setPaceSummaryLabel("Finish today: " + remainingEpisodes + " eps (" + formattedRemaining + ")");
+            applyPaceFeasibilityWarning(stats, remainingMinutes, remainingMinutes);
         } else {
             stats.setOverdue(false);
             double episodesPerDay = Math.round((remainingEpisodes * 10.0) / days) / 10.0;
@@ -186,6 +261,7 @@ public class EpisodeService {
             stats.setFormattedDailyTime(formattedDailyTime);
             stats.setPaceSummaryLabel(String.format(Locale.ROOT, "%.1f eps/day (%s)",
                     episodesPerDay, formattedDailyTime));
+            applyPaceFeasibilityWarning(stats, remainingMinutes, minutesPerDay);
         }
 
         return stats;
@@ -203,7 +279,12 @@ public class EpisodeService {
     }
 
     public DashboardViewData getDashboardData(Long userId, String statusFilter) {
+        return getDashboardData(userId, statusFilter, null, 1);
+    }
+
+    public DashboardViewData getDashboardData(Long userId, String statusFilter, String browseQuery, int requestedPage) {
         String activeStatus = normalizeStatusFilter(statusFilter);
+        String trimmedQuery = browseQuery != null ? browseQuery.trim() : "";
         List<SeriesWithEpisodeCount> allSeriesWithCounts = episodeRepository.findAllSeriesWithEpisodeCounts();
 
         Map<Long, MediaItem> seriesById = new HashMap<>(allSeriesWithCounts.size() * 2);
@@ -243,16 +324,52 @@ public class EpisodeService {
             trackedSeries.add(buildSeriesSummary(series, episodes, progress));
         }
 
-        List<SeriesTrackerSummary> untrackedSeries = new ArrayList<>();
+        int totalUntrackedCount = 0;
+        List<SeriesTrackerSummary> matchingUntracked = new ArrayList<>();
+        String lowerNeedle = trimmedQuery.toLowerCase(Locale.ROOT);
         for (SeriesWithEpisodeCount entry : allSeriesWithCounts) {
             MediaItem series = entry.series();
             if (trackedSeriesIds.contains(series.getId())) {
                 continue;
             }
-            untrackedSeries.add(buildUntrackedSummary(series, entry.episodeCount()));
+            totalUntrackedCount++;
+            if (lowerNeedle.isEmpty() || matchesBrowseQuery(series, lowerNeedle)) {
+                matchingUntracked.add(buildUntrackedSummary(series, entry.episodeCount()));
+            }
         }
 
-        return new DashboardViewData(trackedSeries, untrackedSeries, activeStatus, statusCounts);
+        int filteredUntrackedCount = matchingUntracked.size();
+        int totalPages = Math.max(1, (int) Math.ceil(filteredUntrackedCount / (double) UNTRACKED_PAGE_SIZE));
+        int currentPage = Math.max(1, Math.min(requestedPage, totalPages));
+
+        List<SeriesTrackerSummary> pageSlice;
+        int showingFrom;
+        int showingTo;
+        if (filteredUntrackedCount == 0) {
+            pageSlice = List.of();
+            showingFrom = 0;
+            showingTo = 0;
+        } else {
+            int startIdx = (currentPage - 1) * UNTRACKED_PAGE_SIZE;
+            int endIdx = Math.min(startIdx + UNTRACKED_PAGE_SIZE, filteredUntrackedCount);
+            pageSlice = new ArrayList<>(matchingUntracked.subList(startIdx, endIdx));
+            showingFrom = startIdx + 1;
+            showingTo = endIdx;
+        }
+
+        return new DashboardViewData(
+                trackedSeries,
+                pageSlice,
+                activeStatus,
+                statusCounts,
+                trimmedQuery,
+                totalUntrackedCount,
+                filteredUntrackedCount,
+                currentPage,
+                totalPages,
+                showingFrom,
+                showingTo
+        );
     }
 
     public Optional<SeriesTrackerDetail> getSeriesDetail(Long userId, Long seriesId) {
@@ -496,6 +613,34 @@ public class EpisodeService {
         }
         String normalized = watchStatus.trim().toUpperCase(Locale.ROOT);
         return VALID_WATCH_STATUSES.contains(normalized) ? normalized : "WATCHING";
+    }
+
+    private void applyPaceFeasibilityWarning(BingePaceStats stats, int remainingMinutes, double minutesPerDay) {
+        if (minutesPerDay > MINUTES_PER_DAY_LIMIT) {
+            long minDays = Math.max(1L, (long) Math.ceil(remainingMinutes / MINUTES_PER_DAY_LIMIT));
+            stats.setUnrealisticPace(true);
+            stats.setPaceWarningMessage("Exceeds 24h/day — needs at least " + minDays + (minDays == 1L ? " day" : " days"));
+        } else {
+            stats.setUnrealisticPace(false);
+            stats.setPaceWarningMessage(null);
+        }
+    }
+
+    private boolean matchesBrowseQuery(MediaItem series, String lowerNeedle) {
+        if (series == null || lowerNeedle == null || lowerNeedle.isEmpty()) {
+            return true;
+        }
+        if (containsIgnoreCase(series.getTitle(), lowerNeedle)
+                || containsIgnoreCase(series.getGenre(), lowerNeedle)
+                || containsIgnoreCase(series.getVibeTags(), lowerNeedle)) {
+            return true;
+        }
+        return series.getReleaseYear() != null
+                && String.valueOf(series.getReleaseYear()).contains(lowerNeedle);
+    }
+
+    private boolean containsIgnoreCase(String value, String lowerNeedle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerNeedle);
     }
 
     private String formatDuration(int minutes) {

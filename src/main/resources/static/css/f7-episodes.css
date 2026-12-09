@@ -251,6 +251,11 @@
 }
 
 .f7-pace-badge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
     font-size: 0.78rem;
     font-weight: 600;
     padding: 0.38rem 0.62rem;
@@ -272,6 +277,25 @@
     color: var(--cc-safe);
 }
 
+.f7-pace-badge.is-unrealistic {
+    background: var(--cc-warning-soft);
+    border-color: var(--cc-warning-border);
+    color: var(--cc-warning);
+}
+
+.f7-pace-alert-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.42rem;
+    border-radius: var(--cc-radius-pill);
+    background: rgba(251, 191, 36, 0.18);
+    border: 1px solid var(--cc-warning-border);
+    color: var(--cc-warning);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
 .f7-card-actions {
     margin-top: auto;
     padding-top: 0.3rem;
@@ -281,7 +305,49 @@
     align-items: center;
 }
 
-/* Browse & Start Tracking: Dense 2:3 Poster Grid */
+/* Browse & Start Tracking: Search Toolbar, Dense 2:3 Poster Grid & Pagination */
+.f7-browse-toolbar {
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+}
+
+.f7-browse-search-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    flex: 1 1 320px;
+    justify-content: flex-end;
+}
+
+.f7-search-wrap {
+    position: relative;
+    flex: 1 1 220px;
+    max-width: 320px;
+}
+
+.f7-search-icon {
+    position: absolute;
+    left: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--cc-text-muted);
+    pointer-events: none;
+}
+
+.f7-search-input {
+    padding: 0.42rem 0.72rem 0.42rem 2.1rem;
+    font-size: 0.84rem;
+}
+
+.f7-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+}
+
 .f7-untracked-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
@@ -340,9 +406,42 @@
     color: var(--cc-warning);
 }
 
+.f7-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.35rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--cc-border);
+}
+
+.f7-pagination-meta {
+    font-size: 0.8rem;
+    color: var(--cc-text-secondary);
+}
+
+.f7-page-disabled {
+    opacity: 0.42;
+    pointer-events: none;
+}
+
 /* Detail Page: Breadcrumb & Atmospheric Split Hero */
 .f7-breadcrumb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
     margin-bottom: 1rem;
+}
+
+.f7-cross-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
 }
 
 .f7-back-link {
@@ -436,6 +535,27 @@
 .f7-kpi-card.is-completed {
     border-color: var(--cc-safe-border);
     background: var(--cc-safe-soft);
+}
+
+.f7-kpi-card.is-unrealistic {
+    border-color: var(--cc-warning-border);
+    background: var(--cc-warning-soft);
+}
+
+.f7-pace-warning {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--cc-warning);
+    margin-top: 0.1rem;
+}
+
+.f7-pace-warning svg {
+    flex-shrink: 0;
+    margin-top: 0.12rem;
 }
 
 .f7-kpi-label {
@@ -712,6 +832,27 @@
     font-variant-numeric: tabular-nums;
     font-size: 0.78rem;
     color: var(--cc-text-muted);
+}
+
+.f7-ep-rate-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.32rem 0.62rem;
+    border-radius: var(--cc-radius-sm);
+    border: 1px solid var(--cc-border);
+    background: transparent;
+    color: var(--cc-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.16s var(--cc-ease), border-color 0.16s var(--cc-ease), color 0.16s var(--cc-ease);
+}
+
+.f7-ep-rate-link:hover {
+    background: var(--cc-accent-soft);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-text);
 }
 
 .f7-check-btn {

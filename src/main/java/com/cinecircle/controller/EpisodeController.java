@@ -48,15 +48,26 @@ public class EpisodeController {
 
     @GetMapping
     public String dashboard(@RequestParam(defaultValue = "ALL") String status,
+                            @RequestParam(required = false) String q,
+                            @RequestParam(defaultValue = "1") int page,
                             Principal principal,
                             Model model) {
         User currentUser = resolveCurrentUser(principal);
-        DashboardViewData dashboard = episodeService.getDashboardData(currentUser.getId(), status);
+        DashboardViewData dashboard = episodeService.getDashboardData(currentUser.getId(), status, q, page);
 
         model.addAttribute("trackedSeries", dashboard.getTrackedSeries());
         model.addAttribute("untrackedSeries", dashboard.getUntrackedSeries());
         model.addAttribute("activeStatus", dashboard.getActiveStatus());
         model.addAttribute("statusCounts", dashboard.getStatusCounts());
+        model.addAttribute("browseQuery", dashboard.getBrowseQuery());
+        model.addAttribute("totalUntrackedCount", dashboard.getTotalUntrackedCount());
+        model.addAttribute("filteredUntrackedCount", dashboard.getFilteredUntrackedCount());
+        model.addAttribute("currentPage", dashboard.getCurrentPage());
+        model.addAttribute("totalPages", dashboard.getTotalPages());
+        model.addAttribute("showingFrom", dashboard.getShowingFrom());
+        model.addAttribute("showingTo", dashboard.getShowingTo());
+        model.addAttribute("hasPreviousPage", dashboard.isHasPreviousPage());
+        model.addAttribute("hasNextPage", dashboard.isHasNextPage());
         return "episodes/dashboard";
     }
 

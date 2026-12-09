@@ -32,12 +32,12 @@
         </div>
 
         <ul class="nav-links">
-            <li><a th:href="@{/catalog}">Catalog</a></li>
+            <li><a th:href="@{/platforms}">Where to Watch</a></li>
             <li><a th:href="@{/tonights-pick}">Tonight's Pick</a></li>
             <li><a th:href="@{/watchlist}">Watchlist</a></li>
-            <li><a th:href="@{/lobby}">Group Lobby</a></li>
-            <li><a th:href="@{/clubs}">Clubs</a></li>
-            <li><a th:href="@{/watch-wrapped}">Watch-Wrapped</a></li>
+            <li><a th:href="@{/episodes}">Episodes</a></li>
+            <li><a th:href="@{/reviews}">Reviews</a></li>
+            <li><a th:href="@{/tmdb/search}">TMDB Search</a></li>
         </ul>
 
         <div class="nav-auth">
@@ -111,7 +111,12 @@
                             <span class="cc-sidebar-pill">Live</span>
                         </a>
                     </li>
-                    <li><a th:href="@{/watchlist}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Smart Watchlist</span></a></li>
+                    <li>
+                        <a th:href="@{/watchlist}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Smart Watchlist</span>
+                            <span class="cc-sidebar-pill">Live</span>
+                        </a>
+                    </li>
                     <li><a th:href="@{/franchises}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Franchise Guides</span></a></li>
                 </ul>
             </details>
