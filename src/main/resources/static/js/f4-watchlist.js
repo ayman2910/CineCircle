@@ -62,8 +62,9 @@
                 });
 
                 if (catalogCountEl) {
-                    var countSuffix = catalogCountEl.getAttribute("data-count-suffix") || "picks shown";
-                    catalogCountEl.textContent = visible + " " + countSuffix;
+                    var singularSuffix = catalogCountEl.getAttribute("data-singular-suffix") || "pick shown";
+                    var pluralSuffix = catalogCountEl.getAttribute("data-plural-suffix") || "picks shown";
+                    catalogCountEl.textContent = visible + " " + (visible === 1 ? singularSuffix : pluralSuffix);
                 }
                 if (clientEmptyEl) {
                     clientEmptyEl.hidden = visible > 0;

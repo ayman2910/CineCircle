@@ -425,23 +425,27 @@
 
                         <!-- Streaming Plans & Reason Chips -->
                         <div class="f4-chips-stack">
-                            <div class="f4-platform-row" th:if="${!#lists.isEmpty(item.availabilities)}">
+                            <div class="f4-platform-row" th:if="${!#lists.isEmpty(item.displayedAvailabilities)}">
                                 <span class="f4-platform-chip"
-                                      th:each="sa : ${item.availabilities}"
-                                      th:classappend="${sa.ownedByUser} ? ' is-owned' : ''">
+                                      th:each="sa : ${item.displayedAvailabilities}"
+                                      th:classappend="${(sa.ownedByUser and #strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION')) or #strings.equalsIgnoreCase(sa.accessType, 'FREE')} ? ' is-owned' : ''">
                                     <span class="f4-platform-name" th:text="${sa.platformName}">Netflix</span>
                                     <span class="f4-platform-access cc-mono"
-                                          th:text="${sa.accessType == 'FREE' ? 'Free' : (sa.accessType == 'SUBSCRIPTION' ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : sa.accessType))}">
+                                          th:text="${#strings.equalsIgnoreCase(sa.accessType, 'FREE') ? 'Free' : (#strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION') ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
                                         Included
                                     </span>
                                 </span>
+                                <a th:if="${item.extraAvailabilityCount > 0 and item.platformDetailUrl != null}"
+                                   th:href="${item.platformDetailUrl}"
+                                   class="f4-platform-more cc-mono"
+                                   th:text="'+' + ${item.extraAvailabilityCount} + ' more'">+2 more</a>
                             </div>
 
                             <div class="f4-reasons-row" th:if="${!#lists.isEmpty(item.priorityReasons)}">
                                 <span class="f4-reason-chip"
                                       th:each="reason : ${item.priorityReasons}"
                                       th:if="${reason != 'Watched — Remove?'}"
-                                      th:classappend="${reason == 'Trending in Circle' ? 'is-accent' : (((#strings.startsWith(reason, 'On ') and !#strings.contains(reason, '(unowned)')) or #strings.startsWith(reason, 'Free on')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
+                                      th:classappend="${reason == 'Trending in Circle' ? 'is-accent' : ((#strings.startsWith(reason, 'Included on ') or #strings.startsWith(reason, 'Free on ')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
                                       th:text="${reason}">
                                     Trending in Circle
                                 </span>
@@ -538,8 +542,12 @@
                         <h2 id="f4-add-heading" class="cc-section-title">Add Titles to Watchlist</h2>
                         <span id="f4CatalogVisibleCount"
                               class="cc-badge cc-mono"
-                              th:attr="data-count-suffix=${#strings.isEmpty(addQuery) ? 'picks shown' : 'matches'}"
-                              th:text="${(catalogOptions != null ? #lists.size(catalogOptions) : 0) + (#strings.isEmpty(addQuery) ? ' picks shown' : ' matches')}">
+                              th:with="optCount=${catalogOptions != null ? #lists.size(catalogOptions) : 0},
+                                       singularSuffix=${#strings.isEmpty(addQuery) ? 'pick shown' : 'match'},
+                                       pluralSuffix=${#strings.isEmpty(addQuery) ? 'picks shown' : 'matches'}"
+                              th:attr="data-singular-suffix=${singularSuffix},
+                                       data-plural-suffix=${pluralSuffix}"
+                              th:text="${optCount + ' ' + (optCount == 1 ? singularSuffix : pluralSuffix)}">
                             0 picks shown
                         </span>
                     </div>

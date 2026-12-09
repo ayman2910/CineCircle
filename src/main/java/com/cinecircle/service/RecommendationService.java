@@ -16,6 +16,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -491,9 +492,7 @@ public class RecommendationService {
     private PlatformEvaluation evaluatePlatformAvailability(List<StreamingAvailability> rawAvailabilities,
                                                             Set<String> ownedPlatforms,
                                                             boolean userHasSubscriptions) {
-        List<StreamingAvailability> availabilities = rawAvailabilities != null
-                ? new ArrayList<>(rawAvailabilities)
-                : new ArrayList<>();
+        List<StreamingAvailability> availabilities = deduplicateAvailabilities(rawAvailabilities);
         List<StreamingAvailability> ownedList = new ArrayList<>();
 
         boolean hasOwnedSubOrFree = false;
@@ -514,6 +513,7 @@ public class RecommendationService {
             String access = sa.getAccessType() != null
                     ? sa.getAccessType().trim().toUpperCase(Locale.ROOT)
                     : "";
+            sa.setAccessType(access);
 
             if (owned) {
                 ownedList.add(sa);
@@ -550,6 +550,9 @@ public class RecommendationService {
                 }
             }
         }
+
+        availabilities.sort(buildAvailabilityComparator());
+        ownedList.sort(buildAvailabilityComparator());
 
         double unitScore;
         if (userHasSubscriptions) {
@@ -590,6 +593,71 @@ public class RecommendationService {
                 primaryFreePlatform,
                 cheapestPaidPrice
         );
+    }
+
+    private List<StreamingAvailability> deduplicateAvailabilities(List<StreamingAvailability> rawAvailabilities) {
+        if (rawAvailabilities == null || rawAvailabilities.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, StreamingAvailability> byKey = new LinkedHashMap<>();
+        for (StreamingAvailability sa : rawAvailabilities) {
+            if (sa == null) {
+                continue;
+            }
+            String platform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
+            String access = sa.getAccessType() != null ? sa.getAccessType().trim().toUpperCase(Locale.ROOT) : "";
+            if (platform.isEmpty() || access.isEmpty()) {
+                continue;
+            }
+            String key = platform.toLowerCase(Locale.ROOT) + "|" + access;
+            StreamingAvailability existing = byKey.get(key);
+            if (existing == null || isBetterDuplicate(sa, existing)) {
+                byKey.put(key, sa);
+            }
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    private boolean isBetterDuplicate(StreamingAvailability candidate, StreamingAvailability existing) {
+        BigDecimal candidatePrice = candidate.getPrice();
+        BigDecimal existingPrice = existing.getPrice();
+        if (candidatePrice != null && existingPrice == null) {
+            return true;
+        }
+        if (candidatePrice != null && existingPrice != null) {
+            return candidatePrice.compareTo(existingPrice) < 0;
+        }
+        return false;
+    }
+
+    private Comparator<StreamingAvailability> buildAvailabilityComparator() {
+        return Comparator.comparingInt(RecommendationService::availabilityDisplayPriority)
+                .thenComparing(StreamingAvailability::getPrice, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(
+                        sa -> sa.getPlatformName() != null ? sa.getPlatformName().trim() : "",
+                        String.CASE_INSENSITIVE_ORDER
+                );
+    }
+
+    private static int availabilityDisplayPriority(StreamingAvailability sa) {
+        String access = sa.getAccessType() != null ? sa.getAccessType().trim().toUpperCase(Locale.ROOT) : "";
+        boolean owned = sa.isOwnedByUser();
+        if (owned && ("SUBSCRIPTION".equals(access) || "FREE".equals(access))) {
+            return 1;
+        }
+        if ("FREE".equals(access)) {
+            return 2;
+        }
+        if (owned && ("RENT".equals(access) || "BUY".equals(access))) {
+            return 3;
+        }
+        if ("RENT".equals(access) || "BUY".equals(access)) {
+            return 4;
+        }
+        if ("SUBSCRIPTION".equals(access)) {
+            return 5;
+        }
+        return 6;
     }
 
     private TasteEvaluation evaluateTasteAffinity(boolean personalized,

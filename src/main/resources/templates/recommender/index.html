@@ -90,7 +90,9 @@
             <h2 id="f3-picker-heading" class="f3-sr-only">Tonight's Pick Filters</h2>
 
             <form th:action="@{/tonights-pick}" method="get" id="f3PickerForm" class="f3-picker-form">
-                <div class="f3-mood-row" role="group" aria-labelledby="f3-mood-group-label">
+                <div class="f3-mood-row" role="group" aria-labelledby="f3-mood-group-label"
+                     th:with="hasOverflow=${moodOptions != null and moodOptions.hasOverflowOptions()},
+                              overflowExpanded=${moodOptions != null and moodOptions.isActiveInOverflow(activeMood)}">
                     <div class="f3-group-head">
                         <span id="f3-mood-group-label" class="f3-field-label">Mood &amp; Vibe</span>
                         <span class="f3-field-hint"
@@ -108,7 +110,7 @@
                         </label>
 
                         <label class="f3-mood-pill"
-                               th:each="opt : ${moodOptions != null ? moodOptions.vibeOptions : null}">
+                               th:each="opt : ${moodOptions != null ? moodOptions.primaryVibeOptions : null}">
                             <input type="radio"
                                    name="mood"
                                    th:value="${opt.label}"
@@ -119,21 +121,64 @@
                             </span>
                         </label>
 
-                        <span class="f3-mood-sep"
-                              th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.vibeOptions) and !#lists.isEmpty(moodOptions.genreOptions)}"
-                              aria-hidden="true">Genres</span>
-
-                        <label class="f3-mood-pill is-genre"
-                               th:each="gOpt : ${moodOptions != null ? moodOptions.genreOptions : null}">
-                            <input type="radio"
-                                   name="mood"
-                                   th:value="${gOpt.label}"
-                                   th:checked="${#strings.equalsIgnoreCase(activeMood, gOpt.label)}">
-                            <span class="f3-mood-pill-face">
-                                <span th:text="${gOpt.label}">Thriller</span>
-                                <span class="f3-mood-count cc-mono" th:text="${gOpt.titleCount}">2</span>
+                        <button type="button"
+                                id="f3MoodToggleBtn"
+                                class="f3-mood-toggle"
+                                th:if="${hasOverflow}"
+                                th:classappend="${overflowExpanded} ? ' is-open' : ''"
+                                th:attr="aria-expanded=${overflowExpanded},
+                                         data-expand-label=${moodOptions.overflowToggleLabel},
+                                         data-collapse-label='Show Fewer'"
+                                aria-controls="f3MoodOverflow">
+                            <span class="f3-mood-toggle-label"
+                                  th:text="${overflowExpanded ? 'Show Fewer' : moodOptions.overflowToggleLabel}">
+                                Genres &amp; More Vibes (+28)
                             </span>
-                        </label>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div id="f3MoodOverflow"
+                         class="f3-mood-overflow"
+                         th:if="${hasOverflow}"
+                         th:hidden="${!overflowExpanded}">
+                        <div class="f3-mood-subgroup"
+                             th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.genreOptions)}">
+                            <span class="f3-subhead">Genres</span>
+                            <div class="f3-mood-pills">
+                                <label class="f3-mood-pill is-genre"
+                                       th:each="gOpt : ${moodOptions.genreOptions}">
+                                    <input type="radio"
+                                           name="mood"
+                                           th:value="${gOpt.label}"
+                                           th:checked="${#strings.equalsIgnoreCase(activeMood, gOpt.label)}">
+                                    <span class="f3-mood-pill-face">
+                                        <span th:text="${gOpt.label}">Thriller</span>
+                                        <span class="f3-mood-count cc-mono" th:text="${gOpt.titleCount}">2</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="f3-mood-subgroup"
+                             th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.moreVibeOptions)}">
+                            <span class="f3-subhead">More Vibes</span>
+                            <div class="f3-mood-pills">
+                                <label class="f3-mood-pill"
+                                       th:each="mOpt : ${moodOptions.moreVibeOptions}">
+                                    <input type="radio"
+                                           name="mood"
+                                           th:value="${mOpt.label}"
+                                           th:checked="${#strings.equalsIgnoreCase(activeMood, mOpt.label)}">
+                                    <span class="f3-mood-pill-face">
+                                        <span th:text="${mOpt.label}">Psychological</span>
+                                        <span class="f3-mood-count cc-mono" th:text="${mOpt.titleCount}">1</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -392,10 +437,10 @@
                             <div class="f3-platform-chips">
                                 <span class="f3-platform-chip"
                                       th:each="sa : ${pick.availabilities}"
-                                      th:classappend="${sa.ownedByUser} ? ' is-owned' : ''">
+                                      th:classappend="${(sa.ownedByUser and #strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION')) or #strings.equalsIgnoreCase(sa.accessType, 'FREE')} ? ' is-owned' : ''">
                                     <span class="f3-platform-name" th:text="${sa.platformName}">Netflix</span>
                                     <span class="f3-platform-price cc-mono"
-                                          th:text="${sa.accessType == 'FREE' ? 'Free' : (sa.accessType == 'SUBSCRIPTION' ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : sa.accessType))}">
+                                          th:text="${#strings.equalsIgnoreCase(sa.accessType, 'FREE') ? 'Free' : (#strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION') ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
                                         Included
                                     </span>
                                 </span>

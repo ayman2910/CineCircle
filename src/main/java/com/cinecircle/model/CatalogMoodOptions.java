@@ -9,6 +9,8 @@ import java.util.List;
  */
 public class CatalogMoodOptions {
 
+    public static final int PRIMARY_VIBE_LIMIT = 8;
+
     private List<MoodOption> vibeOptions = new ArrayList<>();
     private List<MoodOption> genreOptions = new ArrayList<>();
 
@@ -29,6 +31,67 @@ public class CatalogMoodOptions {
 
     public void setGenreOptions(List<MoodOption> genreOptions) {
         this.genreOptions = genreOptions != null ? genreOptions : new ArrayList<>();
+    }
+
+    public List<MoodOption> getPrimaryVibeOptions() {
+        if (vibeOptions == null || vibeOptions.isEmpty()) {
+            return List.of();
+        }
+        int end = Math.min(PRIMARY_VIBE_LIMIT, vibeOptions.size());
+        return vibeOptions.subList(0, end);
+    }
+
+    public List<MoodOption> getMoreVibeOptions() {
+        if (vibeOptions == null || vibeOptions.size() <= PRIMARY_VIBE_LIMIT) {
+            return List.of();
+        }
+        return vibeOptions.subList(PRIMARY_VIBE_LIMIT, vibeOptions.size());
+    }
+
+    public boolean hasOverflowOptions() {
+        return !getMoreVibeOptions().isEmpty() || (genreOptions != null && !genreOptions.isEmpty());
+    }
+
+    public int getOverflowOptionCount() {
+        int moreVibes = getMoreVibeOptions().size();
+        int genres = genreOptions != null ? genreOptions.size() : 0;
+        return moreVibes + genres;
+    }
+
+    public String getOverflowToggleLabel() {
+        int moreVibes = getMoreVibeOptions().size();
+        int genres = genreOptions != null ? genreOptions.size() : 0;
+        int total = moreVibes + genres;
+        if (moreVibes > 0 && genres > 0) {
+            return "Genres & More Vibes (+" + total + ")";
+        }
+        if (genres > 0) {
+            return "Genres (+" + genres + ")";
+        }
+        if (moreVibes > 0) {
+            return "More Vibes (+" + moreVibes + ")";
+        }
+        return "";
+    }
+
+    public boolean isActiveInOverflow(String activeMood) {
+        if (activeMood == null || activeMood.isBlank()) {
+            return false;
+        }
+        String trimmed = activeMood.trim();
+        for (MoodOption opt : getMoreVibeOptions()) {
+            if (opt != null && opt.getLabel() != null && opt.getLabel().equalsIgnoreCase(trimmed)) {
+                return true;
+            }
+        }
+        if (genreOptions != null) {
+            for (MoodOption opt : genreOptions) {
+                if (opt != null && opt.getLabel() != null && opt.getLabel().equalsIgnoreCase(trimmed)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public List<String> getVibeLabels() {
