@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${guide.franchiseName} + ' — CineCircle'">Franchise guide — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f5-franchises.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f5-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" role="status">
+            <span th:text="${successMessage}">Saved.</span>
+        </div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" role="status">
+            <span th:text="${warningMessage}">Notice.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <a th:href="@{/franchises}" class="f5-back-link">&larr; All franchise guides</a>
+
+        <header class="cc-page-header f5-header">
+            <div>
+                <h1 th:text="${guide.franchiseName}">Franchise</h1>
+                <p class="cc-page-subtitle"
+                   th:if="${guide.description != null and !#strings.isEmpty(guide.description)}"
+                   th:text="${guide.description}">Description</p>
+                <p class="cc-page-subtitle"
+                   th:if="${guide.description == null or #strings.isEmpty(guide.description)}">
+                    Two viewing orders for the same saga.
+                </p>
+            </div>
+            <div class="f5-guide-actions">
+                <a th:href="@{/franchises/{id}/edit(id=${guide.id})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">Edit details</a>
+                <form th:action="@{/franchises/{id}/delete(id=${guide.id})}" method="post">
+                    <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete guide</button>
+                </form>
+            </div>
+        </header>
+
+        <section class="cc-panel f5-progress-panel" aria-label="Your progress">
+            <div class="f5-progress-head">
+                <span class="cc-mono"
+                      th:text="${guide.watchedCount} + ' of ' + ${guide.itemCount} + ' watched'">0 of 0 watched</span>
+                <span class="cc-mono f5-progress-pct" th:text="${percent} + '%'">0%</span>
+            </div>
+            <progress class="f5-progress" th:value="${percent}" max="100"></progress>
+        </section>
+
+        <div class="cc-toolbar">
+            <div class="f5-order-toggle" role="group" aria-label="Watch order">
+                <a th:href="@{/franchises/{id}(id=${guide.id}, order='release')}"
+                   class="f5-order-link"
+                   th:classappend="${chronological} ? '' : ' is-active'">Release order</a>
+                <a th:href="@{/franchises/{id}(id=${guide.id}, order='chronological')}"
+                   class="f5-order-link"
+                   th:classappend="${chronological} ? ' is-active' : ''">Story order</a>
+            </div>
+            <span class="f5-count-line">
+                <span class="cc-mono" th:text="${#lists.size(items)}">0</span> titles
+            </span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(items)}" class="cc-empty-state">
+            <h3>This guide has no titles yet</h3>
+            <p>Add catalog ids below. Each new title goes to the end of both orders.</p>
+        </div>
+
+        <section th:unless="${#lists.isEmpty(items)}" class="cc-panel f5-item-panel" aria-label="Titles in this guide">
+            <ol class="f5-item-list">
+                <li class="f5-item-row" th:each="item : ${items}">
+                    <span class="f5-item-pos cc-mono"
+                          th:text="${chronological ? item.chronologicalOrder : item.releaseOrder}">1</span>
+
+                    <div class="f5-item-main">
+                        <a class="f5-item-title"
+                           th:href="@{/reviews/media/{mediaId}(mediaId=${item.media.id})}"
+                           th:text="${item.media.title}">Title</a>
+                        <p class="f5-item-meta">
+                            <span th:text="${item.media.mediaType}">movie</span>
+                            <span class="f5-meta-dot" aria-hidden="true">·</span>
+                            <span th:text="${item.media.releaseYear != null ? item.media.releaseYear : '—'}">2020</span>
+                            <span class="f5-meta-dot" aria-hidden="true">·</span>
+                            <span th:text="${chronological ? 'release ' + item.releaseOrder : 'story ' + item.chronologicalOrder}">release 1</span>
+                        </p>
+                    </div>
+
+                    <div class="f5-item-side">
+                        <span class="cc-badge cc-badge-safe f5-watched" th:if="${item.watchedByUser}">Watched</span>
+
+                        <div class="f5-item-actions">
+                            <form th:action="@{/franchises/{id}/order(id=${guide.id})}" method="post" class="f5-inline-form">
+                                <input type="hidden" name="itemId" th:value="${item.id}">
+                                <input type="hidden" name="direction" value="up">
+                                <input type="hidden" name="order" th:value="${orderParam}">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Up</button>
+                            </form>
+                            <form th:action="@{/franchises/{id}/order(id=${guide.id})}" method="post" class="f5-inline-form">
+                                <input type="hidden" name="itemId" th:value="${item.id}">
+                                <input type="hidden" name="direction" value="down">
+                                <input type="hidden" name="order" th:value="${orderParam}">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Down</button>
+                            </form>
+                            <form th:action="@{/franchises/{id}/items/{itemId}/delete(id=${guide.id}, itemId=${item.id})}" method="post" class="f5-inline-form">
+                                <input type="hidden" name="order" th:value="${orderParam}">
+                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Remove</button>
+                            </form>
+                        </div>
+                    </div>
+                </li>
+            </ol>
+        </section>
+
+        <section class="cc-panel" aria-labelledby="f5-add-heading">
+            <h2 id="f5-add-heading" class="cc-section-title">Add titles</h2>
+            <p class="f5-help">
+                Type one or more catalog ids, separated by commas. You can find ids on the
+                <a th:href="@{/reviews}">Reviews</a> page or on the TMDB search page.
+            </p>
+            <form th:action="@{/franchises/{id}/items(id=${guide.id})}" method="post" class="f5-add-form">
+                <input type="hidden" name="order" th:value="${orderParam}">
+                <label class="f5-label" for="mediaIds">Catalog ids</label>
+                <input class="cc-input" id="mediaIds" name="mediaIds" type="text"
+                       placeholder="12, 15, 21" autocomplete="off">
+                <button type="submit" class="cc-btn cc-btn-primary">Add titles</button>
+            </form>
+        </section>
+    </main>
+</body>
+</html>
