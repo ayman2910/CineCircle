@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log a watch — Watch Diary | CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f8-diary.css}">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<main class="cc-page f8-page">
+    <a th:href="@{/diary}" class="f8-back">&larr; Back to the diary</a>
+
+    <div th:if="${errorMessage}" class="cc-flash cc-flash-error" role="alert" th:text="${errorMessage}"></div>
+
+    <header class="cc-page-header f8-header">
+        <div class="f8-header-copy">
+            <h1>Log a watch</h1>
+            <p class="cc-page-subtitle">
+                Pick a title, the date and the five scores. Tick the rewatch box to add a new
+                entry for a title you have already logged.
+            </p>
+        </div>
+    </header>
+
+    <form th:action="@{/diary}" method="post" class="cc-panel f8-form">
+        <div class="cc-field">
+            <label for="f8Media">Title</label>
+            <select id="f8Media" name="mediaId" class="cc-select" required>
+                <option value="">Choose a title from the catalog</option>
+                <option th:each="item : ${catalog}"
+                        th:value="${item.id}"
+                        th:selected="${selectedMediaId != null and selectedMediaId == item.id}"
+                        th:text="${item.title + (item.releaseYear != null ? ' (' + item.releaseYear + ')' : '') + ' — ' + item.mediaType}">
+                    Title (2020) — MOVIE
+                </option>
+            </select>
+        </div>
+
+        <div class="f8-form-row">
+            <div class="cc-field">
+                <label for="f8Date">Watch date</label>
+                <input id="f8Date"
+                       type="date"
+                       name="watchedDate"
+                       class="cc-input"
+                       th:value="${today}"
+                       th:max="${today}"
+                       required>
+            </div>
+
+            <label class="f8-check" for="f8Rewatch">
+                <input id="f8Rewatch" type="checkbox" name="isRewatch" value="true">
+                <span>
+                    This is a rewatch. It is saved as a new entry and the earlier entries stay.
+                </span>
+            </label>
+        </div>
+
+        <div class="f8-score-grid">
+            <div class="cc-field">
+                <label for="f8Story">Story &amp; pacing</label>
+                <input id="f8Story" type="number" name="storyScore" class="cc-input"
+                       min="1" max="10" step="1" value="7" required>
+            </div>
+            <div class="cc-field">
+                <label for="f8Acting">Acting</label>
+                <input id="f8Acting" type="number" name="actingScore" class="cc-input"
+                       min="1" max="10" step="1" value="7" required>
+            </div>
+            <div class="cc-field">
+                <label for="f8Visuals">Visuals</label>
+                <input id="f8Visuals" type="number" name="visualsScore" class="cc-input"
+                       min="1" max="10" step="1" value="7" required>
+            </div>
+            <div class="cc-field">
+                <label for="f8Music">Music &amp; sound</label>
+                <input id="f8Music" type="number" name="musicScore" class="cc-input"
+                       min="1" max="10" step="1" value="7" required>
+            </div>
+            <div class="cc-field">
+                <label for="f8RewatchScore">Rewatch value</label>
+                <input id="f8RewatchScore" type="number" name="rewatchScore" class="cc-input"
+                       min="1" max="10" step="1" value="7" required>
+            </div>
+        </div>
+
+        <div class="cc-field">
+            <label for="f8Note">Note (optional)</label>
+            <textarea id="f8Note"
+                      name="reviewText"
+                      rows="4"
+                      maxlength="2000"
+                      class="cc-input f8-textarea"
+                      placeholder="What did you think this time?"></textarea>
+        </div>
+
+        <div class="f8-form-actions">
+            <button type="submit" class="cc-btn cc-btn-primary">Save entry</button>
+            <a th:href="@{/diary}" class="cc-btn cc-btn-ghost">Cancel</a>
+        </div>
+    </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${media.title} + ' — Watch history | CineCircle'">Watch history — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f8-diary.css}">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<main class="cc-page f8-page">
+    <a th:href="@{/diary}" class="f8-back">&larr; Back to the diary</a>
+
+    <div th:if="${successMessage}" class="cc-flash cc-flash-success" role="status" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}" class="cc-flash cc-flash-error" role="alert" th:text="${errorMessage}"></div>
+
+    <header class="f8-title-head">
+        <div class="cc-poster-frame f8-title-poster">
+            <img th:if="${posterUrl != null}"
+                 th:src="${posterUrl}"
+                 th:alt="${media.title}"
+                 loading="lazy"
+                 decoding="async"
+                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+            <div class="cc-poster-fallback"
+                 th:style="${posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                <span class="cc-poster-initials"
+                      th:text="${#strings.isEmpty(media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(media.title, 0, #strings.length(media.title) >= 2 ? 2 : 1))}">CC</span>
+                <span class="cc-poster-fallback-type" th:text="${media.mediaType}">MOVIE</span>
+                <span class="cc-poster-fallback-title" th:text="${media.title}">Title</span>
+            </div>
+        </div>
+
+        <div class="f8-title-copy">
+            <h1 th:text="${media.title}">Title</h1>
+            <p class="cc-page-subtitle f8-title-meta">
+                <span class="cc-mono" th:if="${media.releaseYear != null}" th:text="${media.releaseYear}">2020</span>
+                <span th:if="${media.releaseYear != null}"> &bull; </span>
+                <span class="cc-mono" th:text="${media.mediaType}">MOVIE</span>
+                <span th:if="${media.genre != null and !#strings.isEmpty(media.genre)}">
+                    &bull; <span th:text="${media.genre}">Thriller</span>
+                </span>
+            </p>
+            <p class="f8-title-counts">
+                <span class="cc-badge cc-mono" th:text="${entryCount} + ' entries'">3 entries</span>
+                <span class="cc-badge cc-badge-accent cc-mono" th:if="${rewatchCount > 0}"
+                      th:text="${rewatchCount} + ' rewatches'">1 rewatches</span>
+            </p>
+            <div class="f8-title-actions">
+                <a th:href="@{/diary/new(mediaId=${media.id})}" class="cc-btn cc-btn-primary"
+                   th:text="${entryCount > 0 ? 'Log a rewatch' : 'Log the first watch'}">Log a rewatch</a>
+            </div>
+        </div>
+    </header>
+
+    <section class="cc-panel f8-delta-panel" aria-labelledby="f8DeltaHeading">
+        <div class="f8-delta-value cc-mono"
+             th:classappend="${delta != null and delta < 0} ? ' is-down' : (delta != null and delta > 0 ? ' is-up' : '')"
+             th:text="${delta == null ? '—' : (delta > 0 ? '+' : '') + #numbers.formatDecimal(delta, 1, 2)}">+1.50</div>
+        <div class="f8-delta-copy">
+            <h2 id="f8DeltaHeading" class="cc-section-title">Rating change</h2>
+            <p class="f8-delta-text" th:text="${deltaText}">+1.50 since first watch</p>
+            <p class="f8-delta-sub cc-mono" th:if="${firstEntry != null}"
+               th:text="${'First watch ' + #temporals.format(firstEntry.watchedDate, 'MMM d, yyyy') + ' · ' + #numbers.formatDecimal(firstEntry.overallScore, 1, 2) + ' / 10'}">
+                First watch Dec 1, 2026 · 7.00 / 10
+            </p>
+            <p class="f8-delta-sub cc-mono" th:if="${entryCount > 1 and latestEntry != null}"
+               th:text="${(latestEntry.rewatch ? 'Latest rewatch ' : 'Latest entry ') + #temporals.format(latestEntry.watchedDate, 'MMM d, yyyy') + ' · ' + #numbers.formatDecimal(latestEntry.overallScore, 1, 2) + ' / 10'}">
+                Latest entry Dec 8, 2026 · 8.50 / 10
+            </p>
+        </div>
+    </section>
+
+    <section class="cc-panel f8-history-panel" aria-labelledby="f8HistoryHeading">
+        <div class="f8-section-head">
+            <h2 id="f8HistoryHeading" class="cc-section-title">Full watch history</h2>
+        </div>
+
+        <div th:if="${#lists.isEmpty(entries)}" class="cc-empty-state f8-empty">
+            <h3>No watches logged for this title</h3>
+            <p>The diary keeps every watch and rewatch of this title here.</p>
+            <a th:href="@{/diary/new(mediaId=${media.id})}" class="cc-btn cc-btn-primary cc-btn-sm">
+                Log the first watch
+            </a>
+        </div>
+
+        <div class="f8-table-wrap" th:if="${!#lists.isEmpty(entries)}">
+            <table class="f8-table">
+                <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Overall</th>
+                    <th scope="col">Story</th>
+                    <th scope="col">Acting</th>
+                    <th scope="col">Visuals</th>
+                    <th scope="col">Music</th>
+                    <th scope="col">Rewatch value</th>
+                    <th scope="col">Note</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="entry : ${entries}">
+                    <td class="cc-mono" th:text="${#temporals.format(entry.watchedDate, 'MMM d, yyyy')}">
+                        Dec 1, 2026
+                    </td>
+                    <td>
+                        <span class="cc-badge cc-badge-accent" th:if="${entry.rewatch}">Rewatch</span>
+                        <span class="cc-badge" th:unless="${entry.rewatch}">First watch</span>
+                    </td>
+                    <td class="cc-mono f8-cell-strong"
+                        th:text="${#numbers.formatDecimal(entry.overallScore, 1, 2)}">8.50</td>
+                    <td class="cc-mono" th:text="${entry.storyScore}">8</td>
+                    <td class="cc-mono" th:text="${entry.actingScore}">8</td>
+                    <td class="cc-mono" th:text="${entry.visualsScore}">8</td>
+                    <td class="cc-mono" th:text="${entry.musicScore}">8</td>
+                    <td class="cc-mono" th:text="${entry.rewatchScore}">8</td>
+                    <td class="f8-note">
+                        <span th:if="${entry.reviewText != null and !#strings.isEmpty(entry.reviewText)}"
+                              th:text="${entry.reviewText}">Note text</span>
+                        <span class="f8-note-empty" th:if="${entry.reviewText == null or #strings.isEmpty(entry.reviewText)}">
+                            No note
+                        </span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>
