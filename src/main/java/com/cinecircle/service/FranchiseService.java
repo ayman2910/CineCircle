@@ -61,8 +61,12 @@ public class FranchiseService {
      * rule in one place and does not depend on the SQL.
      */
     public List<FranchiseGuide> listGuides(Long userId) {
-        List<FranchiseGuide> guides = franchiseRepository.findAllGuides(userId);
+        // Work on a copy so the repository's list keeps its own order.
+        List<FranchiseGuide> guides = new ArrayList<>(franchiseRepository.findAllGuides(userId));
         guides.sort(Comparator.comparing((FranchiseGuide guide) -> lowerName(guide)));
+        for (FranchiseGuide guide : guides) {
+            guide.setCompletionPercent(completionPercent(guide));
+        }
         return guides;
     }
 
@@ -115,7 +119,7 @@ public class FranchiseService {
         if (guide == null || guide.getItemCount() <= 0) {
             return 0;
         }
-        int percent = (int) Math.round(guide.getWatchedCount() * 100.0 / guide.getItemCount());
+        int percent = (int) Math.round(guide.getWatchedCount() * 100.0 / guide.getItemCount() + 1e-9);
         // Keep the value inside 0..100 even if the counts are odd.
         return Math.max(0, Math.min(100, percent));
     }

@@ -15,6 +15,8 @@ public class FranchiseGuide {
 
     private int itemCount;
     private int watchedCount;
+    /** Filled in by FranchiseService, which owns the percentage rule. */
+    private int completionPercent;
 
     public FranchiseGuide() {
     }
@@ -59,13 +61,11 @@ public class FranchiseGuide {
         this.watchedCount = watchedCount;
     }
 
-    /**
-     * Returns how much of the guide the user has finished, as a whole percentage (0 to 100).
-     */
     public int getCompletionPercent() {
-        if (itemCount == 0) {
-            return 0;
-        }
-        return (watchedCount * 100) / itemCount;
+        return completionPercent;
+    }
+
+    public void setCompletionPercent(int completionPercent) {
+        this.completionPercent = completionPercent;
     }
 }
