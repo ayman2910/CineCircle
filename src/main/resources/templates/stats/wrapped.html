@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watch-Wrapped — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f10-stats.css}">
+    <script th:src="@{/js/f10-stats.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f10-page">
+        <header class="cc-page-header f10-header">
+            <div class="f10-header-copy">
+                <h1>Watch-Wrapped</h1>
+                <p class="cc-page-subtitle">
+                    <span th:text="${currentUser.name}">CineCircle Member</span>
+                    &middot;
+                    <span th:text="${dashboard.period.label}">All-Time Wrapped</span>
+                    &middot; Personal screen-time, genre mix, and Circle taste profile.
+                </p>
+            </div>
+
+            <div class="cc-stat-strip f10-kpi-strip" aria-label="Watch-Wrapped headline metrics">
+                <div class="cc-stat-tile f10-kpi-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${dashboard.totalWatchLogs}">0</span>
+                    <span class="cc-stat-label">Watches Logged</span>
+                    <span class="f10-kpi-sub cc-mono"
+                          th:text="${dashboard.movieWatchLogs + ' movies · ' + dashboard.seriesWatchLogs + ' series'}">
+                        0 movies · 0 series
+                    </span>
+                </div>
+
+                <div class="cc-stat-tile f10-kpi-tile f10-kpi-tile-gold">
+                    <span class="cc-stat-value cc-mono" th:text="${dashboard.formattedTotalTime}">0m</span>
+                    <span class="cc-stat-label">Hours Watched</span>
+                    <span class="f10-kpi-sub" th:text="${dashboard.runtimeEquivalent}">Ready for opening credits</span>
+                    <span class="f10-kpi-sub-extra cc-mono"
+                          th:if="${dashboard.seriesProgress.totalWatchedEpisodes > 0}"
+                          th:text="'+ ' + ${dashboard.seriesProgress.formattedEpisodeTime} + ' across ' + ${dashboard.seriesProgress.totalWatchedEpisodes} + ' TV episodes'">
+                        + 3h 4m across 4 TV episodes
+                    </span>
+                </div>
+
+                <div class="cc-stat-tile f10-kpi-tile">
+                    <span class="cc-stat-value f10-kpi-value-text"
+                          th:text="${dashboard.topGenreName != null ? dashboard.topGenreName : '—'}">—</span>
+                    <span class="cc-stat-label">Top Genre</span>
+                    <span class="f10-kpi-sub cc-mono"
+                          th:text="${dashboard.uniqueTitles == 1 ? '1 unique title' : dashboard.uniqueTitles + ' unique titles'}">
+                        0 unique titles
+                    </span>
+                </div>
+
+                <div class="cc-stat-tile f10-kpi-tile">
+                    <span class="cc-stat-value cc-mono"
+                          th:text="${dashboard.userAvgOverall != null ? #numbers.formatDecimal(dashboard.userAvgOverall, 1, 2) : '—'}">—</span>
+                    <span class="cc-stat-label">Your Avg Rating</span>
+                    <span class="f10-kpi-sub cc-mono"
+                          th:classappend="${dashboard.ratingDelta != null and dashboard.ratingDelta >= 0.20 ? ' f10-delta-pos' : (dashboard.ratingDelta != null and dashboard.ratingDelta <= -0.20 ? ' f10-delta-neg' : '')}"
+                          th:text="${dashboard.ratingDelta != null ? dashboard.formattedRatingDelta + ' vs community' : 'No benchmark delta'}">
+                        No benchmark delta
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dynamic Time-Period & Year Switcher -->
+        <nav class="f10-period-bar" aria-label="Watch-Wrapped time period">
+            <a th:href="@{/watch-wrapped}"
+               class="f10-period-pill"
+               th:classappend="${dashboard.period.mode == 'all'} ? ' is-active' : ''">
+                All Time
+            </a>
+            <a th:href="@{/watch-wrapped(period='30d')}"
+               class="f10-period-pill"
+               th:classappend="${dashboard.period.mode == '30d'} ? ' is-active' : ''">
+                Last 30 Days
+            </a>
+            <a th:each="yr : ${dashboard.availableYears}"
+               th:href="@{/watch-wrapped(year=${yr})}"
+               class="f10-period-pill cc-mono"
+               th:classappend="${dashboard.period.mode == 'year' and dashboard.period.year == yr} ? ' is-active' : ''"
+               th:text="${yr}">
+                2026
+            </a>
+        </nav>
+
+        <!-- STATE A: Brand-New User (0 Lifetime Reviews) -->
+        <section th:if="${!dashboard.hasLifetimeActivity}" class="f10-empty-section" aria-label="Get started with Watch-Wrapped">
+            <div class="cc-empty-state f10-empty-hero">
+                <span class="f10-empty-icon" aria-hidden="true">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2.5" y="4" width="19" height="16" rx="2.5"></rect>
+                        <line x1="7" y1="4" x2="7" y2="20"></line>
+                        <line x1="17" y1="4" x2="17" y2="20"></line>
+                        <polygon points="10.5,9 15,12 10.5,15" fill="currentColor" stroke="none"></polygon>
+                    </svg>
+                </span>
+                <h2>Your Watch-Wrapped Awaits</h2>
+                <p>
+                    Rate a movie or log a diary watch to unlock your Cinephile Archetype, 5-category taste radar,
+                    top 3 genres, Spicy Takes against the Circle, and your collectible Projector-Gold Wrapped Ticket.
+                </p>
+                <div class="f10-empty-actions">
+                    <a th:href="@{/reviews}" class="cc-btn cc-btn-primary">Rate Your First Title</a>
+                    <a th:href="@{/diary/new}" class="cc-btn cc-btn-ghost">Log in Watch Diary</a>
+                    <a th:href="@{/}" class="cc-btn cc-btn-ghost">Browse Catalog</a>
+                </div>
+            </div>
+
+            <div class="cc-panel f10-benchmark-strip" th:if="${dashboard.communityRatedPairs > 0}">
+                <div class="f10-benchmark-copy">
+                    <h3 class="f10-panel-heading">Global Community Benchmark</h3>
+                    <p>When you publish your first 5-category review, your averages will be compared against the live Circle baseline.</p>
+                </div>
+                <div class="f10-benchmark-figures">
+                    <div class="f10-mini-stat">
+                        <span class="f10-mini-value cc-mono"
+                              th:text="${dashboard.communityAvgOverall != null ? #numbers.formatDecimal(dashboard.communityAvgOverall, 1, 2) + ' / 10' : '—'}">8.40 / 10</span>
+                        <span class="f10-mini-label">Community Avg</span>
+                    </div>
+                    <div class="f10-mini-stat">
+                        <span class="f10-mini-value cc-mono" th:text="${dashboard.communityRatedPairs}">0</span>
+                        <span class="f10-mini-label">Title Ratings</span>
+                    </div>
+                    <div class="f10-mini-stat">
+                        <span class="f10-mini-value cc-mono" th:text="${dashboard.communityReviewerCount}">0</span>
+                        <span class="f10-mini-label">Active Critics</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- STATE B: User Has Lifetime History, But 0 Watches in Selected Window -->
+        <section th:if="${dashboard.hasLifetimeActivity and !dashboard.hasPeriodActivity}"
+                 class="cc-panel f10-period-empty"
+                 aria-label="No watches in selected period">
+            <div class="f10-period-empty-copy">
+                <h2 th:text="'No watches logged in ' + ${dashboard.period.label}">No watches logged in Last 30 Days</h2>
+                <p>
+                    You have <strong class="cc-mono" th:text="${dashboard.lifetimeWatchLogs}">4</strong> lifetime watches on record.
+                    Switch back to All Time to view your full Wrapped, or log a fresh screening today.
+                </p>
+            </div>
+            <div class="f10-period-empty-actions">
+                <a th:href="@{/watch-wrapped}" class="cc-btn cc-btn-primary cc-btn-sm">Switch to All Time</a>
+                <a th:href="@{/diary/new}" class="cc-btn cc-btn-ghost cc-btn-sm">Log a Watch</a>
+            </div>
+        </section>
+
+        <!-- STATE C: Active Watch-Wrapped Dashboard -->
+        <div th:if="${dashboard.hasPeriodActivity}" class="f10-dashboard-stack">
+
+            <!-- Wrapped Persona Marquee Banner -->
+            <section class="cc-panel f10-persona-banner" aria-labelledby="f10ArchetypeHeading">
+                <div class="f10-persona-main">
+                    <div class="f10-persona-title-row">
+                        <h2 id="f10ArchetypeHeading" class="f10-archetype-title" th:text="${dashboard.archetype.title}">
+                            The Midnight Plot Detective
+                        </h2>
+                        <span class="cc-badge cc-badge-accent cc-mono" th:text="${dashboard.archetype.badgeCode}">
+                            PLOT SLEUTH
+                        </span>
+                    </div>
+                    <p class="f10-archetype-tagline" th:text="${dashboard.archetype.tagline}">
+                        You chase razor-sharp twists, airtight pacing, and every hidden background clue.
+                    </p>
+
+                    <div class="f10-persona-pills">
+                        <div class="f10-vibe-group" th:if="${!#lists.isEmpty(dashboard.highlights.topVibes)}">
+                            <span class="f10-inline-meta-label">Signature Mood Aura</span>
+                            <div class="f10-vibe-chips">
+                                <span class="f10-vibe-chip"
+                                      th:each="vibe : ${dashboard.highlights.topVibes}"
+                                      th:text="${vibe.tag}">
+                                    Comfort Watch
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="f10-night-chip" th:if="${dashboard.highlights.cinemaNight != null}">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                            </svg>
+                            <span th:text="${dashboard.highlights.cinemaNight.habitTitle}">Weekend Premiere Regular</span>
+                            <span class="f10-night-sep" aria-hidden="true">&middot;</span>
+                            <span class="cc-mono"
+                                  th:text="'Peak: ' + ${dashboard.highlights.cinemaNight.peakDayName} + ' (' + ${dashboard.highlights.cinemaNight.weekendPercent} + '% weekend)'">
+                                Peak: Saturday (80% weekend)
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="f10-persona-actions">
+                    <button type="button"
+                            class="cc-btn cc-btn-primary"
+                            data-ticket-toggle="true"
+                            aria-expanded="false"
+                            aria-controls="f10TicketModal">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+                            <path d="M13 5v2"></path>
+                            <path d="M13 17v2"></path>
+                            <path d="M13 11v2"></path>
+                        </svg>
+                        <span>View Wrapped Ticket</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Toggleable Projector-Gold Perforated Cinema Ticket Receipt -->
+            <section id="f10TicketModal" class="f10-ticket-wrap" hidden aria-label="Collectible Wrapped Cinema Ticket">
+                <div class="f10-ticket-card">
+                    <div class="f10-ticket-top">
+                        <div class="f10-ticket-brand">
+                            <span class="f10-ticket-admit cc-mono">ADMIT ONE &middot; CINECIRCLE WRAPPED</span>
+                            <h3 class="f10-ticket-archetype" th:text="${dashboard.ticketReceipt.archetypeTitle}">
+                                The Midnight Plot Detective
+                            </h3>
+                            <p class="f10-ticket-holder">
+                                <span th:text="${dashboard.ticketReceipt.holderName}">Suhaila Obdhi</span>
+                                &middot;
+                                <span th:text="${dashboard.ticketReceipt.periodLabel}">All-Time Wrapped</span>
+                            </p>
+                        </div>
+                        <div class="f10-ticket-serial-box">
+                            <span class="f10-ticket-serial-label">SERIAL</span>
+                            <span class="f10-ticket-serial cc-mono" th:text="${dashboard.ticketReceipt.serialCode}">CC-ALL-0002</span>
+                        </div>
+                    </div>
+
+                    <div class="f10-ticket-perforation" aria-hidden="true"></div>
+
+                    <dl class="f10-ticket-grid">
+                        <div class="f10-ticket-cell">
+                            <dt>Screening Volume</dt>
+                            <dd class="cc-mono" th:text="${dashboard.ticketReceipt.totalWatchesLabel}">5 watches (4 titles)</dd>
+                        </div>
+                        <div class="f10-ticket-cell">
+                            <dt>Screen Time</dt>
+                            <dd class="cc-mono" th:text="${dashboard.ticketReceipt.screenTimeLabel}">9h 30m (9.5 hrs)</dd>
+                        </div>
+                        <div class="f10-ticket-cell">
+                            <dt>Top Genres</dt>
+                            <dd th:text="${dashboard.ticketReceipt.topGenresLabel}">Thriller / Comedy / Romance</dd>
+                        </div>
+                        <div class="f10-ticket-cell">
+                            <dt>Signature Vibes</dt>
+                            <dd th:text="${dashboard.ticketReceipt.signatureVibeLabel}">Comfort Watch / Whodunit</dd>
+                        </div>
+                        <div class="f10-ticket-cell">
+                            <dt>Crown Jewel</dt>
+                            <dd th:text="${dashboard.ticketReceipt.crownJewelTitle}">About Time</dd>
+                        </div>
+                        <div class="f10-ticket-cell">
+                            <dt>Avg Rating</dt>
+                            <dd class="cc-mono" th:text="${dashboard.ticketReceipt.criticScoreLabel}">8.83 / 10 (+0.42 vs Circle)</dd>
+                        </div>
+                    </dl>
+
+                    <div class="f10-ticket-footer">
+                        <span class="f10-ticket-note">Shareable summary ready for Movie Clubs and group chats.</span>
+                        <button type="button"
+                                class="cc-btn cc-btn-primary cc-btn-sm"
+                                th:attr="data-copy-text=${dashboard.ticketReceipt.shareableText}">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span data-copy-label="true">Copy Wrapped Summary</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ROW 1: Rating Benchmark + 5-Category Taste Fingerprint -->
+            <div class="f10-grid-2col">
+                <!-- Left Panel: User vs Global & Same-Titles Community Benchmark -->
+                <section class="cc-panel f10-panel" aria-labelledby="f10RatingHeading">
+                    <div class="f10-panel-head">
+                        <h2 id="f10RatingHeading" class="cc-section-title">Your Rating vs. Global Community</h2>
+                        <span class="f10-stance-pill"
+                              th:classappend="' ' + ${dashboard.criticPersona.toneClass}"
+                              th:text="${dashboard.criticPersona.title}">
+                            Warm Appreciator
+                        </span>
+                    </div>
+
+                    <div class="f10-rating-compare">
+                        <div class="f10-rating-card f10-rating-card-user">
+                            <span class="f10-rating-label">Your Deduplicated Avg</span>
+                            <strong class="f10-rating-score cc-mono"
+                                    th:text="${dashboard.userAvgOverall != null ? #numbers.formatDecimal(dashboard.userAvgOverall, 1, 2) : '—'}">
+                                8.83
+                            </strong>
+                            <span class="f10-rating-scale cc-mono">out of 10</span>
+                        </div>
+
+                        <div class="f10-rating-delta-mid">
+                            <span class="f10-delta-badge cc-mono"
+                                  th:classappend="${dashboard.ratingDelta != null and dashboard.ratingDelta >= 0.20 ? ' is-warm' : (dashboard.ratingDelta != null and dashboard.ratingDelta <= -0.20 ? ' is-sharp' : ' is-neutral')}"
+                                  th:text="${dashboard.formattedRatingDelta}">
+                                +0.42
+                            </span>
+                            <span class="f10-delta-caption">vs. Global Avg</span>
+                        </div>
+
+                        <div class="f10-rating-card">
+                            <span class="f10-rating-label">All-Time Community Benchmark</span>
+                            <strong class="f10-rating-score cc-mono"
+                                    th:text="${dashboard.communityAvgOverall != null ? #numbers.formatDecimal(dashboard.communityAvgOverall, 1, 2) : '—'}">
+                                8.41
+                            </strong>
+                            <span class="f10-rating-scale cc-mono"
+                                  th:text="${dashboard.communityRatedPairs + ' title ratings'}">
+                                24 title ratings
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Dual Scale Bar (0-10) -->
+                    <div class="f10-scale-wrap" th:if="${dashboard.userAvgOverall != null}">
+                        <div class="f10-scale-track" role="img"
+                             th:attr="aria-label=${'Your average ' + #numbers.formatDecimal(dashboard.userAvgOverall, 1, 2) + ' out of 10 compared to community ' + (dashboard.communityAvgOverall != null ? #numbers.formatDecimal(dashboard.communityAvgOverall, 1, 2) : 'none')}">
+                            <div class="f10-scale-fill"
+                                 th:style="'width:' + ${#numbers.formatDecimal(dashboard.userAvgOverall * 10.0, 1, 1, 'POINT')} + '%;'"></div>
+                            <div class="f10-scale-pin"
+                                 th:if="${dashboard.communityAvgOverall != null}"
+                                 th:style="'left:' + ${#numbers.formatDecimal(dashboard.communityAvgOverall * 10.0, 1, 1, 'POINT')} + '%;'"
+                                 title="Global Community Average"></div>
+                        </div>
+                        <div class="f10-scale-ticks cc-mono">
+                            <span>0</span>
+                            <span>2.5</span>
+                            <span>5.0</span>
+                            <span>7.5</span>
+                            <span>10</span>
+                        </div>
+                    </div>
+
+                    <p class="f10-fairness-note" th:if="${dashboard.sameTitlesCommunityAvg != null}">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="16" x2="12" y2="12"></line>
+                            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                        </svg>
+                        <span>
+                            Circle avg on your exact watched titles:
+                            <strong class="cc-mono" th:text="${#numbers.formatDecimal(dashboard.sameTitlesCommunityAvg, 1, 2)}">8.60</strong>
+                            (<span class="cc-mono" th:text="${dashboard.formattedSameTitlesDelta}">+0.23</span>)
+                        </span>
+                    </p>
+
+                    <p class="f10-persona-copy" th:text="${dashboard.criticPersona.description}">
+                        You lean generous compared to the Circle, rewarding craft and heart.
+                    </p>
+
+                    <div class="f10-habit-strip">
+                        <div class="f10-habit-cell">
+                            <span class="f10-habit-value cc-mono"
+                                  th:text="${dashboard.uniqueMovies + ' / ' + dashboard.uniqueSeries}">3 / 1</span>
+                            <span class="f10-habit-label">Unique Movies / Series</span>
+                        </div>
+                        <div class="f10-habit-cell">
+                            <span class="f10-habit-value cc-mono"
+                                  th:text="${dashboard.rewatchRatePercent + '% (' + dashboard.rewatchCount + ')'}">20% (1)</span>
+                            <span class="f10-habit-label">Rewatch Rate</span>
+                        </div>
+                        <div class="f10-habit-cell">
+                            <span class="f10-habit-value cc-mono" th:text="${dashboard.communityReviewerCount}">4</span>
+                            <span class="f10-habit-label">Circle Critics</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Panel: 5-Category Taste Fingerprint (Inline SVG Pentagon Radar + 5-Row Diff) -->
+                <section class="cc-panel f10-panel" aria-labelledby="f10RadarHeading">
+                    <div class="f10-panel-head">
+                        <h2 id="f10RadarHeading" class="cc-section-title">5-Category Taste Fingerprint</h2>
+                        <div class="f10-radar-legend">
+                            <span class="f10-legend-item"><span class="f10-dot f10-dot-user"></span>You</span>
+                            <span class="f10-legend-item"><span class="f10-dot f10-dot-comm"></span>Community</span>
+                        </div>
+                    </div>
+
+                    <div class="f10-radar-layout">
+                        <div class="f10-radar-stage">
+                            <svg class="f10-radar-svg"
+                                 viewBox="0 0 320 296"
+                                 role="img"
+                                 aria-label="5-category taste fingerprint comparing your averages to community averages">
+                                <polygon th:each="ring : ${dashboard.radarChart.gridPolygons}"
+                                         th:attr="points=${ring}"
+                                         class="f10-radar-grid"/>
+
+                                <line th:each="v : ${dashboard.radarChart.vertices}"
+                                      x1="160"
+                                      y1="148"
+                                      th:attr="x2=${v.axisX}, y2=${v.axisY}"
+                                      class="f10-radar-spoke"/>
+
+                                <polygon th:if="${!#strings.isEmpty(dashboard.radarChart.communityPolygonPoints)}"
+                                         th:attr="points=${dashboard.radarChart.communityPolygonPoints}"
+                                         class="f10-radar-community"/>
+
+                                <polygon th:if="${!#strings.isEmpty(dashboard.radarChart.userPolygonPoints)}"
+                                         th:attr="points=${dashboard.radarChart.userPolygonPoints}"
+                                         class="f10-radar-user"/>
+
+                                <g th:each="v : ${dashboard.radarChart.vertices}">
+                                    <circle th:attr="cx=${v.userX}, cy=${v.userY},
+                                                     data-tooltip-title=${v.label},
+                                                     data-tooltip-body=${'You: ' + (v.userScore != null ? #numbers.formatDecimal(v.userScore, 1, 2) : '—') + ' · Community: ' + (v.communityScore != null ? #numbers.formatDecimal(v.communityScore, 1, 2) : '—')}"
+                                            r="4.5"
+                                            tabindex="0"
+                                            class="f10-radar-dot"/>
+                                    <text th:attr="x=${v.labelX}, y=${v.labelY}, text-anchor=${v.labelAnchor}"
+                                          class="f10-radar-axis-label"
+                                          th:text="${v.label}">Story</text>
+                                </g>
+                            </svg>
+                        </div>
+
+                        <div class="f10-category-table">
+                            <div class="f10-cat-row" th:each="cat : ${dashboard.categoryComparisons}">
+                                <div class="f10-cat-head">
+                                    <span class="f10-cat-name">
+                                        <span th:text="${cat.label}">Story</span>
+                                        <span class="f10-cat-weight cc-mono" th:text="${cat.weightPercent + '%'}">30%</span>
+                                    </span>
+                                    <span class="f10-cat-scores cc-mono">
+                                        <strong th:text="${cat.userAvg != null ? #numbers.formatDecimal(cat.userAvg, 1, 2) : '—'}">9.20</strong>
+                                        <span class="f10-cat-vs"
+                                              th:text="'vs ' + ${cat.communityAvg != null ? #numbers.formatDecimal(cat.communityAvg, 1, 2) : '—'}">
+                                            vs 8.50
+                                        </span>
+                                        <span class="f10-cat-delta"
+                                              th:classappend="${cat.delta != null and cat.delta >= 0.20 ? ' f10-delta-pos' : (cat.delta != null and cat.delta <= -0.20 ? ' f10-delta-neg' : '')}"
+                                              th:text="${cat.formattedDelta}">
+                                            +0.70
+                                        </span>
+                                    </span>
+                                </div>
+                                <div class="f10-cat-track">
+                                    <div class="f10-cat-fill-user" th:style="'width:' + ${cat.userBarPercent} + '%;'"></div>
+                                    <div class="f10-cat-pin-comm"
+                                         th:if="${cat.communityAvg != null}"
+                                         th:style="'left:' + ${cat.communityBarPercent} + '%;'"></div>
+                                </div>
+                            </div>
+
+                            <div class="f10-radar-callouts" th:if="${dashboard.radarChart.signatureCategory != null}">
+                                <span class="f10-callout-chip f10-callout-gold">
+                                    Signature:
+                                    <strong th:text="${dashboard.radarChart.signatureCategory}">Story</strong>
+                                    <span class="cc-mono"
+                                          th:text="${#numbers.formatDecimal(dashboard.radarChart.signatureScore, 1, 2)}">9.20</span>
+                                </span>
+                                <span class="f10-callout-chip" th:if="${dashboard.radarChart.toughestCategory != null}">
+                                    Toughest:
+                                    <strong th:text="${dashboard.radarChart.toughestCategory}">Music</strong>
+                                    <span class="cc-mono"
+                                          th:text="${#numbers.formatDecimal(dashboard.radarChart.toughestScore, 1, 2)}">8.40</span>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ROW 2: Top 3 Genres Podium + Watching Cadence -->
+            <div class="f10-grid-2col">
+                <!-- Left Panel: Top 3 Genres & Mix Distribution -->
+                <section class="cc-panel f10-panel" aria-labelledby="f10GenresHeading">
+                    <div class="f10-panel-head">
+                        <h2 id="f10GenresHeading" class="cc-section-title">Top 3 Genres &amp; Genre Mix</h2>
+                        <span class="cc-badge cc-mono"
+                              th:text="${#lists.size(dashboard.genreDistribution) + ' genres shown'}">
+                            3 genres shown
+                        </span>
+                    </div>
+
+                    <div class="f10-podium-grid" th:if="${!#lists.isEmpty(dashboard.topThreeGenres)}">
+                        <article class="f10-podium-card"
+                                 th:each="genre : ${dashboard.topThreeGenres}"
+                                 th:classappend="${genre.rank == 1} ? ' is-first' : ''">
+                            <div class="f10-podium-top">
+                                <span class="f10-rank-pill cc-mono" th:text="'#' + ${genre.rank}">#1</span>
+                                <span class="f10-podium-avg cc-mono"
+                                      th:if="${genre.avgScore != null}"
+                                      th:text="${#numbers.formatDecimal(genre.avgScore, 1, 2) + ' avg'}">
+                                    9.10 avg
+                                </span>
+                            </div>
+                            <h3 class="f10-podium-name" th:text="${genre.genreName}">Thriller</h3>
+                            <p class="f10-podium-meta cc-mono">
+                                <span th:text="${genre.watchCount == 1 ? '1 watch' : genre.watchCount + ' watches'}">2 watches</span>
+                                &middot;
+                                <span th:text="${genre.formattedDuration}">4h 0m</span>
+                            </p>
+                            <span class="f10-podium-share cc-mono" th:text="${genre.sharePercent + '% of genre mix'}">
+                                33% of genre mix
+                            </span>
+                        </article>
+                    </div>
+
+                    <div class="f10-genre-bars" th:if="${!#lists.isEmpty(dashboard.genreDistribution)}">
+                        <div class="f10-genre-row" th:each="g : ${dashboard.genreDistribution}">
+                            <div class="f10-genre-row-head">
+                                <span class="f10-genre-row-name">
+                                    <span class="f10-genre-idx cc-mono" th:text="'#' + ${g.rank}">#1</span>
+                                    <span th:text="${g.genreName}">Thriller</span>
+                                </span>
+                                <span class="f10-genre-row-stats cc-mono">
+                                    <span th:text="${g.watchCount + 'w · ' + g.formattedDuration}">2w · 4h 0m</span>
+                                    &middot;
+                                    <span th:text="${g.sharePercent + '%'}">33%</span>
+                                </span>
+                            </div>
+                            <div class="f10-genre-track">
+                                <div class="f10-genre-fill"
+                                     th:classappend="${g.rank == 1} ? ' is-first' : ''"
+                                     th:style="'width:' + ${g.barWidthPercent} + '%;'"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Panel: Inline SVG Watching Cadence -->
+                <section class="cc-panel f10-panel" aria-labelledby="f10CadenceHeading">
+                    <div class="f10-panel-head">
+                        <div>
+                            <h2 id="f10CadenceHeading" class="cc-section-title">Watching Cadence</h2>
+                            <p class="f10-panel-sub cc-mono" th:text="${dashboard.cadence.subtitle}">
+                                12-Month Span: Dec 2025 – Nov 2026
+                            </p>
+                        </div>
+                        <span class="cc-badge cc-badge-accent cc-mono"
+                              th:if="${dashboard.cadence.peakLabel != null}"
+                              th:text="'Peak: ' + ${dashboard.cadence.peakLabel} + ' (' + ${dashboard.cadence.peakWatches} + ')'">
+                            Peak: Nov 2026 (2)
+                        </span>
+                    </div>
+
+                    <div class="f10-cadence-stage">
+                        <svg class="f10-cadence-svg"
+                             viewBox="0 0 560 176"
+                             role="img"
+                             th:attr="aria-label=${'Watching cadence chart for ' + dashboard.cadence.subtitle}">
+                            <line x1="16" y1="16" x2="544" y2="16" class="f10-cadence-guide"/>
+                            <line x1="16" y1="56" x2="544" y2="56" class="f10-cadence-guide"/>
+                            <line x1="16" y1="96" x2="544" y2="96" class="f10-cadence-guide"/>
+                            <line x1="16" y1="136" x2="544" y2="136" class="f10-cadence-baseline"/>
+
+                            <g th:each="bar : ${dashboard.cadence.bars}">
+                                <rect th:if="${bar.watchCount > 0}"
+                                      th:attr="x=${bar.svgBarX}, y=${bar.svgBarY}, width=${bar.svgBarWidth}, height=${bar.svgBarHeight},
+                                               data-tooltip-title=${bar.fullLabel},
+                                               data-tooltip-body=${(bar.watchCount == 1 ? '1 watch' : bar.watchCount + ' watches') + ' · ' + bar.formattedDuration + (bar.rewatchCount > 0 ? ' · ' + bar.rewatchCount + (bar.rewatchCount == 1 ? ' rewatch' : ' rewatches') : '')}"
+                                      rx="4"
+                                      tabindex="0"
+                                      class="f10-cadence-bar"
+                                      th:classappend="${bar.peak} ? ' is-peak' : ''"/>
+                                <rect th:if="${bar.watchCount == 0}"
+                                      th:attr="x=${bar.svgBarX}, width=${bar.svgBarWidth}"
+                                      y="133"
+                                      height="3"
+                                      rx="1.5"
+                                      class="f10-cadence-bar-empty"/>
+                                <text th:attr="x=${bar.svgLabelX}"
+                                      y="158"
+                                      text-anchor="middle"
+                                      class="f10-cadence-label"
+                                      th:text="${bar.shortLabel}">Nov</text>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <div class="f10-cadence-footer cc-mono">
+                        <span th:text="${dashboard.cadence.activeBuckets + ' of ' + dashboard.cadence.totalBuckets + ' active periods'}">
+                            3 of 12 active periods
+                        </span>
+                        <span th:if="${dashboard.cadence.peakLabel != null}"
+                              th:text="'Peak runtime: ' + ${dashboard.cadence.peakDuration}">
+                            Peak runtime: 3h 45m
+                        </span>
+                    </div>
+                    <p class="f10-partial-note" th:if="${dashboard.cadence.partialLifetimeWindow}">
+                        Showing <strong class="cc-mono" th:text="${dashboard.cadence.windowWatchCount}">4</strong>
+                        of <strong class="cc-mono" th:text="${dashboard.totalWatchLogs}">5</strong>
+                        lifetime watches inside this latest 12-month span. Use the year pills above to inspect earlier years.
+                    </p>
+                </section>
+            </div>
+
+            <!-- ROW 3: Personal Hall of Fame & Your Spicy Take -->
+            <section class="f10-hall-section" aria-labelledby="f10HallHeading">
+                <div class="f10-hall-head">
+                    <h2 id="f10HallHeading" class="cc-section-title">Personal Hall of Fame &amp; Circle Highlights</h2>
+                    <div class="f10-origin-pills">
+                        <span class="cc-badge" th:if="${dashboard.highlights.topCountry != null}">
+                            Favorite Origin:
+                            <strong th:text="${dashboard.highlights.topCountry}">India</strong>
+                            <span class="cc-mono" th:text="'(' + ${dashboard.highlights.topCountryCount} + ')'">(2)</span>
+                        </span>
+                        <span class="cc-badge" th:if="${dashboard.highlights.topDecade != null}">
+                            Favorite Era:
+                            <strong class="cc-mono" th:text="${dashboard.highlights.topDecade}">2010s</strong>
+                            <span class="cc-mono" th:text="'(' + ${dashboard.highlights.topDecadeCount} + ')'">(4)</span>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="f10-hall-grid">
+                    <!-- Deduplicated Spotlight Poster Cards -->
+                    <article class="cc-panel f10-spotlight-card" th:each="spot : ${dashboard.highlights.spotlights}">
+                        <a th:href="@{${spot.reviewUrl}}" class="cc-poster-frame f10-spot-poster">
+                            <img th:if="${spot.resolvedPosterUrl != null}"
+                                 th:src="${spot.resolvedPosterUrl}"
+                                 th:alt="${spot.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${spot.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(spot.title) ? 'CC' : #strings.toUpperCase(#strings.substring(spot.title, 0, #strings.length(spot.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-type" th:text="${spot.mediaType}">MOVIE</span>
+                                <span class="cc-poster-fallback-title" th:text="${spot.title}">Title</span>
+                            </div>
+                        </a>
+
+                        <div class="f10-spot-body">
+                            <div class="f10-spot-top">
+                                <span class="cc-badge cc-badge-accent" th:text="${spot.badgeLabel}">Highest Rated</span>
+                                <span class="f10-spot-stat cc-mono" th:text="${spot.statCaption}">9.15 / 10</span>
+                            </div>
+                            <h3 class="f10-spot-title">
+                                <a th:href="@{${spot.reviewUrl}}" th:text="${spot.title}">About Time</a>
+                            </h3>
+                            <p class="f10-spot-meta">
+                                <span th:if="${spot.releaseYear != null}" th:text="${spot.releaseYear}">2013</span>
+                                <span th:if="${spot.releaseYear != null}"> &bull; </span>
+                                <span th:text="${spot.genre != null ? spot.genre : spot.mediaType}">Romance</span>
+                                <span th:if="${spot.score != null}">
+                                    &bull; <span class="cc-mono" th:text="${#numbers.formatDecimal(spot.score, 1, 2) + '/10'}">9.15/10</span>
+                                </span>
+                            </p>
+                            <div class="f10-spot-links">
+                                <a th:href="@{${spot.reviewUrl}}" class="f10-spot-link">Reviews</a>
+                                <a th:href="@{${spot.diaryUrl}}" class="f10-spot-link">Diary</a>
+                                <a th:href="@{${spot.platformUrl}}" class="f10-spot-link">Where to Watch</a>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Your Spicy Take (Circle Divergence Card) -->
+                    <article class="cc-panel f10-spicy-card" th:if="${dashboard.highlights.spicyTake != null}">
+                        <a th:href="@{${dashboard.highlights.spicyTake.reviewUrl}}" class="cc-poster-frame f10-spot-poster">
+                            <img th:if="${dashboard.highlights.spicyTake.resolvedPosterUrl != null}"
+                                 th:src="${dashboard.highlights.spicyTake.resolvedPosterUrl}"
+                                 th:alt="${dashboard.highlights.spicyTake.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${dashboard.highlights.spicyTake.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(dashboard.highlights.spicyTake.title) ? 'CC' : #strings.toUpperCase(#strings.substring(dashboard.highlights.spicyTake.title, 0, #strings.length(dashboard.highlights.spicyTake.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-type" th:text="${dashboard.highlights.spicyTake.mediaType}">MOVIE</span>
+                                <span class="cc-poster-fallback-title" th:text="${dashboard.highlights.spicyTake.title}">Title</span>
+                            </div>
+                        </a>
+
+                        <div class="f10-spot-body">
+                            <div class="f10-spot-top">
+                                <span class="f10-spicy-badge" th:text="'Spicy Take · ' + ${dashboard.highlights.spicyTake.stanceLabel}">
+                                    Spicy Take · Unapologetic Champion
+                                </span>
+                                <span class="f10-spicy-delta cc-mono"
+                                      th:classappend="${dashboard.highlights.spicyTake.delta >= 0.50 ? ' f10-delta-pos' : (dashboard.highlights.spicyTake.delta <= -0.50 ? ' f10-delta-neg' : '')}"
+                                      th:text="${dashboard.highlights.spicyTake.formattedDelta}">
+                                    +1.70
+                                </span>
+                            </div>
+                            <h3 class="f10-spot-title">
+                                <a th:href="@{${dashboard.highlights.spicyTake.reviewUrl}}"
+                                   th:text="${dashboard.highlights.spicyTake.title}">You</a>
+                            </h3>
+                            <p class="f10-spicy-scores cc-mono">
+                                You <strong th:text="${#numbers.formatDecimal(dashboard.highlights.spicyTake.userScore, 1, 2)}">9.20</strong>
+                                vs. Circle
+                                <strong th:text="${#numbers.formatDecimal(dashboard.highlights.spicyTake.peerAvgScore, 1, 2)}">7.50</strong>
+                                <span th:text="${'(' + dashboard.highlights.spicyTake.peerCount + (dashboard.highlights.spicyTake.peerCount == 1 ? ' peer)' : ' peers)')}">(2 peers)</span>
+                            </p>
+                            <p class="f10-spicy-caption" th:text="${dashboard.highlights.spicyTake.caption}">
+                                You rated this +1.70 higher than the Circle.
+                            </p>
+                            <div class="f10-spot-links">
+                                <a th:href="@{${dashboard.highlights.spicyTake.reviewUrl}}" class="f10-spot-link">Compare Reviews &rarr;</a>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="cc-panel f10-spicy-empty" th:if="${dashboard.highlights.spicyTake == null}">
+                        <span class="cc-badge">Your Spicy Take</span>
+                        <h3>Awaiting Circle Overlap</h3>
+                        <p>Once another member in your Circle reviews a title you rated, your boldest agreement or hot take appears here.</p>
+                        <a th:href="@{/reviews}" class="cc-btn cc-btn-ghost cc-btn-sm">Explore Circle Reviews</a>
+                    </article>
+                </div>
+            </section>
+        </div>
+
+        <!-- ROW 4: Read-Only All-Time F07 TV Series Progress Companion -->
+        <section class="cc-panel f10-series-panel" aria-labelledby="f10SeriesHeading">
+            <div class="f10-series-copy">
+                <h2 id="f10SeriesHeading" class="cc-section-title">TV Series Episode Progress</h2>
+                <p class="f10-series-sub">
+                    All-time progress synced live from your Episode Tracker (independent of dated review windows).
+                </p>
+            </div>
+
+            <div class="f10-series-metrics" th:if="${dashboard.seriesProgress.trackedSeriesCount > 0}">
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono" th:text="${dashboard.seriesProgress.trackedSeriesCount}">1</span>
+                    <span class="f10-mini-label">Tracked Series</span>
+                </div>
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono" th:text="${dashboard.seriesProgress.completedSeriesCount}">0</span>
+                    <span class="f10-mini-label">Completed</span>
+                </div>
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono" th:text="${dashboard.seriesProgress.watchingSeriesCount}">1</span>
+                    <span class="f10-mini-label">Watching</span>
+                </div>
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono" th:text="${dashboard.seriesProgress.totalWatchedEpisodes}">4</span>
+                    <span class="f10-mini-label">Episodes Logged</span>
+                </div>
+                <div class="f10-mini-stat f10-mini-stat-gold">
+                    <span class="f10-mini-value cc-mono" th:text="${dashboard.seriesProgress.formattedEpisodeTime}">3h 4m</span>
+                    <span class="f10-mini-label">Episode Screen Time</span>
+                </div>
+            </div>
+
+            <div class="f10-series-empty-note" th:if="${dashboard.seriesProgress.trackedSeriesCount == 0}">
+                No TV series tracked yet. Start checking off episodes to track your series binge hours alongside film logs.
+            </div>
+
+            <div class="f10-series-actions">
+                <a th:href="@{/episodes}" class="cc-btn cc-btn-ghost cc-btn-sm">Open Episode Tracker &rarr;</a>
+            </div>
+        </section>
+    </main>
+
+    <div id="f10Tooltip" class="f10-tooltip" role="tooltip" hidden></div>
+</body>
+</html>
