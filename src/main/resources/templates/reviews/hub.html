@@ -222,6 +222,21 @@
                     </div>
                 </article>
             </div>
+
+            <nav class="f6-pager" th:if="${totalPages != null and totalPages > 1}" aria-label="Catalog pagination">
+                <span class="f6-pager-summary cc-mono"
+                      th:text="'Showing ' + ${showingFrom} + '–' + ${showingTo} + ' of ' + ${hubStats.totalTitles} + ' · Page ' + ${currentPage} + ' of ' + ${totalPages}">
+                    Showing 1–24 of 680 · Page 1 of 29
+                </span>
+                <div class="f6-pager-actions">
+                    <a th:if="${hasPrevious}"
+                       th:href="@{/reviews(tab='catalog', q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, type=${selectedType}, sort=${selectedSort}, page=${currentPage - 1})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
+                    <a th:if="${hasNext}"
+                       th:href="@{/reviews(tab='catalog', q=${#strings.isEmpty(searchQuery) ? null : searchQuery}, type=${selectedType}, sort=${selectedSort}, page=${currentPage + 1})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
+                </div>
+            </nav>
         </section>
 
         <!-- TAB 2: My Reviews -->
@@ -231,23 +246,11 @@
                     <h2>Your Reviewing Ledger</h2>
                     <p>All initial watches and rewatches you have rated, ordered from most recent watch.</p>
                 </div>
-                <div class="f6-my-summary-metrics">
-                    <div class="f6-metric-chip">
-                        <span class="f6-metric-label">Total Logged</span>
-                        <strong class="f6-metric-value cc-mono" th:text="${myStats.totalReviews}">0</strong>
-                    </div>
-                    <div class="f6-metric-chip">
-                        <span class="f6-metric-label">Average Score</span>
-                        <strong class="f6-metric-value cc-mono"
-                                th:text="${myStats.averageOverallScore != null ? #numbers.formatDecimal(myStats.averageOverallScore, 1, 2) + ' / 10' : '—'}">
-                            —
-                        </strong>
-                    </div>
-                    <div class="f6-metric-chip">
-                        <span class="f6-metric-label">Rewatches</span>
-                        <strong class="f6-metric-value cc-mono" th:text="${myStats.rewatchCount}">0</strong>
-                    </div>
-                </div>
+                <a th:if="${!#lists.isEmpty(myReviews)}"
+                   th:href="@{/reviews(tab='catalog')}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">
+                    Rate Another Title &rarr;
+                </a>
             </div>
 
             <div th:if="${#lists.isEmpty(myReviews)}" class="cc-empty-state">
@@ -283,12 +286,17 @@
                                 </h3>
                                 <div class="f6-my-meta-badges">
                                     <span class="cc-badge" th:if="${r.mediaType != null}" th:text="${r.mediaType}">MOVIE</span>
-                                    <span class="cc-mono f6-meta-date" th:if="${r.mediaReleaseYear != null}" th:text="${r.mediaReleaseYear}">2020</span>
                                     <span class="cc-badge cc-badge-accent" th:if="${r.rewatch}">Rewatch</span>
-                                    <span class="cc-mono f6-meta-date"
-                                          th:if="${r.watchedDate != null}"
-                                          th:text="'Watched ' + ${#temporals.format(r.watchedDate, 'MMM d, yyyy')}">
-                                        Watched Nov 28, 2026
+                                    <span class="f6-meta-dates cc-mono"
+                                          th:if="${r.mediaReleaseYear != null or r.watchedDate != null}">
+                                        <span th:if="${r.mediaReleaseYear != null}" th:text="${r.mediaReleaseYear}">2020</span>
+                                        <span class="f6-meta-sep"
+                                              th:if="${r.mediaReleaseYear != null and r.watchedDate != null}"
+                                              aria-hidden="true">&bull;</span>
+                                        <span th:if="${r.watchedDate != null}"
+                                              th:text="'Watched ' + ${#temporals.format(r.watchedDate, 'MMM d, yyyy')}">
+                                            Watched Nov 28, 2026
+                                        </span>
                                     </span>
                                 </div>
                             </div>

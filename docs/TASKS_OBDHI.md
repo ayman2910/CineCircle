@@ -60,15 +60,15 @@
 ## Completed Feature Details — F06 (`DONE`)
 
 - **Live HTTP Routes (`ReviewController` — `@RequestMapping("/reviews")`):**
-  - `GET /reviews` (`?tab=catalog|my-reviews&q=...&type=ALL|MOVIE|SERIES&sort=highest|most_reviewed|unrated`)
-  - `GET /reviews/media/{mediaId}` (optional `?editId={reviewId}`; renders optional `Individual Episode Ratings` section for TV series)
+  - `GET /reviews` (`?tab=catalog|my-reviews&q=...&type=ALL|MOVIE|SERIES&sort=highest|most_reviewed|unrated&page=1`; 24-card paginated catalog grid)
+  - `GET /reviews/media/{mediaId}` (optional `?editId={reviewId}`; renders cross-feature links to Where to Watch, Watchlist, and Episode Tracker plus optional `Individual Episode Ratings` section for TV series)
   - `POST /reviews/media/{mediaId}` (`ReviewForm`: 5 sliders `1..10`, `watchedDate`, `reviewText`, `editingReviewId`, `logAsRewatch`)
   - `POST /reviews/{reviewId}/delete` (optional `mediaId`, `returnTo`)
   - `POST /reviews/media/{mediaId}/sync-episodes` (caches missing regular seasons `season_number > 0` from TMDB into `episodes` via `EpisodeTmdbSyncService`)
   - `GET /reviews/media/{mediaId}/episodes/{episodeId}` (per-episode 5-category rating & community breakdown view with Prev/Next navigation)
   - `POST /reviews/media/{mediaId}/episodes/{episodeId}` (upserts user's per-episode review in `episode_reviews`)
   - `POST /reviews/episodes/{episodeReviewId}/delete` (deletes user-owned episode review from `episode_reviews`)
-- **Created / Updated Files (17 files across Phases 1–6):**
+- **Created / Updated Files (18 files across Phases 1–7):**
   1. `src/main/java/com/cinecircle/model/Review.java`
   2. `src/main/java/com/cinecircle/model/MediaReviewSummary.java`
   3. `src/main/java/com/cinecircle/model/ReviewForm.java`
@@ -86,9 +86,17 @@
   15. `src/main/resources/static/js/f6-reviews.js`
   16. `src/main/resources/sql/f6_seed.sql`
   17. `src/main/resources/sql/f6_episode_reviews.sql`
+  18. `src/test/java/com/cinecircle/ReviewServiceTest.java`
+- **Bug Fixes & UI/UX Polish (Phase 7):**
+  - **Canonical weighted `overall_score` reconciliation:** `ReviewRepository` read queries now compute `ROUND((r.story_score * 0.30 + r.acting_score * 0.20 + r.visuals_score * 0.20 + r.music_score * 0.15 + r.rewatch_score * 0.15)::numeric, 2)::double precision` from the 5 category columns and `ReviewService` reconciles read reviews in memory, preventing drifted `data.sql` seed scores (e.g., Piku `9.25` vs exact `9.15`) from mismatching the live calculator across `/reviews`, My Reviews, and `/reviews/media/{mediaId}`. `f6_seed.sql` also includes an idempotent Step 0 `UPDATE reviews` to repair stored scores in Neon.
+  - **24-card catalog pagination:** `ReviewService.getHubCatalogPage(...)` (`CATALOG_PAGE_SIZE = 24`) and `ReviewController` paginate `/reviews?tab=catalog` with `.f6-pager` Previous/Next navigation while keeping hero `HubCatalogStats` computed over the full filtered result set.
+  - **Deduplicated My Reviews KPIs & cleaner metadata:** Removed the duplicate 3-metric block from the `Your Reviewing Ledger` bar (keeping the hero KPI strip once) and added a `•` separator between release year and watched date (`1974 • Watched Dec 3, 2026`) on My Reviews cards.
+  - **High-contrast poster score badges:** Applied `.f6-user-badge` (`rgba(9, 9, 11, 0.92)` backdrop, gold border, shadow, and stronger top poster scrim) across catalog cards, title detail posters, and episode detail posters so `Yours: 9.15` stays clearly legible over bright poster artwork.
+  - **Cross-feature navigation & mood tag chips on `/reviews/media/{id}`:** Added `Where to Watch` (`/platforms/media/{id}`), live `+ Save to Watchlist` / `In Watchlist` (via `ReviewRepository.isMediaInActiveWatchlist`), and series-only `Episode Tracker` (`/episodes/{id}`), plus parsed `.f6-vibe-chip` mood tags and `warningMessage` flash display.
+  - **Unit test coverage:** Added 7 unit tests in `ReviewServiceTest.java` covering drifted score reconciliation, SQL weighted score expressions, exact formula rounding, 24-card pagination & clamping, controller pagination model attributes, cross-feature URLs/watchlist state/mood tags, and active watchlist lookup.
 - **Seed & Schema Script Instructions:**
   - Execute `src/main/resources/sql/f6_episode_reviews.sql` in the **Neon SQL Editor** to create the isolated `episode_reviews` table and indexes idempotently.
-  - Execute `src/main/resources/sql/f6_seed.sql` directly in the **Neon SQL Editor** (idempotent; selects the first 6 `media_items` via `ROW_NUMBER() OVER (ORDER BY id ASC)`, resolves starter accounts by `LOWER(email)`, seeds 15 reviews including an `is_rewatch = TRUE` entry for `obdhi@cinecircle.com`, and guards inserts with `WHERE NOT EXISTS`).
+  - Execute `src/main/resources/sql/f6_seed.sql` directly in the **Neon SQL Editor** (idempotent; reconciles any drifted stored `overall_score` rows via Step 0 `UPDATE`, selects the first 6 `media_items` via `ROW_NUMBER() OVER (ORDER BY id ASC)`, resolves starter accounts by `LOWER(email)`, seeds 15 reviews including an `is_rewatch = TRUE` entry for `obdhi@cinecircle.com`, and guards inserts with `WHERE NOT EXISTS`).
 - **Data Contract Note for Teammates (F3, F4, F7, F8, F10, F11, F12, F13, F14, F20):**
   - **Exact Weighted Formula (`ReviewService` constants):** `overall_score = (story*0.30) + (acting*0.20) + (visuals*0.20) + (music*0.15) + (rewatch*0.15)`, rounded server-side to 2 decimal places (`Math.round(raw * 100.0) / 100.0`).
   - **Rewatch Support (`is_rewatch = TRUE`):** Logging a rewatch inserts an additional row into `reviews` with `is_rewatch = TRUE` rather than overwriting the initial review, preserving full watch history for F8 (Watch Diary) and F10 (Watch-Wrapped).
@@ -110,5 +118,5 @@
   - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`
   - Planned: `AdvisoryRepository.java`, `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets, SQL & Tests:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`
   - Planned: `templates/stats/*.html`, `templates/advisory/*.html`, `templates/moderation/*.html`
