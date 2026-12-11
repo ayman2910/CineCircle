@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ask for a Recommendation — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f13-feed.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f13-page f13-narrow">
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f13-flash" role="alert">
+            <span th:text="${errorMessage}">Please check the form.</span>
+        </div>
+
+        <a th:href="@{/social}" class="f13-back-link">&larr; Back to the feed</a>
+
+        <header class="cc-page-header f13-header">
+            <div>
+                <h1>Ask for a Recommendation</h1>
+                <p class="cc-page-subtitle">
+                    Describe what you want to watch. Other members reply with one title each.
+                </p>
+            </div>
+        </header>
+
+        <section class="cc-panel f13-panel">
+            <form th:action="@{/social/prompts}" method="post" class="f13-form">
+                <div class="f13-field">
+                    <label for="f13PromptText">Your question</label>
+                    <textarea id="f13PromptText"
+                              name="promptText"
+                              class="cc-input f13-textarea"
+                              rows="5"
+                              maxlength="500"
+                              required
+                              placeholder="Example: A calm film for a rainy Sunday night?"></textarea>
+                    <span class="f13-hint cc-mono">At most 500 characters.</span>
+                </div>
+
+                <div class="f13-field">
+                    <label for="f13Vibe">Vibe (optional)</label>
+                    <select id="f13Vibe" name="vibe" class="cc-select f13-select">
+                        <option th:each="vibe : ${vibes}" th:value="${vibe}" th:text="${vibe}">Any</option>
+                    </select>
+                </div>
+
+                <div class="f13-form-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary">Post request</button>
+                    <a th:href="@{/social}" class="cc-btn cc-btn-ghost">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

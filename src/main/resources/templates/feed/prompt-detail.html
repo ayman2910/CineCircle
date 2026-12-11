@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recommendation Request — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f13-feed.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f13-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f13-flash" role="status">
+            <span th:text="${successMessage}">Saved.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f13-flash" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <a th:href="@{/social}" class="f13-back-link">&larr; Back to the feed</a>
+
+        <header class="cc-page-header f13-header">
+            <div>
+                <h1 class="f13-prompt-title" th:text="${prompt.promptText}">What should I watch tonight?</h1>
+                <p class="f13-prompt-meta cc-mono">
+                    <span th:text="${prompt.authorName}">Member</span>
+                    <span th:text="' · ' + ${#temporals.format(prompt.createdAt, 'dd MMM yyyy, HH:mm')}"> · 01 Jan 2026, 20:00</span>
+                </p>
+            </div>
+            <span class="cc-badge cc-badge-accent"
+                  th:if="${prompt.desiredVibe != null}"
+                  th:text="${prompt.desiredVibe}">Cozy</span>
+        </header>
+
+        <div class="f13-detail-columns">
+            <section class="cc-panel f13-panel" aria-labelledby="f13-replies-heading">
+                <div class="f13-panel-head">
+                    <h2 id="f13-replies-heading" class="cc-section-title">Replies</h2>
+                    <span class="f13-count-line cc-mono"
+                          th:text="${#lists.size(replies)} + (${#lists.size(replies)} == 1 ? ' reply' : ' replies')">
+                        0 replies
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(replies)}" class="cc-empty-state f13-empty">
+                    <h3>No replies yet.</h3>
+                    <p>Pick a title below and be the first to help.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(replies)}" class="f13-reply-list">
+                    <article class="f13-reply-card" th:each="reply : ${replies}">
+                        <a th:href="@{/reviews/media/{id}(id=${reply.mediaId})}" class="cc-poster-frame f13-reply-poster">
+                            <img th:if="${reply.posterPath != null and !#strings.isEmpty(reply.posterPath)}"
+                                 th:src="${'https://image.tmdb.org/t/p/w500' + (reply.posterPath.startsWith('/') ? '' : '/') + reply.posterPath}"
+                                 th:alt="${reply.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${reply.posterPath != null and !#strings.isEmpty(reply.posterPath)} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(reply.title) ? 'CC' : #strings.toUpperCase(#strings.substring(reply.title, 0, #strings.length(reply.title) >= 2 ? 2 : 1))}">CC</span>
+                            </div>
+                        </a>
+
+                        <div class="f13-reply-body">
+                            <h3 class="f13-reply-title">
+                                <a th:href="@{/reviews/media/{id}(id=${reply.mediaId})}" th:text="${reply.title}">Title</a>
+                            </h3>
+                            <p class="f13-reply-author cc-mono" th:text="${'from ' + reply.responderName}">from Member</p>
+                            <p class="f13-reply-comment" th:if="${reply.commentText != null}" th:text="${reply.commentText}">Comment.</p>
+                        </div>
+
+                        <div class="f13-reply-votes">
+                            <span class="f13-vote-count cc-mono" th:text="${reply.upvoteLabel}">No upvotes yet</span>
+                            <form th:action="@{/social/replies/{id}/upvote(id=${reply.id})}" method="post">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Upvote</button>
+                            </form>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="cc-panel f13-panel" aria-labelledby="f13-reply-form-heading">
+                <h2 id="f13-reply-form-heading" class="cc-section-title">Suggest a title</h2>
+                <form th:action="@{/social/prompts/{id}/replies(id=${prompt.id})}" method="post" class="f13-form">
+                    <div class="f13-field">
+                        <label for="f13ReplyMedia">Title from the catalog</label>
+                        <select id="f13ReplyMedia" name="mediaId" class="cc-select f13-select" required>
+                            <option value="">Choose a title</option>
+                            <option th:each="media : ${catalog}"
+                                    th:value="${media.id}"
+                                    th:text="${media.title}">Title</option>
+                        </select>
+                    </div>
+
+                    <div class="f13-field">
+                        <label for="f13ReplyComment">Comment (optional)</label>
+                        <textarea id="f13ReplyComment"
+                                  name="comment"
+                                  class="cc-input f13-textarea"
+                                  rows="4"
+                                  maxlength="500"
+                                  placeholder="Why does this fit the request?"></textarea>
+                        <span class="f13-hint cc-mono">At most 500 characters.</span>
+                    </div>
+
+                    <div class="f13-form-actions">
+                        <button type="submit" class="cc-btn cc-btn-primary">Post reply</button>
+                        <a th:href="@{/social}" class="cc-btn cc-btn-ghost">Back to the feed</a>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
