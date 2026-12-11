@@ -52,7 +52,8 @@
                       th:text="${rewatchCount} + ' rewatches'">1 rewatches</span>
             </p>
             <div class="f8-title-actions">
-                <a th:href="@{/diary/new(mediaId=${media.id})}" class="cc-btn cc-btn-primary"
+                <a th:href="@{/diary/new(mediaId=${media.id}, rewatch=${entryCount > 0})}"
+                   class="cc-btn cc-btn-primary"
                    th:text="${entryCount > 0 ? 'Log a rewatch' : 'Log the first watch'}">Log a rewatch</a>
             </div>
         </div>

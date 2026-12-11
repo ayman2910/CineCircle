@@ -70,11 +70,13 @@ public class DiaryController {
     /** Empty form to log a watch or a rewatch. */
     @GetMapping("/new")
     public String showForm(@RequestParam(required = false) Long mediaId,
+                           @RequestParam(required = false) Boolean rewatch,
                            Principal principal,
                            Model model) {
         model.addAttribute("currentUser", resolveCurrentUser(principal));
         model.addAttribute("catalog", diaryService.listCatalog());
         model.addAttribute("selectedMediaId", mediaId);
+        model.addAttribute("prefillRewatch", Boolean.TRUE.equals(rewatch));
         model.addAttribute("today", LocalDate.now());
         return "diary/form";
     }

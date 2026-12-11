@@ -249,6 +249,31 @@
     min-width: 12rem;
 }
 
+.f8-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 18rem;
+    flex: 1 1 22rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.f8-mode legend {
+    padding: 0;
+    margin-bottom: 0.45rem;
+    color: var(--cc-text-muted);
+    font-family: var(--cc-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.f8-mode .f8-check {
+    margin: 0;
+}
+
 .f8-check {
     display: flex;
     align-items: flex-start;

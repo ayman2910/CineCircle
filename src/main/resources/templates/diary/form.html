@@ -22,7 +22,7 @@
         <div class="f8-header-copy">
             <h1>Log a watch</h1>
             <p class="cc-page-subtitle">
-                Pick a title, the date and the five scores. Tick the rewatch box to add a new
+                Pick a title, the date and the five scores. Choose "Rewatch" to add a new
                 entry for a title you have already logged.
             </p>
         </div>
@@ -54,12 +54,19 @@
                        required>
             </div>
 
-            <label class="f8-check" for="f8Rewatch">
-                <input id="f8Rewatch" type="checkbox" name="isRewatch" value="true">
-                <span>
-                    This is a rewatch. It is saved as a new entry and the earlier entries stay.
-                </span>
-            </label>
+            <fieldset class="f8-mode">
+                <legend>What kind of watch is this?</legend>
+                <label class="f8-check" for="f8ModeFirst">
+                    <input id="f8ModeFirst" type="radio" name="isRewatch" value="false"
+                           th:checked="${!prefillRewatch}">
+                    <span>First watch. This title is new in your diary.</span>
+                </label>
+                <label class="f8-check" for="f8ModeRewatch">
+                    <input id="f8ModeRewatch" type="radio" name="isRewatch" value="true"
+                           th:checked="${prefillRewatch}">
+                    <span>Rewatch. It is saved as a new entry and the earlier entries stay.</span>
+                </label>
+            </fieldset>
         </div>
 
         <div class="f8-score-grid">
