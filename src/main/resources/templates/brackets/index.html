@@ -142,7 +142,8 @@
             </div>
 
             <p class="f19-result-note" th:if="${page.lastResult.decided}"
-               th:text="'Winner: ' + ${page.lastResult.winnerTitle} + '. It moves to the next round.'">
+               th:text="'Winner: ' + ${page.lastResult.winnerTitle}
+                        + (${page.complete} ? '. That was the final.' : '. It moves to the next round.')">
                 Winner: Film A.
             </p>
             <p class="f19-result-note" th:unless="${page.lastResult.decided}">
