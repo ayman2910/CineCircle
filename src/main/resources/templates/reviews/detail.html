@@ -20,6 +20,7 @@
         </div>
 
         <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
         <!-- Hero & Community 5-Category Breakdown Panel -->
@@ -41,7 +42,7 @@
                 <div class="cc-poster-scrim"></div>
                 <div class="cc-poster-badges">
                     <span class="cc-badge" th:text="${summary.mediaType}">MOVIE</span>
-                    <span class="cc-badge cc-badge-accent"
+                    <span class="cc-badge cc-badge-accent f6-user-badge"
                           th:if="${summary.ratedByUser}"
                           th:text="'Yours: ' + ${#numbers.formatDecimal(summary.userOverallScore, 1, 2)}">
                         Yours: 8.50
@@ -64,13 +65,45 @@
                     </span>
                 </p>
 
-                <p class="f6-vibes-line"
-                   th:if="${summary.vibeTags != null and !#strings.isEmpty(summary.vibeTags)}"
-                   th:text="${summary.vibeTags}">Vibes</p>
+                <div class="f6-vibe-list"
+                     th:if="${!#lists.isEmpty(summary.vibeTagList)}"
+                     aria-label="Mood tags">
+                    <span class="f6-vibe-chip"
+                          th:each="tag : ${summary.vibeTagList}"
+                          th:text="${tag}">Feel-Good</span>
+                </div>
 
                 <p class="f6-hero-overview"
                    th:if="${summary.overview != null and !#strings.isEmpty(summary.overview)}"
                    th:text="${summary.overview}">Overview</p>
+
+                <div class="f6-cross-links" aria-label="Related title actions">
+                    <a th:if="${summary.platformDetailUrl != null}"
+                       th:href="${summary.platformDetailUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Where to Watch
+                    </a>
+                    <form th:unless="${summary.inWatchlist}"
+                          th:action="@{/watchlist/add}"
+                          method="post"
+                          class="f6-inline-form">
+                        <input type="hidden" name="mediaId" th:value="${summary.mediaId}">
+                        <input type="hidden" name="returnTo" th:value="${'/reviews/media/' + summary.mediaId}">
+                        <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
+                            + Save to Watchlist
+                        </button>
+                    </form>
+                    <a th:if="${summary.inWatchlist}"
+                       th:href="@{/watchlist}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm f6-in-watchlist-btn">
+                        In Watchlist
+                    </a>
+                    <a th:if="${isSeries and summary.episodeTrackerUrl != null}"
+                       th:href="${summary.episodeTrackerUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Episode Tracker
+                    </a>
+                </div>
             </div>
 
             <div class="f6-community-panel">

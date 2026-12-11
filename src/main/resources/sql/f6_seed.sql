@@ -5,6 +5,27 @@
 -- Weighted formula: story*0.30 + acting*0.20 + visuals*0.20 + music*0.15 + rewatch*0.15
 -- ============================================================
 
+-- 0. Reconcile any drifted stored overall_score rows (e.g., hand-calculated data.sql seed rows)
+UPDATE reviews
+SET overall_score = ROUND(
+        (story_score * 0.30
+         + acting_score * 0.20
+         + visuals_score * 0.20
+         + music_score * 0.15
+         + rewatch_score * 0.15)::numeric,
+        2
+    )::double precision
+WHERE ABS(
+    overall_score - ROUND(
+        (story_score * 0.30
+         + acting_score * 0.20
+         + visuals_score * 0.20
+         + music_score * 0.15
+         + rewatch_score * 0.15)::numeric,
+        2
+    )::double precision
+) > 0.001;
+
 WITH ranked_media AS (
     SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn
     FROM media_items

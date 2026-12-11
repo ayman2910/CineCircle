@@ -1,5 +1,11 @@
 package com.cinecircle.model;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
 /**
  * ViewModel DTO combining a catalog item with aggregated community 5-category
  * review averages and the logged-in user's latest overall rating for Feature F6.
@@ -27,6 +33,7 @@ public class MediaReviewSummary {
     private Double avgRewatch;
 
     private Double userOverallScore;
+    private boolean inWatchlist;
 
     public MediaReviewSummary() {
     }
@@ -181,6 +188,50 @@ public class MediaReviewSummary {
 
     public void setUserOverallScore(Double userOverallScore) {
         this.userOverallScore = userOverallScore;
+    }
+
+    public boolean isInWatchlist() {
+        return inWatchlist;
+    }
+
+    public void setInWatchlist(boolean inWatchlist) {
+        this.inWatchlist = inWatchlist;
+    }
+
+    public boolean isSeries() {
+        if (mediaType == null || mediaType.isBlank()) {
+            return false;
+        }
+        String normalized = mediaType.trim().toUpperCase(Locale.ROOT);
+        return "SERIES".equals(normalized) || "TV".equals(normalized);
+    }
+
+    public String getPlatformDetailUrl() {
+        return mediaId != null ? "/platforms/media/" + mediaId : null;
+    }
+
+    public String getEpisodeTrackerUrl() {
+        return isSeries() && mediaId != null ? "/episodes/" + mediaId : null;
+    }
+
+    public List<String> getVibeTagList() {
+        if (vibeTags == null || vibeTags.isBlank()) {
+            return List.of();
+        }
+        String[] parts = vibeTags.split(",");
+        Map<String, String> uniqueByLower = new LinkedHashMap<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                uniqueByLower.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+            }
+        }
+        return new ArrayList<>(uniqueByLower.values());
+    }
+
+    public String getFormattedVibeTags() {
+        List<String> tags = getVibeTagList();
+        return tags.isEmpty() ? "" : String.join(", ", tags);
     }
 
     /**

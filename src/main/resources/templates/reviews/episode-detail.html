@@ -68,7 +68,7 @@
                 <div class="cc-poster-scrim"></div>
                 <div class="cc-poster-badges">
                     <span class="cc-badge cc-mono" th:text="${episodeSummary.episodeCode}">S01E01</span>
-                    <span class="cc-badge cc-badge-accent"
+                    <span class="cc-badge cc-badge-accent f6-user-badge"
                           th:if="${episodeSummary.ratedByUser}"
                           th:text="'Yours: ' + ${#numbers.formatDecimal(episodeSummary.userOverallScore, 1, 2)}">
                         Yours: 8.50

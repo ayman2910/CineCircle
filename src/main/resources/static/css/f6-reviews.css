@@ -211,8 +211,17 @@
     text-decoration: none;
 }
 
+.f6-poster-link .cc-poster-scrim,
+.f6-hero-poster .cc-poster-scrim {
+    background: linear-gradient(180deg, rgba(9, 9, 11, 0.56) 0%, transparent 38%, rgba(9, 9, 11, 0.74) 100%);
+}
+
 .f6-user-badge {
-    background: rgba(20, 17, 9, 0.9);
+    background: rgba(9, 9, 11, 0.92);
+    border-color: rgba(229, 160, 13, 0.74);
+    color: var(--cc-accent-text);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
 }
 
 .f6-card-body {
@@ -271,6 +280,31 @@
 .f6-card-actions {
     margin-top: auto;
     padding-top: 0.35rem;
+}
+
+/* Hub Catalog Pagination */
+.f6-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.35rem;
+    padding: 0.78rem 1rem;
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-elevated);
+    border: 1px solid var(--cc-border);
+}
+
+.f6-pager-summary {
+    font-size: 0.78rem;
+    color: var(--cc-text-secondary);
+}
+
+.f6-pager-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
 }
 
 /* My Reviews Tab */
@@ -402,9 +436,22 @@
     gap: 0.45rem;
 }
 
-.f6-meta-date {
+.f6-meta-date,
+.f6-meta-dates {
     font-size: 0.76rem;
     color: var(--cc-text-muted);
+}
+
+.f6-meta-dates {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    flex-wrap: wrap;
+}
+
+.f6-meta-sep {
+    color: var(--cc-text-muted);
+    opacity: 0.7;
 }
 
 .f6-overall-pill {
@@ -525,6 +572,25 @@
     color: var(--cc-text-secondary);
 }
 
+.f6-vibe-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.f6-vibe-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.54rem;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-accent-soft);
+    border: 1px solid var(--cc-accent-border);
+    color: var(--cc-accent-text);
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
 .f6-vibes-line {
     font-size: 0.82rem;
     font-weight: 600;
@@ -536,6 +602,25 @@
     font-size: 0.92rem;
     line-height: 1.58;
     max-width: 65ch;
+}
+
+.f6-cross-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.35rem;
+}
+
+.f6-in-watchlist-btn {
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
+}
+
+.f6-in-watchlist-btn:hover {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info);
+    color: var(--cc-info);
 }
 
 /* Community Breakdown Card */

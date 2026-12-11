@@ -24,9 +24,14 @@ import java.util.Optional;
 @Repository
 public class ReviewRepository {
 
+    private static final String WEIGHTED_OVERALL_SQL =
+            "ROUND((r.story_score * 0.30 + r.acting_score * 0.20 + r.visuals_score * 0.20 "
+                    + "+ r.music_score * 0.15 + r.rewatch_score * 0.15)::numeric, 2)::double precision";
+
     private static final String REVIEW_WITH_MEDIA_SELECT =
             "SELECT r.id, r.user_id, r.media_id, r.story_score, r.acting_score, "
-                    + "r.visuals_score, r.music_score, r.rewatch_score, r.overall_score, "
+                    + "r.visuals_score, r.music_score, r.rewatch_score, "
+                    + WEIGHTED_OVERALL_SQL + " AS overall_score, "
                     + "r.review_text, r.is_rewatch, r.watched_date, r.created_at, "
                     + "u.name AS author_name, "
                     + "m.title AS media_title, m.media_type AS media_type, "
@@ -122,7 +127,8 @@ public class ReviewRepository {
             return List.of();
         }
         String sql = "SELECT r.id, r.user_id, r.media_id, r.story_score, r.acting_score, "
-                + "r.visuals_score, r.music_score, r.rewatch_score, r.overall_score, "
+                + "r.visuals_score, r.music_score, r.rewatch_score, "
+                + WEIGHTED_OVERALL_SQL + " AS overall_score, "
                 + "r.review_text, r.is_rewatch, r.watched_date, r.created_at, "
                 + "u.name AS author_name "
                 + "FROM reviews r "
@@ -232,6 +238,20 @@ public class ReviewRepository {
         return jdbcTemplate.update(sql, reviewId, userId);
     }
 
+    public boolean isMediaInActiveWatchlist(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null) {
+            return false;
+        }
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM watchlist_items "
+                        + "WHERE user_id = ? AND media_id = ? AND is_archived = FALSE)",
+                Boolean.class,
+                userId,
+                mediaId
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     /**
      * Backward-compatible alias for {@link #findReviewsByMediaId(Long)}.
      */
@@ -260,7 +280,8 @@ public class ReviewRepository {
         return "WITH latest_user_reviews AS ("
                 + "    SELECT DISTINCT ON (r.user_id, r.media_id) "
                 + "        r.user_id, r.media_id, r.story_score, r.acting_score, "
-                + "        r.visuals_score, r.music_score, r.rewatch_score, r.overall_score "
+                + "        r.visuals_score, r.music_score, r.rewatch_score, "
+                + WEIGHTED_OVERALL_SQL + " AS overall_score "
                 + "    FROM reviews r" + mediaFilter
                 + "    ORDER BY r.user_id, r.media_id, r.watched_date DESC, r.created_at DESC, r.id DESC"
                 + "), "

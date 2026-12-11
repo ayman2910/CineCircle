@@ -9,7 +9,7 @@ import com.cinecircle.model.User;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.EpisodeReviewService;
 import com.cinecircle.service.ReviewService;
-import com.cinecircle.service.ReviewService.HubCatalogStats;
+import com.cinecircle.service.ReviewService.CatalogPageResult;
 import com.cinecircle.service.ReviewService.MyReviewStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -50,6 +50,7 @@ public class ReviewController {
                                  @RequestParam(required = false) String q,
                                  @RequestParam(defaultValue = "ALL") String type,
                                  @RequestParam(defaultValue = "highest") String sort,
+                                 @RequestParam(defaultValue = "1") int page,
                                  Principal principal,
                                  Model model) {
         User currentUser = resolveCurrentUser(principal);
@@ -66,15 +67,21 @@ public class ReviewController {
             model.addAttribute("myReviews", myReviews);
             model.addAttribute("myStats", myStats);
         } else {
-            List<MediaReviewSummary> catalogItems = reviewService.getHubCatalog(
+            CatalogPageResult pageResult = reviewService.getHubCatalogPage(
                     currentUser.getId(),
                     searchQuery,
                     selectedType,
-                    selectedSort
+                    selectedSort,
+                    page
             );
-            HubCatalogStats hubStats = reviewService.computeHubCatalogStats(catalogItems);
-            model.addAttribute("catalogItems", catalogItems);
-            model.addAttribute("hubStats", hubStats);
+            model.addAttribute("catalogItems", pageResult.items());
+            model.addAttribute("hubStats", pageResult.stats());
+            model.addAttribute("currentPage", pageResult.currentPage());
+            model.addAttribute("totalPages", pageResult.totalPages());
+            model.addAttribute("showingFrom", pageResult.showingFrom());
+            model.addAttribute("showingTo", pageResult.showingTo());
+            model.addAttribute("hasPrevious", pageResult.hasPrevious());
+            model.addAttribute("hasNext", pageResult.hasNext());
         }
 
         model.addAttribute("currentUser", currentUser);

@@ -7,6 +7,7 @@ import com.cinecircle.repository.ReviewRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -26,11 +27,24 @@ public class ReviewService {
     public static final int MIN_SCORE = 1;
     public static final int MAX_SCORE = 10;
     public static final int MAX_REVIEW_TEXT_LENGTH = 2000;
+    public static final int CATALOG_PAGE_SIZE = 24;
 
     public record MyReviewStats(int totalReviews, Double averageOverallScore, int rewatchCount) {
     }
 
     public record HubCatalogStats(int totalTitles, int communityRatedCount, int userRatedCount) {
+    }
+
+    public record CatalogPageResult(
+            List<MediaReviewSummary> items,
+            HubCatalogStats stats,
+            int currentPage,
+            int totalPages,
+            int showingFrom,
+            int showingTo,
+            boolean hasPrevious,
+            boolean hasNext
+    ) {
     }
 
     private final ReviewRepository reviewRepository;
@@ -101,16 +115,51 @@ public class ReviewService {
         );
     }
 
+    public CatalogPageResult getHubCatalogPage(Long currentUserId,
+                                               String search,
+                                               String mediaType,
+                                               String sort,
+                                               int page) {
+        List<MediaReviewSummary> allItems = getHubCatalog(currentUserId, search, mediaType, sort);
+        HubCatalogStats stats = computeHubCatalogStats(allItems);
+
+        int total = allItems != null ? allItems.size() : 0;
+        int totalPages = total == 0 ? 1 : (int) Math.ceil((double) total / CATALOG_PAGE_SIZE);
+        int safePage = Math.max(1, Math.min(page, totalPages));
+        int startIndex = total == 0 ? 0 : (safePage - 1) * CATALOG_PAGE_SIZE;
+        int endIndex = Math.min(startIndex + CATALOG_PAGE_SIZE, total);
+        List<MediaReviewSummary> pageItems = total == 0
+                ? List.of()
+                : new ArrayList<>(allItems.subList(startIndex, endIndex));
+
+        int showingFrom = total == 0 ? 0 : startIndex + 1;
+        int showingTo = total == 0 ? 0 : endIndex;
+
+        return new CatalogPageResult(
+                pageItems,
+                stats,
+                safePage,
+                totalPages,
+                showingFrom,
+                showingTo,
+                safePage > 1,
+                safePage < totalPages
+        );
+    }
+
     public List<Review> getMyReviews(Long currentUserId) {
-        return reviewRepository.findReviewsByUserId(currentUserId);
+        return reconcileReviewScores(reviewRepository.findReviewsByUserId(currentUserId));
     }
 
     public Optional<MediaReviewSummary> getMediaSummary(Long mediaId, Long currentUserId) {
-        return reviewRepository.findMediaSummaryById(mediaId, currentUserId);
+        Optional<MediaReviewSummary> summaryOpt = reviewRepository.findMediaSummaryById(mediaId, currentUserId);
+        summaryOpt.ifPresent(summary ->
+                summary.setInWatchlist(reviewRepository.isMediaInActiveWatchlist(currentUserId, mediaId)));
+        return summaryOpt;
     }
 
     public List<Review> getMediaReviews(Long mediaId) {
-        return reviewRepository.findReviewsByMediaId(mediaId);
+        return reconcileReviewScores(reviewRepository.findReviewsByMediaId(mediaId));
     }
 
     /**
@@ -285,6 +334,36 @@ public class ReviewService {
             case "unrated" -> "unrated";
             default -> "highest";
         };
+    }
+
+    private List<Review> reconcileReviewScores(List<Review> reviews) {
+        if (reviews == null || reviews.isEmpty()) {
+            return List.of();
+        }
+        for (Review review : reviews) {
+            if (review != null && hasValidCategoryScores(review)) {
+                review.setOverallScore(calculateWeightedScore(
+                        review.getStoryScore(),
+                        review.getActingScore(),
+                        review.getVisualsScore(),
+                        review.getMusicScore(),
+                        review.getRewatchScore()
+                ));
+            }
+        }
+        return reviews;
+    }
+
+    private boolean hasValidCategoryScores(Review review) {
+        return isScoreInRange(review.getStoryScore())
+                && isScoreInRange(review.getActingScore())
+                && isScoreInRange(review.getVisualsScore())
+                && isScoreInRange(review.getMusicScore())
+                && isScoreInRange(review.getRewatchScore());
+    }
+
+    private boolean isScoreInRange(int score) {
+        return score >= MIN_SCORE && score <= MAX_SCORE;
     }
 
     private void validateScore(Integer score, String categoryName) {
