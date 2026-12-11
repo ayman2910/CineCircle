@@ -6,3 +6,4 @@ target/
 .DS_Store
 *.log
 application-local.properties
+docs/superpowers/

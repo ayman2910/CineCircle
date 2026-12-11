@@ -7,9 +7,9 @@
 2. **F06 (Module 2):** 5-Category Breakdown Rating & Review System — **DONE**
    - Form with 5 sliders (1-10): Story/Pacing, Acting, Visuals, Music, Rewatch Value + written review + watched date + rewatch logging.
    - Service computes weighted `overall_score = (story*0.30) + (acting*0.20) + (visuals*0.20) + (music*0.15) + (rewatch*0.15)` (rounded to 2 decimals) and displays community category averages via PostgreSQL `DISTINCT ON (user_id, media_id)` latest-review CTEs.
-3. **F10 (Module 2):** Personal "Watch-Wrapped" Stats & Habit Dashboard
-   - Read-only dashboard querying `reviews` + `media_items` via SQL `COUNT`, `SUM`, `AVG`, `GROUP BY`.
-   - Shows total movies/hours watched, top 3 genres, and user's average rating vs. global community average.
+3. **F10 (Module 2):** Personal "Watch-Wrapped" Stats & Habit Dashboard — **DONE**
+   - Read-only editorial dashboard at `/watch-wrapped` (with `/stats` redirect) querying `reviews` + `media_items` via explicit PostgreSQL `COUNT`, `SUM`, `AVG`, `GROUP BY`, `EXTRACT(ISODOW ...)`, and `DISTINCT ON` CTEs (plus an all-time F07 `episode_progress` + `episodes` companion summary).
+   - Shows total watches/movies/series & hours watched with witty cinema runtime equivalents, dynamic `All Time` / `Last 30 Days` / per-year switching, Top 3 Genres podium & genre-mix distribution, user avg vs. global & same-titles community benchmarks, 5-category inline SVG pentagon taste fingerprint, inline SVG watching cadence chart, Cinematic Wrapped Archetype persona, Signature Mood Aura (`vibe_tags`), Peak Cinema Night habits, "Your Spicy Take" Circle divergence spotlight, deduplicated Personal Hall of Fame cards, and a toggleable Projector-Gold Cinema Ticket Receipt with 1-click copy.
 4. **F15 (Module 3):** Parent / Family Content & Trigger-Warning Filter
    - Users vote on advisories (`FAMILY_SAFE`, `AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`) in `content_advisory_votes`.
    - If >75% vote safe, update `media_items.is_family_safe = true` and provide a "Family-Safe Only" filter.
@@ -105,18 +105,42 @@
 
 ---
 
+## Completed Feature Details — F10 (`DONE`)
+
+- **Live HTTP Routes (`StatsController`):**
+  - `GET /watch-wrapped` (and `/watch-wrapped/`, pre-wired in `fragments/navbar.html`; optional `?period=all|30d` or `?year=YYYY`, gracefully falling back to `All Time` on invalid or out-of-range params)
+  - `GET /stats` (and `/stats/`, redirects cleanly to `/watch-wrapped`)
+- **Created / Updated Files (9 F10 files + `.gitignore` & `TASKS_OBDHI.md`):**
+  1. `src/main/java/com/cinecircle/model/WatchWrappedViewModels.java`
+  2. `src/main/java/com/cinecircle/repository/WatchWrappedRepository.java`
+  3. `src/main/java/com/cinecircle/service/WatchWrappedService.java`
+  4. `src/main/java/com/cinecircle/controller/StatsController.java`
+  5. `src/main/resources/templates/stats/wrapped.html`
+  6. `src/main/resources/static/css/f10-stats.css`
+  7. `src/main/resources/static/js/f10-stats.js`
+  8. `src/main/resources/sql/f10_seed.sql`
+  9. `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`
+- **Neon PostgreSQL Query Efficiency & Contracts:**
+  - Executes at most **6 read-only SQL queries** per `GET /watch-wrapped` request (only **3** when the selected window has 0 watch logs) with zero SQL inside Java loops.
+  - Strictly honors F06's canonical weighted score formula (`story*0.30 + acting*0.20 + visuals*0.20 + music*0.15 + rewatch*0.15`) and `DISTINCT ON (user_id, media_id)` latest-review deduplication for user & community rating averages, while counting every watch/rewatch row for total watch sessions and runtime hours.
+  - Computes both the required all-time **Global Community Avg** and a fair secondary **Circle Avg on Your Watched Titles** (`sameTitlesCommunityAvg`), splits comma-separated genres/vibes case-insensitively (`unnest(string_to_array(...))`) normalizing genre share by total genre mentions, prioritizes movies in `LONGEST_FEATURE`, and reads F07's `episode_progress` + `episodes` (`season_number > 0`) strictly read-only for the all-time TV Series Progress companion panel.
+- **Seed Script Instructions (`f10_seed.sql` — Optional for Rich Multi-Month Demos):**
+  - Execute `src/main/resources/sql/f10_seed.sql` directly in the **Neon SQL Editor** after `data.sql` and `f6_seed.sql` (standalone and idempotent; strictly targets `rn >= 7` so F06's intentionally unrated Titles #4–#6 for `obdhi@cinecircle.com` remain untouched, pairs `obdhi@cinecircle.com`'s rewatch on `rn = 7` with an earlier first-watch for F08 Watch Diary compatibility, and adds contrasting peer ratings on `rn = 7` so "Your Spicy Take" lights up immediately).
+
+---
+
 ## Files You Own (Create/Edit Only These)
 - **Models / ViewModels:**
-  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`
+  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`, `WatchWrappedViewModels.java`
 - **Controllers:**
-  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`
-  - Planned: `StatsController.java`, `AdvisoryController.java`, `ModerationController.java`
+  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`, `StatsController.java`
+  - Planned: `AdvisoryController.java`, `ModerationController.java`
 - **Services:**
-  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`
-  - Planned: `WatchWrappedService.java`, `ContentAdvisoryService.java`, `SpoilerModerationService.java`
+  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`, `WatchWrappedService.java`
+  - Planned: `ContentAdvisoryService.java`, `SpoilerModerationService.java`
 - **Repositories:**
-  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`
+  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`, `WatchWrappedRepository.java`
   - Planned: `AdvisoryRepository.java`, `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets, SQL & Tests:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`
-  - Planned: `templates/stats/*.html`, `templates/advisory/*.html`, `templates/moderation/*.html`
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`, `templates/stats/wrapped.html`, `static/css/f10-stats.css`, `static/js/f10-stats.js`, `src/main/resources/sql/f10_seed.sql`, `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`
+  - Planned: `templates/advisory/*.html`, `templates/moderation/*.html`
