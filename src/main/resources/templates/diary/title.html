@@ -60,7 +60,7 @@
 
     <section class="cc-panel f8-delta-panel" aria-labelledby="f8DeltaHeading">
         <div class="f8-delta-value cc-mono"
-             th:classappend="${delta != null and delta < 0} ? ' is-down' : (delta != null and delta > 0 ? ' is-up' : '')"
+             th:classappend="${delta != null and delta < 0 ? ' is-down' : (delta != null and delta > 0 ? ' is-up' : '')}"
              th:text="${delta == null ? '—' : (delta > 0 ? '+' : '') + #numbers.formatDecimal(delta, 1, 2)}">+1.50</div>
         <div class="f8-delta-copy">
             <h2 id="f8DeltaHeading" class="cc-section-title">Rating change</h2>
