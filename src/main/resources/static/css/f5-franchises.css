@@ -39,6 +39,11 @@
     margin-bottom: 1rem;
 }
 
+/* The count sits inside the toolbar on the guide page, so it needs no margin. */
+.cc-toolbar .f5-count-line {
+    margin: 0;
+}
+
 .f5-meta-dot {
     color: var(--cc-text-muted);
     margin: 0 0.3rem;
@@ -220,6 +225,27 @@
     font-weight: 600;
 }
 
+.f5-item-poster {
+    flex: 0 0 54px;
+    width: 54px;
+}
+
+.f5-item-poster .cc-poster-frame {
+    border-radius: var(--cc-radius-sm);
+    border: 1px solid var(--cc-border);
+}
+
+.f5-item-poster .cc-poster-fallback {
+    padding: 0.3rem;
+    gap: 0;
+}
+
+.f5-item-poster .cc-poster-fallback-title {
+    font-size: 0.58rem;
+    line-height: 1.2;
+    -webkit-line-clamp: 3;
+}
+
 .f5-item-main {
     flex: 1 1 auto;
     min-width: 0;
@@ -263,6 +289,12 @@
 .f5-inline-form {
     display: inline-flex;
     margin: 0;
+}
+
+/* Up on the first row and Down on the last row are disabled, so they must look disabled. */
+.f5-inline-form .cc-btn:disabled {
+    opacity: 0.32;
+    cursor: not-allowed;
 }
 
 /* --- search and add ---------------------------------------------------- */
@@ -367,6 +399,11 @@
 
     .f5-item-pos {
         flex: 0 0 1.7rem;
+    }
+
+    .f5-item-poster {
+        flex: 0 0 46px;
+        width: 46px;
     }
 
     .f5-item-side {

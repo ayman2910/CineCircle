@@ -113,7 +113,7 @@ public class FranchiseController {
                                RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
         try {
-            FranchiseGuide guide = franchiseService.getGuide(id, currentUser.getId(), false).guide();
+            FranchiseGuide guide = franchiseService.getGuideDetails(id, currentUser.getId());
             model.addAttribute("currentUser", currentUser);
             model.addAttribute("guide", guide);
             model.addAttribute("formTitle", "Edit franchise guide");

@@ -64,7 +64,8 @@
                 </p>
 
                 <p class="f5-guide-meta">
-                    <span class="cc-mono" th:text="${guide.itemCount}">0</span> titles
+                    <span class="cc-mono" th:text="${guide.itemCount}">0</span>
+                    <span th:text="${guide.itemCount == 1 ? 'title' : 'titles'}">titles</span>
                     <span class="f5-meta-dot" aria-hidden="true">·</span>
                     <span class="cc-mono" th:text="${guide.watchedCount}">0</span> watched
                     <span class="f5-meta-dot" aria-hidden="true">·</span>

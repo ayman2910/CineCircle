@@ -36,7 +36,7 @@
         </header>
 
         <section class="cc-panel f5-form-panel">
-            <form th:action="${guide.id == null ? '/franchises' : '/franchises/' + guide.id}"
+            <form th:action="${guide.id == null} ? @{/franchises} : @{/franchises/{id}(id=${guide.id})}"
                   method="post" class="f5-form">
                 <label class="f5-label" for="franchiseName">Franchise name</label>
                 <input class="cc-input" id="franchiseName" name="franchiseName" type="text"

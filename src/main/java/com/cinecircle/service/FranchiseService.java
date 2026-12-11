@@ -83,6 +83,15 @@ public class FranchiseService {
     }
 
     /**
+     * One guide with its counts, without loading its titles. Used by the edit form.
+     */
+    public FranchiseGuide getGuideDetails(Long guideId, Long userId) {
+        FranchiseGuide guide = requireGuide(guideId, userId);
+        guide.setCompletionPercent(completionPercent(guide));
+        return guide;
+    }
+
+    /**
      * Catalog titles that match the search text and are not in the guide yet. A blank query
      * returns nothing, so the page stays short until the user searches.
      */

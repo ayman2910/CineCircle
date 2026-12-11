@@ -71,20 +71,35 @@
                    th:classappend="${chronological} ? ' is-active' : ''">Story order</a>
             </div>
             <span class="f5-count-line">
-                <span class="cc-mono" th:text="${#lists.size(items)}">0</span> titles
+                <span class="cc-mono" th:text="${#lists.size(items)}">0</span>
+                <span th:text="${#lists.size(items) == 1 ? 'title' : 'titles'}">titles</span>
             </span>
         </div>
 
         <div th:if="${#lists.isEmpty(items)}" class="cc-empty-state">
             <h3>This guide has no titles yet</h3>
-            <p>Add catalog ids below. Each new title goes to the end of both orders.</p>
+            <p>Search the catalog below to add the first title. Each new title goes to the end of both orders.</p>
         </div>
 
         <section th:unless="${#lists.isEmpty(items)}" class="cc-panel f5-item-panel" aria-label="Titles in this guide">
             <ol class="f5-item-list">
-                <li class="f5-item-row" th:each="item : ${items}">
+                <li class="f5-item-row" th:each="item, iter : ${items}">
                     <span class="f5-item-pos cc-mono"
                           th:text="${chronological ? item.chronologicalOrder : item.releaseOrder}">1</span>
+
+                    <div class="f5-item-poster">
+                        <div class="cc-poster-frame">
+                            <img th:if="${item.media.posterPath != null and !#strings.isEmpty(item.media.posterPath)}"
+                                 th:src="${#strings.startsWith(item.media.posterPath, 'http') ? item.media.posterPath : (#strings.startsWith(item.media.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.media.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.media.posterPath)}"
+                                 th:alt="${item.media.title}"
+                                 loading="lazy"
+                                 decoding="async">
+                            <div class="cc-poster-fallback"
+                                 th:if="${item.media.posterPath == null or #strings.isEmpty(item.media.posterPath)}">
+                                <span class="cc-poster-fallback-title" th:text="${item.media.title}">Title</span>
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="f5-item-main">
                         <a class="f5-item-title"
@@ -94,6 +109,11 @@
                             <span th:text="${item.media.mediaType}">movie</span>
                             <span class="f5-meta-dot" aria-hidden="true">·</span>
                             <span th:text="${item.media.releaseYear != null ? item.media.releaseYear : '—'}">2020</span>
+                            <span class="f5-meta-dot" aria-hidden="true">·</span>
+                            <span th:text="${item.media.genre != null ? item.media.genre : 'Genre unknown'}">Genre</span>
+                            <span class="f5-meta-dot" th:if="${item.media.runtimeMinutes > 0}" aria-hidden="true">·</span>
+                            <span th:if="${item.media.runtimeMinutes > 0}"
+                                  th:text="${item.media.runtimeMinutes} + ' min'">120 min</span>
                             <span class="f5-meta-dot" aria-hidden="true">·</span>
                             <span th:text="${chronological ? 'release ' + item.releaseOrder : 'story ' + item.chronologicalOrder}">release 1</span>
                         </p>
@@ -107,17 +127,23 @@
                                 <input type="hidden" name="itemId" th:value="${item.id}">
                                 <input type="hidden" name="direction" value="up">
                                 <input type="hidden" name="order" th:value="${orderParam}">
-                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Up</button>
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm"
+                                        th:disabled="${iter.first}"
+                                        th:aria-label="${'Move ' + item.media.title + ' up'}">Up</button>
                             </form>
                             <form th:action="@{/franchises/{id}/order(id=${guide.id})}" method="post" class="f5-inline-form">
                                 <input type="hidden" name="itemId" th:value="${item.id}">
                                 <input type="hidden" name="direction" value="down">
                                 <input type="hidden" name="order" th:value="${orderParam}">
-                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Down</button>
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm"
+                                        th:disabled="${iter.last}"
+                                        th:aria-label="${'Move ' + item.media.title + ' down'}">Down</button>
                             </form>
-                            <form th:action="@{/franchises/{id}/items/{itemId}/delete(id=${guide.id}, itemId=${item.id})}" method="post" class="f5-inline-form">
+                            <form th:action="@{/franchises/{id}/items/{itemId}/delete(id=${guide.id}, itemId=${item.id})}" method="post" class="f5-inline-form"
+                                  data-confirm="Remove this title from the guide?">
                                 <input type="hidden" name="order" th:value="${orderParam}">
-                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Remove</button>
+                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm"
+                                        th:aria-label="${'Remove ' + item.media.title}">Remove</button>
                             </form>
                         </div>
                     </div>
