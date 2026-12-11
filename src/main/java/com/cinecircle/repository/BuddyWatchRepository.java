@@ -54,7 +54,6 @@ public class BuddyWatchRepository {
             row.setDeadline(deadline.toLocalDate());
         }
         row.setStatus(rs.getString("status"));
-        row.setComparisonUnlocked(rs.getBoolean("is_comparison_unlocked"));
         return row;
     };
 
@@ -129,7 +128,6 @@ public class BuddyWatchRepository {
         private String posterPath;
         private LocalDate deadline;
         private String status;
-        private boolean comparisonUnlocked;
 
         private String otherName;
         private String statusLabel;
@@ -167,11 +165,6 @@ public class BuddyWatchRepository {
 
         public String getStatus() { return status; }
         public void setStatus(String status) { this.status = status; }
-
-        public boolean isComparisonUnlocked() { return comparisonUnlocked; }
-        public void setComparisonUnlocked(boolean comparisonUnlocked) {
-            this.comparisonUnlocked = comparisonUnlocked;
-        }
 
         public String getOtherName() { return otherName; }
         public void setOtherName(String otherName) { this.otherName = otherName; }
