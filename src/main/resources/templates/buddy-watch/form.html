@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ask a Buddy — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f14-buddy-watch.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f14-page f14-narrow">
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f14-flash" role="alert">
+            <span th:text="${errorMessage}">Please check the form.</span>
+        </div>
+
+        <a th:href="@{/buddy-watch}" class="f14-back-link">&larr; Back to Buddy Watch</a>
+
+        <header class="cc-page-header f14-header">
+            <div>
+                <h1>Ask a Buddy</h1>
+                <p class="cc-page-subtitle">
+                    Pick a member and a film. That member can accept or decline the request.
+                </p>
+            </div>
+        </header>
+
+        <section class="cc-panel f14-panel">
+            <form th:action="@{/buddy-watch}" method="post" class="f14-form">
+                <div class="f14-field">
+                    <label for="f14Receiver">Watch with</label>
+                    <select id="f14Receiver" name="receiverId" class="cc-select f14-select" required>
+                        <option value="">Pick a member</option>
+                        <option th:each="member : ${members}"
+                                th:value="${member.id}"
+                                th:selected="${selectedReceiverId != null and selectedReceiverId == member.id}"
+                                th:text="${member.name}">Member</option>
+                    </select>
+                </div>
+
+                <div class="f14-field">
+                    <label for="f14Media">Film</label>
+                    <select id="f14Media" name="mediaId" class="cc-select f14-select" required>
+                        <option value="">Pick a title</option>
+                        <option th:each="item : ${catalog}"
+                                th:value="${item.id}"
+                                th:selected="${selectedMediaId != null and selectedMediaId == item.id}"
+                                th:text="${item.title}">Title</option>
+                    </select>
+                </div>
+
+                <div class="f14-field">
+                    <label for="f14Deadline">Watch by (optional)</label>
+                    <input id="f14Deadline" type="date" name="deadline" class="cc-input f14-input">
+                    <span class="f14-hint cc-mono">Leave it empty if there is no date.</span>
+                </div>
+
+                <div class="f14-form-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary">Send request</button>
+                    <a th:href="@{/buddy-watch}" class="cc-btn cc-btn-ghost">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

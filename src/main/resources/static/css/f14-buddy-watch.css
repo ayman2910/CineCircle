@@ -1,0 +1,240 @@
+/* ============================================================
+ * Feature F14: Buddy Watch requests
+ * Obsidian Cinema & Projector Gold — consumes --cc-* tokens.
+ * All feature-specific classes are prefixed with .f14-.
+ * ============================================================ */
+
+.f14-page {
+    padding-bottom: 3.5rem;
+}
+
+.f14-narrow {
+    max-width: 860px;
+}
+
+.f14-header {
+    margin-bottom: 1.25rem;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.f14-flash {
+    margin-bottom: 1rem;
+}
+
+/* Sent left, Received right; one column on small screens */
+.f14-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: start;
+}
+
+.f14-panel {
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 0;
+}
+
+.f14-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.85rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.f14-count-line {
+    font-size: 0.75rem;
+    color: var(--cc-text-muted);
+}
+
+.f14-empty {
+    padding: 1.35rem 1.2rem;
+}
+
+.f14-empty h3 {
+    font-size: 1rem;
+    margin-bottom: 0.25rem;
+}
+
+.f14-empty p {
+    font-size: 0.88rem;
+    color: var(--cc-text-secondary);
+}
+
+/* One request row */
+.f14-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.f14-row {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    gap: 0.95rem;
+    padding: 0.85rem;
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg);
+    border: 1px solid var(--cc-border);
+    transition: border-color 0.16s var(--cc-ease);
+}
+
+.f14-row:hover {
+    border-color: var(--cc-border-strong);
+}
+
+.f14-poster {
+    display: block;
+    border-radius: var(--cc-radius-sm);
+    border: 1px solid var(--cc-border);
+    text-decoration: none;
+}
+
+.f14-poster .cc-poster-initials {
+    width: 28px;
+    height: 28px;
+    font-size: 0.74rem;
+}
+
+.f14-poster .cc-poster-fallback {
+    padding: 0.35rem;
+}
+
+.f14-poster .cc-poster-fallback-title {
+    font-size: 0.64rem;
+    line-height: 1.25;
+}
+
+.f14-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.f14-title {
+    font-size: 1rem;
+    line-height: 1.25;
+}
+
+.f14-title a {
+    color: var(--cc-text);
+    text-decoration: none;
+}
+
+.f14-title a:hover {
+    color: var(--cc-accent-text);
+}
+
+.f14-meta {
+    font-size: 0.74rem;
+    color: var(--cc-text-muted);
+}
+
+.f14-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.15rem;
+}
+
+.f14-status {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.24rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--cc-border);
+    color: var(--cc-text-muted);
+    white-space: nowrap;
+}
+
+.f14-status.is-pending {
+    color: var(--cc-accent-text);
+    border-color: var(--cc-accent-border);
+    background: var(--cc-accent-soft);
+}
+
+.f14-status.is-accepted {
+    color: var(--cc-text);
+    border-color: var(--cc-accent-border);
+}
+
+.f14-status.is-declined {
+    color: var(--cc-text-muted);
+}
+
+.f14-inline-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+/* Form page */
+.f14-back-link {
+    display: inline-block;
+    margin-bottom: 0.85rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--cc-accent-text);
+    text-decoration: none;
+}
+
+.f14-back-link:hover {
+    color: var(--cc-text);
+}
+
+.f14-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.f14-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.f14-field label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cc-text-muted);
+}
+
+.f14-select,
+.f14-input {
+    font-size: 0.88rem;
+}
+
+.f14-hint {
+    font-size: 0.7rem;
+    color: var(--cc-text-muted);
+}
+
+.f14-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 980px) {
+    .f14-columns {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 620px) {
+    .f14-row {
+        grid-template-columns: 58px minmax(0, 1fr);
+    }
+}
