@@ -205,8 +205,7 @@ public class FranchiseController {
     }
 
     /**
-     * Moves one title up or down. The browser sends only the item id and the direction. This method
-     * builds the full ordered id list from the current rows, swaps the two positions and saves it.
+     * Moves one title up or down. Every rule is in {@link FranchiseService#moveItem}.
      */
     @PostMapping("/{id}/order")
     public String moveItem(@PathVariable Long id,
@@ -215,47 +214,21 @@ public class FranchiseController {
                            @RequestParam(defaultValue = "release") String order,
                            Principal principal,
                            RedirectAttributes redirectAttributes) {
-        User currentUser = resolveCurrentUser(principal);
-        boolean chronological = isChronological(order);
+        resolveCurrentUser(principal);
         String target = "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
 
-        if (itemId == null) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Choose a title to move.");
-            return target;
-        }
-
         try {
-            List<FranchiseGuideItem> items =
-                    franchiseService.getGuide(id, currentUser.getId(), chronological).items();
-
-            List<Long> idsInOrder = new ArrayList<>();
-            for (FranchiseGuideItem item : items) {
-                idsInOrder.add(item.getId());
-            }
-
-            int from = idsInOrder.indexOf(itemId);
-            if (from < 0) {
-                redirectAttributes.addFlashAttribute("errorMessage",
-                        "Title not found in this guide.");
-                return target;
-            }
-
-            boolean upwards = !"down".equalsIgnoreCase(normaliseDirection(direction));
-            int to = upwards ? from - 1 : from + 1;
-            if (to < 0) {
-                redirectAttributes.addFlashAttribute("warningMessage",
+            FranchiseService.MoveOutcome outcome =
+                    franchiseService.moveItem(id, itemId, direction, isChronological(order));
+            switch (outcome) {
+                case MOVED -> redirectAttributes.addFlashAttribute("successMessage", "Order saved.");
+                case ALREADY_FIRST -> redirectAttributes.addFlashAttribute("warningMessage",
                         "This title is already first in this order.");
-                return target;
-            }
-            if (to >= idsInOrder.size()) {
-                redirectAttributes.addFlashAttribute("warningMessage",
+                case ALREADY_LAST -> redirectAttributes.addFlashAttribute("warningMessage",
                         "This title is already last in this order.");
-                return target;
+                case NOT_FOUND -> redirectAttributes.addFlashAttribute("errorMessage",
+                        "Title not found in this guide.");
             }
-
-            java.util.Collections.swap(idsInOrder, from, to);
-            franchiseService.saveOrder(id, idsInOrder, chronological);
-            redirectAttributes.addFlashAttribute("successMessage", "Order saved.");
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }

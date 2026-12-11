@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -232,6 +233,84 @@ public class FranchiseService {
     }
 
     /**
+     * Which way a move request ended. The controller only turns this value into a flash message.
+     */
+    public enum MoveOutcome {
+        MOVED,
+        ALREADY_FIRST,
+        ALREADY_LAST,
+        NOT_FOUND
+    }
+
+    /**
+     * Moves one title one step up or down inside the order the page is showing. The move is one
+     * read of the guide's titles and one batch update, so it never fires a query per title.
+     *
+     * @param direction "down" moves towards the end, anything else moves towards the start
+     * @param chronological true for story order, false for release order
+     */
+    @Transactional
+    public MoveOutcome moveItem(Long guideId, Long itemId, String direction, boolean chronological) {
+        requireGuide(guideId, null);
+        if (itemId == null) {
+            return MoveOutcome.NOT_FOUND;
+        }
+
+        List<FranchiseGuideItem> items =
+                franchiseRepository.findItemsByFranchiseId(guideId, null, chronological);
+        List<Long> idsInOrder = new ArrayList<>();
+        Map<Long, FranchiseGuideItem> byId = new LinkedHashMap<>();
+        for (FranchiseGuideItem item : items) {
+            idsInOrder.add(item.getId());
+            byId.put(item.getId(), item);
+        }
+
+        int from = idsInOrder.indexOf(itemId);
+        if (from < 0) {
+            return MoveOutcome.NOT_FOUND;
+        }
+
+        boolean upwards = !"down".equalsIgnoreCase(direction == null ? "" : direction.trim());
+        int to = upwards ? from - 1 : from + 1;
+        if (to < 0) {
+            return MoveOutcome.ALREADY_FIRST;
+        }
+        if (to >= idsInOrder.size()) {
+            return MoveOutcome.ALREADY_LAST;
+        }
+
+        Collections.swap(idsInOrder, from, to);
+        writeOrder(guideId, items, idsInOrder, byId, chronological);
+        return MoveOutcome.MOVED;
+    }
+
+    /**
+     * Writes the new positions of one column and keeps the other column's relative order.
+     */
+    private void writeOrder(Long guideId,
+                            List<FranchiseGuideItem> items,
+                            List<Long> itemIdsInOrder,
+                            Map<Long, FranchiseGuideItem> byId,
+                            boolean chronological) {
+        Map<Long, Integer> otherRank = rankOfOtherColumn(items, chronological);
+        List<FranchiseGuideItem> batch = new ArrayList<>();
+        for (int i = 0; i < itemIdsInOrder.size(); i++) {
+            FranchiseGuideItem item = byId.get(itemIdsInOrder.get(i));
+            int newPosition = i + 1;
+            int otherPosition = otherRank.get(item.getId());
+            if (chronological) {
+                item.setChronologicalOrder(newPosition);
+                item.setReleaseOrder(otherPosition);
+            } else {
+                item.setReleaseOrder(newPosition);
+                item.setChronologicalOrder(otherPosition);
+            }
+            batch.add(item);
+        }
+        franchiseRepository.batchUpdateItemOrders(guideId, batch);
+    }
+
+    /**
      * Saves a new order for the titles of a guide. The given list must hold exactly the titles of
      * this guide, once each.
      *
@@ -258,24 +337,7 @@ public class FranchiseService {
                     "The new order does not match the titles of this guide.");
         }
 
-        // Rank of every title in the column that is not being changed.
-        Map<Long, Integer> otherRank = rankOfOtherColumn(existing, chronological);
-
-        List<FranchiseGuideItem> batch = new ArrayList<>();
-        for (int i = 0; i < itemIdsInOrder.size(); i++) {
-            FranchiseGuideItem item = byId.get(itemIdsInOrder.get(i));
-            int newPosition = i + 1;
-            int otherPosition = otherRank.get(item.getId());
-            if (chronological) {
-                item.setChronologicalOrder(newPosition);
-                item.setReleaseOrder(otherPosition);
-            } else {
-                item.setReleaseOrder(newPosition);
-                item.setChronologicalOrder(otherPosition);
-            }
-            batch.add(item);
-        }
-        franchiseRepository.batchUpdateItemOrders(guideId, batch);
+        writeOrder(guideId, existing, itemIdsInOrder, byId, chronological);
     }
 
     // -------------------------------------------------------------- helpers
