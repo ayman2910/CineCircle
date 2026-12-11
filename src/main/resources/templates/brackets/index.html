@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Showdown Brackets — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f19-brackets.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f19-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f19-flash" role="status">
+            <span th:text="${successMessage}">Vote saved.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f19-flash" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <header class="cc-page-header f19-header">
+            <div>
+                <h1>Showdown Brackets</h1>
+                <p class="cc-page-subtitle">
+                    Eight films. Three votes decide each match. The last film left is the champion.
+                </p>
+            </div>
+            <form th:action="@{/brackets/start-over}" method="post" class="f19-restart"
+                  onsubmit="return confirm('Clear all votes and start this bracket again?');">
+                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Start over</button>
+            </form>
+        </header>
+
+        <div th:if="${page.empty}" class="cc-empty-state f19-empty">
+            <h2>No bracket yet.</h2>
+            <p th:text="${page.emptyMessage}">CineCircle needs at least 8 films to start a bracket.</p>
+        </div>
+
+        <section th:if="${page.complete}" class="cc-panel f19-champion" aria-labelledby="f19-champion-heading">
+            <p class="cc-mono f19-eyebrow">Champion</p>
+            <div class="cc-poster-frame f19-champion-poster">
+                <img th:if="${page.championPosterUrl != null}"
+                     th:src="${page.championPosterUrl}"
+                     th:alt="${page.championTitle}"
+                     loading="lazy"
+                     decoding="async"
+                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                <div class="cc-poster-fallback"
+                     th:style="${page.championPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                    <span class="cc-poster-initials">CC</span>
+                    <span class="cc-poster-fallback-title" th:text="${page.championTitle}">Title</span>
+                </div>
+            </div>
+            <h2 id="f19-champion-heading" class="f19-champion-title" th:text="${page.championTitle}">Title</h2>
+            <p class="f19-champion-note">All rounds are done. Start over to run the bracket again.</p>
+        </section>
+
+        <section th:if="${page.current != null}" class="cc-panel f19-stage" aria-labelledby="f19-stage-heading">
+            <div class="f19-stage-head">
+                <h2 id="f19-stage-heading" class="cc-mono f19-eyebrow" th:text="${page.current.label}">
+                    Round 1, Match 1 of 4
+                </h2>
+                <p class="f19-stage-note">Tap a poster to vote. Three votes decide the match.</p>
+            </div>
+
+            <div class="f19-duel">
+                <form th:action="@{/brackets/{id}/vote(id=${page.current.id})}" method="post" class="f19-side-form">
+                    <input type="hidden" name="side" value="a"/>
+                    <button type="submit" class="f19-vote-button">
+                        <span class="cc-poster-frame f19-poster">
+                            <img th:if="${page.current.posterUrlA != null}"
+                                 th:src="${page.current.posterUrlA}"
+                                 th:alt="${page.current.titleA}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <span class="cc-poster-fallback"
+                                  th:style="${page.current.posterUrlA != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.toUpperCase(#strings.substring(page.current.titleA, 0, 1))}">A</span>
+                                <span class="cc-poster-fallback-title" th:text="${page.current.titleA}">Title</span>
+                            </span>
+                        </span>
+                        <span class="f19-side-title" th:text="${page.current.titleA}">Film A</span>
+                        <span class="f19-side-votes cc-mono" th:text="${page.current.votesALabel}">0 votes</span>
+                    </button>
+                </form>
+
+                <div class="f19-vs cc-mono" aria-hidden="true">VS</div>
+
+                <form th:action="@{/brackets/{id}/vote(id=${page.current.id})}" method="post" class="f19-side-form">
+                    <input type="hidden" name="side" value="b"/>
+                    <button type="submit" class="f19-vote-button">
+                        <span class="cc-poster-frame f19-poster">
+                            <img th:if="${page.current.posterUrlB != null}"
+                                 th:src="${page.current.posterUrlB}"
+                                 th:alt="${page.current.titleB}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <span class="cc-poster-fallback"
+                                  th:style="${page.current.posterUrlB != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.toUpperCase(#strings.substring(page.current.titleB, 0, 1))}">B</span>
+                                <span class="cc-poster-fallback-title" th:text="${page.current.titleB}">Title</span>
+                            </span>
+                        </span>
+                        <span class="f19-side-title" th:text="${page.current.titleB}">Film B</span>
+                        <span class="f19-side-votes cc-mono" th:text="${page.current.votesBLabel}">0 votes</span>
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <section th:if="${page.lastResult != null}" class="cc-panel f19-result" aria-labelledby="f19-result-heading">
+            <div class="f19-result-head">
+                <h2 id="f19-result-heading" class="cc-section-title">Last match voted</h2>
+                <span class="cc-mono f19-eyebrow" th:text="${page.lastResult.label}">Round 1, Match 1 of 4</span>
+            </div>
+
+            <div class="f19-bar-row">
+                <div class="f19-bar-label">
+                    <span th:text="${page.lastResult.titleA}">Film A</span>
+                    <span class="cc-mono" th:text="${page.lastResult.votesALabel}">1 vote</span>
+                </div>
+                <div class="f19-bar-track">
+                    <div class="f19-bar-fill" th:style="'width: ' + ${page.lastResult.percentA} + '%'"></div>
+                </div>
+            </div>
+
+            <div class="f19-bar-row">
+                <div class="f19-bar-label">
+                    <span th:text="${page.lastResult.titleB}">Film B</span>
+                    <span class="cc-mono" th:text="${page.lastResult.votesBLabel}">1 vote</span>
+                </div>
+                <div class="f19-bar-track">
+                    <div class="f19-bar-fill" th:style="'width: ' + ${page.lastResult.percentB} + '%'"></div>
+                </div>
+            </div>
+
+            <p class="f19-result-note" th:if="${page.lastResult.decided}"
+               th:text="'Winner: ' + ${page.lastResult.winnerTitle} + '. It moves to the next round.'">
+                Winner: Film A.
+            </p>
+            <p class="f19-result-note" th:unless="${page.lastResult.decided}">
+                The match is still open. Two more votes can change this.
+            </p>
+        </section>
+    </main>
+</body>
+</html>
