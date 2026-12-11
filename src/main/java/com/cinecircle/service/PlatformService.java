@@ -380,12 +380,17 @@ public class PlatformService {
         MediaItem media = summary.getMedia();
         summary.setResolvedPosterUrl(media != null ? resolvePosterUrl(media.getPosterPath()) : null);
         summary.setSeries(media != null && isSeriesType(media.getMediaType()));
+        summary.setVibeTagList(media != null ? parseVibeTags(media.getVibeTags()) : List.of());
+
+        List<StreamingAvailability> dedupedAvailabilities = deduplicateAvailabilities(summary.getAvailabilities());
+        summary.setAvailabilities(dedupedAvailabilities);
 
         boolean matchesUserSubscription = false;
         boolean freeToWatch = false;
         BigDecimal cheapestPaidPrice = null;
+        String cheapestPaidPlatform = null;
 
-        for (StreamingAvailability sa : summary.getAvailabilities()) {
+        for (StreamingAvailability sa : dedupedAvailabilities) {
             String platform = sa.getPlatformName();
             boolean owned = platform != null && !platform.isBlank()
                     && ownedLower.contains(platform.trim().toLowerCase(Locale.ROOT));
@@ -401,17 +406,18 @@ public class PlatformService {
             if (("RENT".equals(access) || "BUY".equals(access)) && sa.getPrice() != null) {
                 if (cheapestPaidPrice == null || sa.getPrice().compareTo(cheapestPaidPrice) < 0) {
                     cheapestPaidPrice = sa.getPrice();
+                    cheapestPaidPlatform = platform;
                 }
             }
         }
 
-        summary.getAvailabilities().sort(buildAvailabilityComparator());
+        dedupedAvailabilities.sort(buildAvailabilityComparator());
 
         String bestOwnedPlatform = null;
         String bestFreePlatform = null;
         String bestSubPlatform = null;
         String bestPaidPlatform = null;
-        for (StreamingAvailability sa : summary.getAvailabilities()) {
+        for (StreamingAvailability sa : dedupedAvailabilities) {
             String platform = sa.getPlatformName();
             String access = normalizeAccessType(sa.getAccessType());
             if (sa.isOwnedByUser() && ("SUBSCRIPTION".equals(access) || "FREE".equals(access))
@@ -439,8 +445,9 @@ public class PlatformService {
             bestWayLabel = "Free on " + bestFreePlatform;
         } else if (cheapestPaidPrice != null) {
             bestWayTone = "PAID";
-            bestWayLabel = bestPaidPlatform != null
-                    ? "From $" + formatPrice(cheapestPaidPrice) + " (" + bestPaidPlatform + ")"
+            String paidPlatformLabel = cheapestPaidPlatform != null ? cheapestPaidPlatform : bestPaidPlatform;
+            bestWayLabel = paidPlatformLabel != null
+                    ? "From $" + formatPrice(cheapestPaidPrice) + " (" + paidPlatformLabel + ")"
                     : "From $" + formatPrice(cheapestPaidPrice);
         } else if (bestPaidPlatform != null) {
             bestWayTone = "PAID";
@@ -458,6 +465,62 @@ public class PlatformService {
         summary.setCheapestPaidPrice(cheapestPaidPrice);
         summary.setBestWayTone(bestWayTone);
         summary.setBestWayLabel(bestWayLabel);
+    }
+
+    private List<StreamingAvailability> deduplicateAvailabilities(List<StreamingAvailability> rawAvailabilities) {
+        if (rawAvailabilities == null || rawAvailabilities.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, StreamingAvailability> byKey = new LinkedHashMap<>();
+        for (StreamingAvailability sa : rawAvailabilities) {
+            if (sa == null) {
+                continue;
+            }
+            String trimmedPlatform = sa.getPlatformName() != null ? sa.getPlatformName().trim() : "";
+            String normalizedAccess = normalizeAccessType(sa.getAccessType());
+            if (trimmedPlatform.isEmpty() || normalizedAccess.isEmpty()) {
+                continue;
+            }
+            String canonicalPlatform = CANONICAL_PLATFORM_MAP.getOrDefault(
+                    trimmedPlatform.toLowerCase(Locale.ROOT),
+                    trimmedPlatform
+            );
+            StreamingAvailability normalized = new StreamingAvailability(
+                    sa.getId(),
+                    sa.getMediaId(),
+                    canonicalPlatform,
+                    normalizedAccess,
+                    sa.getPrice()
+            );
+            normalized.setOwnedByUser(sa.isOwnedByUser());
+
+            String key = canonicalPlatform.toLowerCase(Locale.ROOT) + "|" + normalizedAccess;
+            StreamingAvailability existing = byKey.get(key);
+            if (existing == null || isBetterDuplicate(normalized, existing)) {
+                byKey.put(key, normalized);
+            }
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    private boolean isBetterDuplicate(StreamingAvailability candidate, StreamingAvailability existing) {
+        BigDecimal candidatePrice = candidate.getPrice();
+        BigDecimal existingPrice = existing.getPrice();
+        if (candidatePrice != null && existingPrice == null) {
+            return true;
+        }
+        if (candidatePrice == null && existingPrice != null) {
+            return false;
+        }
+        if (candidatePrice != null) {
+            int cmp = candidatePrice.compareTo(existingPrice);
+            if (cmp != 0) {
+                return cmp < 0;
+            }
+        }
+        Long candidateId = candidate.getId();
+        Long existingId = existing.getId();
+        return candidateId != null && (existingId == null || candidateId < existingId);
     }
 
     private Comparator<StreamingAvailability> buildAvailabilityComparator() {
@@ -589,6 +652,21 @@ public class PlatformService {
         }
         String normalized = mediaType.trim().toUpperCase(Locale.ROOT);
         return "SERIES".equals(normalized) || "TV".equals(normalized);
+    }
+
+    private List<String> parseVibeTags(String rawVibeTags) {
+        if (rawVibeTags == null || rawVibeTags.isBlank()) {
+            return List.of();
+        }
+        String[] parts = rawVibeTags.split(",");
+        Map<String, String> uniqueByLower = new LinkedHashMap<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                uniqueByLower.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+            }
+        }
+        return new ArrayList<>(uniqueByLower.values());
     }
 
     private String normalizeAccessType(String accessType) {

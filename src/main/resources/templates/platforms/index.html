@@ -258,19 +258,24 @@
                                 No streaming listings yet
                             </p>
                             <div class="f2-platform-badge"
-                                 th:each="sa : ${summary.availabilities}"
-                                 th:classappend="${sa.ownedByUser ? ' is-owned' : ''}">
-                                <div class="f2-platform-main">
-                                    <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
-                                    <span class="f2-access-chip" th:text="${sa.accessType}">SUBSCRIPTION</span>
-                                </div>
+                                 th:each="sa : ${summary.cardAvailabilities}"
+                                 th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : ''}">
+                                <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
                                 <div class="f2-platform-meta">
+                                    <span class="f2-access-chip"
+                                          th:classappend="${sa.accessType == 'FREE' ? ' is-free' : ''}"
+                                          th:text="${sa.accessType}">SUBSCRIPTION</span>
                                     <span class="f2-price-tag"
-                                          th:text="${sa.accessType == 'FREE' and (sa.price == null or sa.price.signum() == 0) ? 'Free' : (sa.accessType == 'SUBSCRIPTION' and (sa.price == null or sa.price.signum() == 0) ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
+                                          th:if="${sa.cardPriceLabel != null}"
+                                          th:text="${sa.cardPriceLabel}">
                                         Included
                                     </span>
                                 </div>
                             </div>
+                            <a th:if="${summary.extraCardAvailabilityCount > 0}"
+                               th:href="@{/platforms/media/{id}(id=${summary.media.id})}"
+                               class="f2-platform-more cc-mono"
+                               th:text="'+' + ${summary.extraCardAvailabilityCount} + ' more'">+5 more</a>
                         </div>
 
                         <div class="f2-card-actions">
