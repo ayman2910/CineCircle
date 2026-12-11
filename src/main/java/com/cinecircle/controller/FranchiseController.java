@@ -1,0 +1,259 @@
+package com.cinecircle.controller;
+
+import com.cinecircle.model.FranchiseGuide;
+import com.cinecircle.model.User;
+import com.cinecircle.repository.UserRepository;
+import com.cinecircle.service.FranchiseService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.security.Principal;
+import java.util.List;
+
+/**
+ * Spring MVC controller for Feature F05 (Franchise &amp; Watch-Order Guide).
+ *
+ * <p>Only routing, request values, the session user and view names live here. Every rule is in
+ * {@link FranchiseService}. Each route turns an {@code IllegalArgumentException} from the service
+ * into a flash message, so the user never sees a stack trace.
+ */
+@Controller
+@RequestMapping("/franchises")
+public class FranchiseController {
+
+    private final FranchiseService franchiseService;
+    private final UserRepository userRepository;
+
+    public FranchiseController(FranchiseService franchiseService,
+                               UserRepository userRepository) {
+        this.franchiseService = franchiseService;
+        this.userRepository = userRepository;
+    }
+
+    /** List of all guides with title count, watched count and completion percent. */
+    @GetMapping({"", "/"})
+    public String listGuides(Principal principal, Model model) {
+        User currentUser = resolveCurrentUser(principal);
+        List<FranchiseGuide> guides = franchiseService.listGuides(currentUser.getId());
+
+        model.addAttribute("currentUser", currentUser);
+        model.addAttribute("guides", guides);
+        model.addAttribute("guideCount", guides.size());
+        return "franchises/list";
+    }
+
+    /** Empty form for a new guide. */
+    @GetMapping("/new")
+    public String showCreateForm(Principal principal, Model model) {
+        model.addAttribute("currentUser", resolveCurrentUser(principal));
+        model.addAttribute("guide", new FranchiseGuide());
+        model.addAttribute("formTitle", "New franchise guide");
+        return "franchises/form";
+    }
+
+    /** Creates the guide and opens it. */
+    @PostMapping({"", "/"})
+    public String createGuide(@RequestParam(required = false) String franchiseName,
+                              @RequestParam(required = false) String description,
+                              Principal principal,
+                              RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        try {
+            FranchiseGuide guide = franchiseService.createGuide(franchiseName, description);
+            redirectAttributes.addFlashAttribute("successMessage", "Franchise guide created.");
+            return "redirect:/franchises/" + guide.getId();
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/franchises/new";
+        }
+    }
+
+    /** One guide with its titles, in release order or chronological order. */
+    @GetMapping("/{id}")
+    public String showGuide(@PathVariable Long id,
+                            @RequestParam(defaultValue = "release") String order,
+                            @RequestParam(required = false) String query,
+                            Principal principal,
+                            Model model,
+                            RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        boolean chronological = isChronological(order);
+        try {
+            FranchiseService.GuideView view =
+                    franchiseService.getGuide(id, currentUser.getId(), chronological);
+
+            model.addAttribute("currentUser", currentUser);
+            model.addAttribute("guide", view.guide());
+            model.addAttribute("items", view.items());
+            model.addAttribute("chronological", view.chronological());
+            model.addAttribute("orderParam", view.chronological() ? "chronological" : "release");
+            model.addAttribute("percent", franchiseService.completionPercent(view.guide()));
+            model.addAttribute("query", query == null ? "" : query.trim());
+            model.addAttribute("searchResults", franchiseService.searchCatalog(id, query));
+            return "franchises/detail";
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/franchises";
+        }
+    }
+
+    /** Form with the current values of a guide. */
+    @GetMapping("/{id}/edit")
+    public String showEditForm(@PathVariable Long id,
+                               Principal principal,
+                               Model model,
+                               RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        try {
+            FranchiseGuide guide = franchiseService.getGuideDetails(id, currentUser.getId());
+            model.addAttribute("currentUser", currentUser);
+            model.addAttribute("guide", guide);
+            model.addAttribute("formTitle", "Edit franchise guide");
+            return "franchises/form";
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/franchises";
+        }
+    }
+
+    /** Saves the new name and description. */
+    @PostMapping("/{id}")
+    public String updateGuide(@PathVariable Long id,
+                              @RequestParam(required = false) String franchiseName,
+                              @RequestParam(required = false) String description,
+                              Principal principal,
+                              RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        try {
+            franchiseService.updateGuide(id, franchiseName, description);
+            redirectAttributes.addFlashAttribute("successMessage", "Guide details saved.");
+            return "redirect:/franchises/" + id;
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/franchises/" + id + "/edit";
+        }
+    }
+
+    /** Deletes the guide. Its items go with it by cascade. */
+    @PostMapping("/{id}/delete")
+    public String deleteGuide(@PathVariable Long id,
+                              Principal principal,
+                              RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        try {
+            franchiseService.deleteGuide(id);
+            redirectAttributes.addFlashAttribute("successMessage", "Franchise guide deleted.");
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/franchises";
+    }
+
+    /** Adds the titles the user picked from the search results. */
+    @PostMapping("/{id}/items")
+    public String addItems(@PathVariable Long id,
+                           @RequestParam(name = "mediaIds", required = false) List<String> mediaIds,
+                           @RequestParam(defaultValue = "release") String order,
+                           Principal principal,
+                           RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        String target = "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
+        try {
+            FranchiseService.AddResult result = franchiseService.addTitles(id, mediaIds);
+            if (result.added() == 0) {
+                redirectAttributes.addFlashAttribute("errorMessage", result.message());
+            } else if (result.skipped() > 0) {
+                redirectAttributes.addFlashAttribute("warningMessage", result.message());
+            } else {
+                redirectAttributes.addFlashAttribute("successMessage", result.message());
+            }
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return target;
+    }
+
+    /** Removes one title from the guide. */
+    @PostMapping("/{id}/items/{itemId}/delete")
+    public String removeItem(@PathVariable Long id,
+                             @PathVariable Long itemId,
+                             @RequestParam(defaultValue = "release") String order,
+                             Principal principal,
+                             RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        try {
+            franchiseService.removeItem(id, itemId);
+            redirectAttributes.addFlashAttribute("successMessage", "Title removed from the guide.");
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
+    }
+
+    /**
+     * Moves one title up or down. Every rule is in {@link FranchiseService#moveItem}.
+     */
+    @PostMapping("/{id}/order")
+    public String moveItem(@PathVariable Long id,
+                           @RequestParam(required = false) Long itemId,
+                           @RequestParam(defaultValue = "up") String direction,
+                           @RequestParam(defaultValue = "release") String order,
+                           Principal principal,
+                           RedirectAttributes redirectAttributes) {
+        resolveCurrentUser(principal);
+        String target = "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
+
+        try {
+            FranchiseService.MoveOutcome outcome =
+                    franchiseService.moveItem(id, itemId, direction, isChronological(order));
+            switch (outcome) {
+                case MOVED -> redirectAttributes.addFlashAttribute("successMessage", "Order saved.");
+                case ALREADY_FIRST -> redirectAttributes.addFlashAttribute("warningMessage",
+                        "This title is already first in this order.");
+                case ALREADY_LAST -> redirectAttributes.addFlashAttribute("warningMessage",
+                        "This title is already last in this order.");
+                case NOT_FOUND -> redirectAttributes.addFlashAttribute("errorMessage",
+                        "Title not found in this guide.");
+            }
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+        }
+        return target;
+    }
+
+    /** A non-numeric id in the URL goes back to the list instead of an error page. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public String handleInvalidParameterType(RedirectAttributes redirectAttributes) {
+        redirectAttributes.addFlashAttribute("errorMessage", "Invalid franchise request parameter.");
+        return "redirect:/franchises";
+    }
+
+    /** "chronological" or anything else. Anything else means release order. */
+    private boolean isChronological(String order) {
+        return order != null && "chronological".equalsIgnoreCase(order.trim());
+    }
+
+    private String normaliseOrder(String order) {
+        return isChronological(order) ? "chronological" : "release";
+    }
+
+    private String normaliseDirection(String direction) {
+        return "down".equalsIgnoreCase(direction) ? "down" : "up";
+    }
+
+    private User resolveCurrentUser(Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            throw new IllegalStateException("Authenticated user not found");
+        }
+        return userRepository.findByEmail(UserRepository.normalizeEmail(principal.getName()))
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+    }
+}
