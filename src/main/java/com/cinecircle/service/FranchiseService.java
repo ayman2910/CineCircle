@@ -2,6 +2,7 @@ package com.cinecircle.service;
 
 import com.cinecircle.model.FranchiseGuide;
 import com.cinecircle.model.FranchiseGuideItem;
+import com.cinecircle.model.MediaItem;
 import com.cinecircle.repository.FranchiseRepository;
 import com.cinecircle.repository.MediaItemRepository;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,10 @@ public class FranchiseService {
     private static final int MAX_NAME_LENGTH = 150;
     // The task sets a smaller limit for the description on purpose.
     private static final int MAX_DESCRIPTION_LENGTH = 1000;
+    // How many catalog rows to ask for before the titles already in the guide are removed.
+    private static final int SEARCH_FETCH_LIMIT = 40;
+    // How many search results the guide page shows.
+    private static final int SEARCH_RESULT_LIMIT = 24;
 
     private final FranchiseRepository franchiseRepository;
     private final MediaItemRepository mediaItemRepository;
@@ -72,6 +77,36 @@ public class FranchiseService {
         List<FranchiseGuideItem> items =
                 franchiseRepository.findItemsByFranchiseId(guideId, userId, chronological);
         return new GuideView(guide, items, chronological);
+    }
+
+    /**
+     * Catalog titles that match the search text and are not in the guide yet. A blank query
+     * returns nothing, so the page stays short until the user searches.
+     */
+    public List<MediaItem> searchCatalog(Long guideId, String query) {
+        requireGuide(guideId, null);
+        String search = clean(query);
+        if (search.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<FranchiseGuideItem> existing = findItems(guideId);
+        Set<Long> alreadyInGuide = new LinkedHashSet<>();
+        for (FranchiseGuideItem item : existing) {
+            alreadyInGuide.add(item.getMediaId());
+        }
+
+        List<MediaItem> results = franchiseRepository.searchCatalog(search, SEARCH_FETCH_LIMIT);
+        List<MediaItem> visible = new ArrayList<>();
+        for (MediaItem media : results) {
+            if (media.getId() != null && !alreadyInGuide.contains(media.getId())) {
+                visible.add(media);
+                if (visible.size() == SEARCH_RESULT_LIMIT) {
+                    break;
+                }
+            }
+        }
+        return visible;
     }
 
     /**

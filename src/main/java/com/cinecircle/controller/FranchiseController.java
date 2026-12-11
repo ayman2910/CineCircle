@@ -84,6 +84,7 @@ public class FranchiseController {
     @GetMapping("/{id}")
     public String showGuide(@PathVariable Long id,
                             @RequestParam(defaultValue = "release") String order,
+                            @RequestParam(required = false) String query,
                             Principal principal,
                             Model model,
                             RedirectAttributes redirectAttributes) {
@@ -99,6 +100,8 @@ public class FranchiseController {
             model.addAttribute("chronological", view.chronological());
             model.addAttribute("orderParam", view.chronological() ? "chronological" : "release");
             model.addAttribute("percent", franchiseService.completionPercent(view.guide()));
+            model.addAttribute("query", query == null ? "" : query.trim());
+            model.addAttribute("searchResults", franchiseService.searchCatalog(id, query));
             return "franchises/detail";
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());

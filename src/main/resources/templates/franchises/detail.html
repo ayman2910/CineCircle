@@ -40,7 +40,13 @@
             <div class="f5-guide-actions">
                 <a th:href="@{/franchises/{id}/edit(id=${guide.id})}"
                    class="cc-btn cc-btn-ghost cc-btn-sm">Edit details</a>
-                <form th:action="@{/franchises/{id}/delete(id=${guide.id})}" method="post">
+                <!--
+                    Delete stays open to any signed-in user on purpose. The franchise_guides table
+                    has no creator column and SecurityConfig is locked, so a role or owner gate would
+                    block the demo. The confirm box is the only guard.
+                -->
+                <form th:action="@{/franchises/{id}/delete(id=${guide.id})}" method="post"
+                      data-confirm="Delete this guide and all of its titles?">
                     <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete guide</button>
                 </form>
             </div>
@@ -122,17 +128,78 @@
         <section class="cc-panel" aria-labelledby="f5-add-heading">
             <h2 id="f5-add-heading" class="cc-section-title">Add titles</h2>
             <p class="f5-help">
-                Type one or more catalog ids, separated by commas. You can find ids on the
-                <a th:href="@{/reviews}">Reviews</a> page or on the TMDB search page.
+                Search the catalog by title or genre, then add a result to this guide.
+                Titles that are already in the guide do not appear.
             </p>
-            <form th:action="@{/franchises/{id}/items(id=${guide.id})}" method="post" class="f5-add-form">
+
+            <form th:action="@{/franchises/{id}(id=${guide.id})}" method="get"
+                  class="f5-search-form" role="search">
                 <input type="hidden" name="order" th:value="${orderParam}">
-                <label class="f5-label" for="mediaIds">Catalog ids</label>
-                <input class="cc-input" id="mediaIds" name="mediaIds" type="text"
-                       placeholder="12, 15, 21" autocomplete="off">
-                <button type="submit" class="cc-btn cc-btn-primary">Add titles</button>
+                <label class="f5-label" for="f5Query">Search the catalog</label>
+                <input class="cc-input" id="f5Query" name="query" type="search"
+                       th:value="${query}"
+                       placeholder="Search by title or genre, e.g. Star Wars"
+                       aria-label="Search catalog titles" autocomplete="off">
+                <button type="submit" class="cc-btn cc-btn-primary">Search</button>
             </form>
+
+            <div th:if="${!#strings.isEmpty(query) and #lists.isEmpty(searchResults)}"
+                 class="cc-empty-state f5-search-empty">
+                <h3>No matching catalog title</h3>
+                <p>
+                    No title matches &ldquo;<span th:text="${query}">query</span>&rdquo;, or every
+                    match is already in this guide. Try the
+                    <a th:href="@{/tmdb/search}">TMDB search</a> page to import a new title first.
+                </p>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(searchResults)}" class="f5-search-grid">
+                <article class="cc-poster-card f5-search-card" th:each="media : ${searchResults}">
+                    <div class="cc-poster-frame">
+                        <img th:if="${media.posterPath != null and !#strings.isEmpty(media.posterPath)}"
+                             th:src="${#strings.startsWith(media.posterPath, 'http') ? media.posterPath : (#strings.startsWith(media.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + media.posterPath : 'https://image.tmdb.org/t/p/w500/' + media.posterPath)}"
+                             th:alt="${media.title}"
+                             loading="lazy"
+                             decoding="async">
+                        <div class="cc-poster-fallback"
+                             th:if="${media.posterPath == null or #strings.isEmpty(media.posterPath)}">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(media.title, 0, #strings.length(media.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${media.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${media.title}">Title</span>
+                        </div>
+                    </div>
+
+                    <div class="cc-poster-body">
+                        <h3 class="cc-poster-title" th:text="${media.title}">Title</h3>
+                        <p class="f5-item-meta">
+                            <span th:text="${media.genre != null ? media.genre : 'Genre unknown'}">Genre</span>
+                            <span class="f5-meta-dot" aria-hidden="true">·</span>
+                            <span th:text="${media.releaseYear != null ? media.releaseYear : '—'}">2020</span>
+                        </p>
+                        <form th:action="@{/franchises/{id}/items(id=${guide.id})}" method="post"
+                              class="f5-search-add">
+                            <input type="hidden" name="order" th:value="${orderParam}">
+                            <input type="hidden" name="mediaIds" th:value="${media.id}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">+ Add to guide</button>
+                        </form>
+                    </div>
+                </article>
+            </div>
         </section>
     </main>
+
+    <script>
+        (function () {
+            document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+                form.addEventListener('submit', function (event) {
+                    var message = form.getAttribute('data-confirm');
+                    if (message && !window.confirm(message)) {
+                        event.preventDefault();
+                    }
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

@@ -4,7 +4,7 @@
    ========================================================================== */
 
 .f5-page {
-    max-width: 1100px;
+    max-width: var(--cc-container-max);
 }
 
 /* --- headers and small text ------------------------------------------- */
@@ -263,6 +263,47 @@
 .f5-inline-form {
     display: inline-flex;
     margin: 0;
+}
+
+/* --- search and add ---------------------------------------------------- */
+
+.f5-search-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin: 0.2rem 0 1rem;
+}
+
+.f5-search-form .f5-label {
+    margin: 0;
+}
+
+.f5-search-form .cc-input {
+    flex: 1 1 280px;
+    width: auto;
+}
+
+.f5-search-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 0.9rem;
+}
+
+.f5-search-card .cc-poster-body {
+    gap: 0.4rem;
+}
+
+.f5-search-add {
+    margin-top: auto;
+}
+
+.f5-search-add .cc-btn {
+    width: 100%;
+}
+
+.f5-search-empty {
+    padding: 1.4rem 1.2rem;
 }
 
 /* --- add and edit forms ------------------------------------------------ */
