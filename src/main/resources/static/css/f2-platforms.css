@@ -421,7 +421,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.45rem;
+    flex-wrap: wrap;
+    gap: 0.28rem 0.45rem;
     padding: 0.38rem 0.58rem;
     border-radius: var(--cc-radius-sm);
     background: var(--cc-bg);
@@ -434,17 +435,11 @@
     background: var(--cc-safe-soft);
 }
 
-.f2-platform-main {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-    min-width: 0;
-}
-
 .f2-platform-name {
     font-weight: 700;
     color: var(--cc-text);
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .f2-access-chip {
@@ -459,11 +454,24 @@
     color: var(--cc-text-secondary);
 }
 
+.f2-access-chip.is-free {
+    background: var(--cc-info-soft);
+    border-color: var(--cc-info-border);
+    color: var(--cc-info);
+}
+
+.f2-platform-badge.is-owned .f2-access-chip {
+    background: rgba(52, 211, 153, 0.16);
+    border-color: var(--cc-safe-border);
+    color: var(--cc-safe);
+}
+
 .f2-platform-meta {
     display: flex;
     align-items: center;
-    gap: 0.38rem;
+    gap: 0.36rem;
     flex-shrink: 0;
+    margin-left: auto;
 }
 
 .f2-price-tag {
@@ -474,8 +482,36 @@
     color: var(--cc-text);
 }
 
-.f2-platform-badge.is-owned .f2-price-tag {
+.f2-platform-badge.is-owned .f2-price-tag,
+.f2-price-tag.is-owned {
     color: var(--cc-safe);
+}
+
+.f2-price-tag.is-muted {
+    color: var(--cc-text-muted);
+    font-weight: 500;
+}
+
+.f2-platform-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    padding: 0.2rem 0.56rem;
+    border-radius: var(--cc-radius-sm);
+    background: var(--cc-bg-subtle);
+    border: 1px dashed var(--cc-border-strong);
+    color: var(--cc-accent-text);
+    font-size: 0.71rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.16s var(--cc-ease), border-color 0.16s var(--cc-ease), color 0.16s var(--cc-ease);
+}
+
+.f2-platform-more:hover {
+    background: var(--cc-accent-soft);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-hover);
 }
 
 .f2-card-actions {
@@ -562,6 +598,25 @@
     font-weight: 800;
     line-height: 1.15;
     color: var(--cc-text);
+}
+
+.f2-vibe-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.f2-vibe-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.54rem;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-accent-soft);
+    border: 1px solid var(--cc-accent-border);
+    color: var(--cc-accent-text);
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.3;
 }
 
 .f2-vibes-line {

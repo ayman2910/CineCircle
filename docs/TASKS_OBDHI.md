@@ -29,7 +29,7 @@
   - `POST /platforms/media/{mediaId}/availability` (`platformName`, `accessType`, `price`)
   - `POST /platforms/media/{mediaId}/availability/{availabilityId}/delete`
   - `POST /platforms/media/{mediaId}/sync-providers` (`ADMIN`/`MODERATOR`-gated single-title live TMDB Watch Providers refresh)
-- **Created / Updated Files (10 files across Phases 1–3):**
+- **Created / Updated Files (11 files across Phases 1–4):**
   1. `src/main/java/com/cinecircle/model/StreamingAvailability.java`
   2. `src/main/java/com/cinecircle/model/MediaPlatformSummary.java`
   3. `src/main/java/com/cinecircle/repository/PlatformRepository.java`
@@ -39,9 +39,17 @@
   7. `src/main/resources/templates/platforms/detail.html`
   8. `src/main/resources/static/css/f2-platforms.css`
   9. `src/main/resources/sql/f2_seed.sql`
-  10. `docs/TASKS_OBDHI.md`
+  10. `src/test/java/com/cinecircle/PlatformServiceTest.java`
+  11. `docs/TASKS_OBDHI.md`
+- **Bug Fixes & UI/UX Polish (Phase 4):**
+  - **Duplicate `(platform, access_type)` deduplication:** `PlatformRepository` read queries now deduplicate via PostgreSQL `DISTINCT ON (sa.media_id, LOWER(TRIM(sa.platform_name)), UPPER(TRIM(sa.access_type)))` ordered by `sa.price ASC NULLS LAST, sa.id ASC`; `PlatformService` adds defense-in-depth deduplication keeping priced/cheapest canonical rows; `upsertAvailability` collapses any duplicate rows when multiple rows match, and `deleteAvailability` removes all duplicate rows for the deleted `(media_id, platform_name, access_type)` pair so removed listings do not reappear.
+  - **Compact catalog cards (`MAX_CARD_LISTINGS = 3`):** `/platforms` cards render up to 3 prioritized listings via `MediaPlatformSummary.getCardAvailabilities()` plus a clickable `+N more` link (`getExtraCardAvailabilityCount()`) to `/platforms/media/{mediaId}`, while detail pages and `most_platforms` sorting use the full deduplicated list.
+  - **Accurate owned-plan highlighting:** `StreamingAvailability.isIncludedInOwnedPlan()` restricts green owned-plan card/row highlights and the `Owned` chip strictly to `SUBSCRIPTION` and `FREE` listings on owned platforms (never pay-per-title `RENT`/`BUY` rows).
+  - **Non-redundant price labels:** `StreamingAvailability.getCardPriceLabel()` and `getTablePriceLabel()` eliminate redundant `[RENT] Rent`, `[BUY] Buy`, `[FREE] Free`, and `[SUBSCRIPTION] Sub` labels — cards show only the access chip when unpriced (`[RENT]`, `[BUY]`, `[FREE]`, `[SUBSCRIPTION]`) and show `$X.XX` or `Included` when informative; detail tables show `$0.00` for `FREE`, `Included` for owned `SUBSCRIPTION`, `$X.XX` when priced, and muted `—` when unpriced.
+  - **Formatted mood tags on detail headers:** `PlatformService` parses and deduplicates comma-separated `vibe_tags` into `MediaPlatformSummary.vibeTagList` (plus spaced `formattedVibeTags`), rendered as spaced mood tag chips on `/platforms/media/{mediaId}`.
+  - **Unit test coverage:** Added 9 unit tests in `PlatformServiceTest.java` covering SQL/service deduplication, duplicate-safe upsert/delete, card capping, owned-plan highlighting, non-redundant labels, mood tag parsing, and cheapest paid platform selection.
 - **Seed Script Instructions:**
-  - Execute `src/main/resources/sql/f2_seed.sql` directly in the **Neon SQL Editor** (standalone and idempotent; uses a `ROW_NUMBER()` CTE + `WHERE NOT EXISTS` across existing `media_items` and resolves starter user emails with `ON CONFLICT (user_id, platform_name) DO NOTHING`).
+  - Execute `src/main/resources/sql/f2_seed.sql` directly in the **Neon SQL Editor** (standalone and idempotent; removes pre-existing duplicate `(media_id, LOWER(TRIM(platform_name)), UPPER(TRIM(access_type)))` rows keeping lowest price/id, seeds varied listings across existing `media_items` using `ROW_NUMBER()` + `WHERE NOT EXISTS`, and resolves starter user emails with `ON CONFLICT (user_id, platform_name) DO NOTHING`).
 - **Data Contract Notes for Teammates (F3, F4, F12):**
   - **Canonical `platform_name` values (`SUPPORTED_PLATFORMS`):** `Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`, `Max`, `Crunchyroll`, `Hulu`, `Paramount+`, `MUBI`, `ZEE5`, `SonyLIV`, `JioCinema` (plus dynamic `Platform` filter support for any additional TMDB provider stored in `streaming_availability`).
   - **Matching rule:** Always compare/join `user_subscriptions.platform_name` and `streaming_availability.platform_name` using `LOWER(platform_name)`.
@@ -101,6 +109,6 @@
 - **Repositories:**
   - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`
   - Planned: `AdvisoryRepository.java`, `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
-- **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`
+- **Templates, Static Assets, SQL & Tests:**
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`
   - Planned: `templates/stats/*.html`, `templates/advisory/*.html`, `templates/moderation/*.html`

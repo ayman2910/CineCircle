@@ -66,9 +66,13 @@
                         </span>
                     </p>
 
-                    <p class="f2-vibes-line"
-                       th:if="${summary.media.vibeTags != null and !#strings.isEmpty(summary.media.vibeTags)}"
-                       th:text="${summary.media.vibeTags}">Vibes</p>
+                    <div class="f2-vibe-list"
+                         th:if="${!#lists.isEmpty(summary.vibeTagList)}"
+                         aria-label="Mood tags">
+                        <span class="f2-vibe-chip"
+                              th:each="tag : ${summary.vibeTagList}"
+                              th:text="${tag}">Edge of Your Seat</span>
+                    </div>
 
                     <p class="f2-hero-overview"
                        th:if="${summary.media.overview != null and !#strings.isEmpty(summary.media.overview)}"
@@ -82,7 +86,7 @@
                                 Included on Netflix
                             </strong>
                         </div>
-                        <div class="f2-cheapest-pill" th:classappend="${summary.matchesUserSubscription} ? ' is-best-owned' : ''">
+                        <div class="f2-cheapest-pill">
                             <span class="f2-summary-label">Cheapest Rent / Buy</span>
                             <strong class="f2-summary-value cc-mono"
                                     th:text="${summary.cheapestPaidPrice != null ? '$' + #numbers.formatDecimal(summary.cheapestPaidPrice, 1, 2) : 'No priced listings'}">
@@ -158,26 +162,29 @@
                             </thead>
                             <tbody>
                                 <tr th:each="sa : ${summary.availabilities}"
-                                    th:classappend="${sa.ownedByUser ? ' is-owned-row' : ''}">
+                                    th:classappend="${sa.includedInOwnedPlan ? ' is-owned-row' : ''}">
                                     <td>
                                         <div class="f2-table-platform">
                                             <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
-                                            <span class="f2-owned-chip" th:if="${sa.ownedByUser}">Owned</span>
+                                            <span class="f2-owned-chip" th:if="${sa.includedInOwnedPlan}">Owned</span>
                                         </div>
                                     </td>
                                     <td>
-                                        <span class="f2-access-chip" th:text="${sa.accessType}">SUBSCRIPTION</span>
+                                        <span class="f2-access-chip"
+                                              th:classappend="${sa.accessType == 'FREE' ? ' is-free' : ''}"
+                                              th:text="${sa.accessType}">SUBSCRIPTION</span>
                                     </td>
                                     <td>
                                         <span class="f2-price-tag"
-                                              th:text="${sa.accessType == 'FREE' and (sa.price == null or sa.price.signum() == 0) ? 'Free' : (sa.accessType == 'SUBSCRIPTION' and (sa.price == null or sa.price.signum() == 0) ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
+                                              th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : (sa.mutedTablePrice ? ' is-muted' : '')}"
+                                              th:text="${sa.tablePriceLabel}">
                                             Included
                                         </span>
                                     </td>
                                     <td>
                                         <span class="f2-status-pill"
-                                              th:classappend="${sa.ownedByUser and (sa.accessType == 'SUBSCRIPTION' or sa.accessType == 'FREE') ? ' is-owned' : (sa.accessType == 'FREE' ? ' is-free' : (sa.accessType == 'RENT' or sa.accessType == 'BUY' ? ' is-paid' : ''))}"
-                                              th:text="${sa.ownedByUser and (sa.accessType == 'SUBSCRIPTION' or sa.accessType == 'FREE') ? 'Included on your plan' : (sa.accessType == 'FREE' ? 'Free to stream' : (sa.accessType == 'RENT' or sa.accessType == 'BUY' ? 'Pay-per-title' : 'Subscription required'))}">
+                                              th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : (sa.accessType == 'FREE' ? ' is-free' : (sa.accessType == 'RENT' or sa.accessType == 'BUY' ? ' is-paid' : ''))}"
+                                              th:text="${sa.includedInOwnedPlan ? 'Included on your plan' : (sa.accessType == 'FREE' ? 'Free to stream' : (sa.accessType == 'RENT' or sa.accessType == 'BUY' ? 'Pay-per-title' : 'Subscription required'))}">
                                             Included on your plan
                                         </span>
                                     </td>
@@ -237,7 +244,7 @@
                                        class="cc-input f2-input f2-mono"
                                        step="0.01"
                                        min="0"
-                                       value="0.00">
+                                       placeholder="0.00">
                                 <span class="f2-helper-text">SUBSCRIPTION &amp; FREE default to $0.00 when blank.</span>
                             </div>
                         </div>

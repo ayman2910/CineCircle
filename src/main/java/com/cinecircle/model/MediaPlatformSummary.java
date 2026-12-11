@@ -10,9 +10,12 @@ import java.util.List;
  */
 public class MediaPlatformSummary {
 
+    public static final int MAX_CARD_LISTINGS = 3;
+
     private MediaItem media;
     private String resolvedPosterUrl;
     private List<StreamingAvailability> availabilities = new ArrayList<>();
+    private List<String> vibeTagList = new ArrayList<>();
     private boolean matchesUserSubscription;
     private boolean freeToWatch;
     private boolean series;
@@ -58,6 +61,36 @@ public class MediaPlatformSummary {
 
     public void setAvailabilities(List<StreamingAvailability> availabilities) {
         this.availabilities = availabilities != null ? availabilities : new ArrayList<>();
+    }
+
+    public List<StreamingAvailability> getCardAvailabilities() {
+        if (availabilities == null || availabilities.isEmpty()) {
+            return List.of();
+        }
+        int end = Math.min(MAX_CARD_LISTINGS, availabilities.size());
+        return availabilities.subList(0, end);
+    }
+
+    public int getExtraCardAvailabilityCount() {
+        if (availabilities == null || availabilities.size() <= MAX_CARD_LISTINGS) {
+            return 0;
+        }
+        return availabilities.size() - MAX_CARD_LISTINGS;
+    }
+
+    public List<String> getVibeTagList() {
+        return vibeTagList;
+    }
+
+    public void setVibeTagList(List<String> vibeTagList) {
+        this.vibeTagList = vibeTagList != null ? vibeTagList : new ArrayList<>();
+    }
+
+    public String getFormattedVibeTags() {
+        if (vibeTagList == null || vibeTagList.isEmpty()) {
+            return "";
+        }
+        return String.join(", ", vibeTagList);
     }
 
     public boolean isMatchesUserSubscription() {
