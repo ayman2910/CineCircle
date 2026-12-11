@@ -4,7 +4,6 @@ import com.cinecircle.model.FranchiseGuide;
 import com.cinecircle.model.FranchiseGuideItem;
 import com.cinecircle.model.MediaItem;
 import com.cinecircle.repository.FranchiseRepository;
-import com.cinecircle.repository.MediaItemRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,14 +37,13 @@ public class FranchiseService {
     private static final int SEARCH_FETCH_LIMIT = 40;
     // How many search results the guide page shows.
     private static final int SEARCH_RESULT_LIMIT = 24;
+    // One add request may carry this many titles. The rest are counted and skipped.
+    private static final int MAX_TITLES_PER_ADD = 50;
 
     private final FranchiseRepository franchiseRepository;
-    private final MediaItemRepository mediaItemRepository;
 
-    public FranchiseService(FranchiseRepository franchiseRepository,
-                            MediaItemRepository mediaItemRepository) {
+    public FranchiseService(FranchiseRepository franchiseRepository) {
         this.franchiseRepository = franchiseRepository;
-        this.mediaItemRepository = mediaItemRepository;
     }
 
     /**
@@ -170,42 +168,114 @@ public class FranchiseService {
     }
 
     /**
-     * Adds catalog titles to the end of a guide and returns how many rows were inserted.
+     * What one add request did. The counts make the flash message exact, so a request that added
+     * nothing can never show a green success.
+     */
+    public record AddResult(int added,
+                            int repeated,
+                            int alreadyInGuide,
+                            int notInCatalog,
+                            int overLimit) {
+
+        public int skipped() {
+            return repeated + alreadyInGuide + notInCatalog + overLimit;
+        }
+
+        public String message() {
+            StringBuilder text = new StringBuilder(
+                    added == 1 ? "Added 1 title." : "Added " + added + " titles.");
+            if (skipped() > 0) {
+                List<String> reasons = new ArrayList<>();
+                if (repeated > 0) {
+                    reasons.add(repeated + " sent twice");
+                }
+                if (alreadyInGuide > 0) {
+                    reasons.add(alreadyInGuide + " already in the guide");
+                }
+                if (notInCatalog > 0) {
+                    reasons.add(notInCatalog + " not in the catalog");
+                }
+                if (overLimit > 0) {
+                    reasons.add(overLimit + " over the " + MAX_TITLES_PER_ADD + " title limit");
+                }
+                text.append(" Skipped ").append(skipped()).append(": ")
+                        .append(String.join(", ", reasons)).append('.');
+            }
+            return text.toString();
+        }
+    }
+
+    /**
+     * Adds catalog titles to the end of a guide.
      *
-     * <p>Rules: null ids are ignored, repeats inside the list are ignored, titles already in the
-     * guide are ignored, and ids that do not exist in media_items are ignored. All accepted titles
-     * are inserted with one batch call.
+     * <p>Rules: the request is capped at {@value #MAX_TITLES_PER_ADD} ids, a repeated id counts
+     * once, a title already in the guide is skipped, and every id is checked against
+     * {@code media_items} with one query. All accepted titles go in with one batch call.
      */
     @Transactional
-    public int addTitles(Long guideId, List<Long> mediaIds) {
+    public AddResult addTitles(Long guideId, List<String> tokens) {
         requireGuide(guideId, null);
-        if (mediaIds == null || mediaIds.isEmpty()) {
-            return 0;
+        if (tokens == null || tokens.isEmpty()) {
+            throw new IllegalArgumentException("Choose a title from the search results first.");
+        }
+
+        int notInCatalog = 0;
+        int overLimit = 0;
+        int repeated = 0;
+        int alreadyInGuide = 0;
+
+        // Parse and cap the request, keeping the order the user sent.
+        List<Long> requested = new ArrayList<>();
+        Set<Long> seen = new LinkedHashSet<>();
+        for (String token : tokens) {
+            String text = clean(token);
+            if (text.isEmpty()) {
+                continue;
+            }
+            Long mediaId;
+            try {
+                mediaId = Long.valueOf(text);
+            } catch (NumberFormatException ex) {
+                notInCatalog++;
+                continue;
+            }
+            if (!seen.add(mediaId)) {
+                repeated++;
+            } else if (requested.size() >= MAX_TITLES_PER_ADD) {
+                overLimit++;
+            } else {
+                requested.add(mediaId);
+            }
         }
 
         List<FranchiseGuideItem> existing = findItems(guideId);
-        Set<Long> alreadyInGuide = new LinkedHashSet<>();
+        Set<Long> already = new LinkedHashSet<>();
         int lastRelease = 0;
         int lastChronological = 0;
         for (FranchiseGuideItem item : existing) {
-            alreadyInGuide.add(item.getMediaId());
+            already.add(item.getMediaId());
             lastRelease = Math.max(lastRelease, item.getReleaseOrder());
             lastChronological = Math.max(lastChronological, item.getChronologicalOrder());
         }
 
+        List<Long> toCheck = new ArrayList<>();
+        for (Long mediaId : requested) {
+            if (already.contains(mediaId)) {
+                alreadyInGuide++;
+            } else {
+                toCheck.add(mediaId);
+            }
+        }
+
+        // One query validates every id, so no findById loop.
+        Set<Long> existingIds = new LinkedHashSet<>(franchiseRepository.findExistingMediaIds(toCheck));
+
         List<FranchiseGuideItem> batch = new ArrayList<>();
-        Set<Long> handled = new LinkedHashSet<>();
-        for (Long mediaId : mediaIds) {
-            if (mediaId == null || handled.contains(mediaId) || alreadyInGuide.contains(mediaId)) {
+        for (Long mediaId : toCheck) {
+            if (!existingIds.contains(mediaId)) {
+                notInCatalog++;
                 continue;
             }
-            handled.add(mediaId);
-
-            // Skip ids that are not in media_items, so the foreign key never fails.
-            if (mediaItemRepository.findById(mediaId).isEmpty()) {
-                continue;
-            }
-
             FranchiseGuideItem item = new FranchiseGuideItem();
             item.setMediaId(mediaId);
             item.setReleaseOrder(++lastRelease);
@@ -213,10 +283,12 @@ public class FranchiseService {
             batch.add(item);
         }
 
-        if (batch.isEmpty()) {
-            return 0;
+        int added = batch.isEmpty() ? 0 : franchiseRepository.batchInsertItems(guideId, batch);
+        if (added < batch.size()) {
+            // A concurrent request added the same title between the read and the insert.
+            alreadyInGuide += batch.size() - added;
         }
-        return franchiseRepository.batchInsertItems(guideId, batch);
+        return new AddResult(added, repeated, alreadyInGuide, notInCatalog, overLimit);
     }
 
     /**

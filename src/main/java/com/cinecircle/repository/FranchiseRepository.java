@@ -180,17 +180,22 @@ public class FranchiseRepository {
             chronologicalOrders[i] = item.getChronologicalOrder();
         }
 
+        // NOT EXISTS blocks a title that a second request added at the same moment.
         String sql = "INSERT INTO franchise_guide_items "
                 + "(franchise_id, media_id, release_order, chronological_order) "
                 + "SELECT ?::bigint, v.media_id, v.release_order, v.chronological_order "
                 + "FROM UNNEST(?::bigint[], ?::int[], ?::int[]) "
-                + "     AS v(media_id, release_order, chronological_order)";
+                + "     AS v(media_id, release_order, chronological_order) "
+                + "WHERE NOT EXISTS (SELECT 1 FROM franchise_guide_items dup "
+                + "                  WHERE dup.franchise_id = ?::bigint "
+                + "                    AND dup.media_id = v.media_id)";
         return jdbcTemplate.update(sql, ps -> {
             Connection con = ps.getConnection();
             ps.setLong(1, franchiseId);
             ps.setArray(2, con.createArrayOf("bigint", mediaIds));
             ps.setArray(3, con.createArrayOf("int4", releaseOrders));
             ps.setArray(4, con.createArrayOf("int4", chronologicalOrders));
+            ps.setLong(5, franchiseId);
         });
     }
 
@@ -239,6 +244,21 @@ public class FranchiseRepository {
         String sql = "DELETE FROM franchise_guide_items "
                 + "WHERE id = ? AND franchise_id = ?";
         return jdbcTemplate.update(sql, itemId, franchiseId);
+    }
+
+    /**
+     * The ids from {@code ids} that exist in {@code media_items}. One query for the whole list.
+     */
+    public List<Long> findExistingMediaIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Long[] array = ids.toArray(new Long[0]);
+        String sql = "SELECT id FROM media_items WHERE id = ANY(?::bigint[])";
+        return jdbcTemplate.query(sql, ps -> {
+            Connection con = ps.getConnection();
+            ps.setArray(1, con.createArrayOf("bigint", array));
+        }, (rs, rowNum) -> rs.getLong("id"));
     }
 
     /**

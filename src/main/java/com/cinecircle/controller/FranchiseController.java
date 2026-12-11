@@ -1,7 +1,6 @@
 package com.cinecircle.controller;
 
 import com.cinecircle.model.FranchiseGuide;
-import com.cinecircle.model.FranchiseGuideItem;
 import com.cinecircle.model.User;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.FranchiseService;
@@ -17,10 +16,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Spring MVC controller for Feature F05 (Franchise &amp; Watch-Order Guide).
@@ -161,30 +157,28 @@ public class FranchiseController {
         return "redirect:/franchises";
     }
 
-    /** Adds one or more media ids, typed as a comma separated list. */
+    /** Adds the titles the user picked from the search results. */
     @PostMapping("/{id}/items")
     public String addItems(@PathVariable Long id,
-                           @RequestParam(required = false) String mediaIds,
+                           @RequestParam(name = "mediaIds", required = false) List<String> mediaIds,
                            @RequestParam(defaultValue = "release") String order,
                            Principal principal,
                            RedirectAttributes redirectAttributes) {
         resolveCurrentUser(principal);
-        List<Long> ids = parseMediaIds(mediaIds);
-        if (ids.isEmpty()) {
-            redirectAttributes.addFlashAttribute("errorMessage",
-                    "Type at least one catalog id. Separate ids with commas.");
-            return "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
-        }
-
+        String target = "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
         try {
-            int added = franchiseService.addTitles(id, ids);
-            int skipped = Math.max(0, ids.size() - added);
-            redirectAttributes.addFlashAttribute("successMessage",
-                    added + " title(s) added, " + skipped + " skipped.");
+            FranchiseService.AddResult result = franchiseService.addTitles(id, mediaIds);
+            if (result.added() == 0) {
+                redirectAttributes.addFlashAttribute("errorMessage", result.message());
+            } else if (result.skipped() > 0) {
+                redirectAttributes.addFlashAttribute("warningMessage", result.message());
+            } else {
+                redirectAttributes.addFlashAttribute("successMessage", result.message());
+            }
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
-        return "redirect:/franchises/" + id + "?order=" + normaliseOrder(order);
+        return target;
     }
 
     /** Removes one title from the guide. */
@@ -253,29 +247,6 @@ public class FranchiseController {
 
     private String normaliseDirection(String direction) {
         return "down".equalsIgnoreCase(direction) ? "down" : "up";
-    }
-
-    /**
-     * Turns "12, 15,abc, 12" into [12, 15]. Blank and non-number parts are ignored, and a repeated
-     * id is kept once.
-     */
-    private List<Long> parseMediaIds(String mediaIds) {
-        Set<Long> ids = new LinkedHashSet<>();
-        if (mediaIds == null) {
-            return new ArrayList<>();
-        }
-        for (String part : mediaIds.split(",")) {
-            String text = part.trim();
-            if (text.isEmpty()) {
-                continue;
-            }
-            try {
-                ids.add(Long.valueOf(text));
-            } catch (NumberFormatException ignored) {
-                // Not a number: skip it.
-            }
-        }
-        return new ArrayList<>(ids);
     }
 
     private User resolveCurrentUser(Principal principal) {
