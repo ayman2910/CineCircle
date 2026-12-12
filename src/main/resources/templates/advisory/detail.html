@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${summary.title()} + ' — Content Advisories | CineCircle'">Content Advisories — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f15-advisories.css}">
+    <script th:src="@{/js/f15-advisories.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f15-page">
+        <div class="f15-breadcrumb-row">
+            <a th:href="@{/advisories}" class="f15-back-link">&larr; Back to Living-Room &amp; Trigger-Safety Guide</a>
+        </div>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+
+        <div class="f15-detail-layout">
+            <!-- Left Column: Poster, Metadata, Verdict & Cross-Feature Links -->
+            <aside class="cc-panel f15-detail-sidebar" aria-label="Title overview and actions">
+                <div class="cc-poster-frame f15-detail-poster">
+                    <img th:if="${summary.resolvedPosterUrl() != null}"
+                         th:src="${summary.resolvedPosterUrl()}"
+                         th:alt="${summary.title()}"
+                         loading="lazy"
+                         decoding="async"
+                         onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                    <div class="cc-poster-fallback"
+                         th:style="${summary.resolvedPosterUrl() != null} ? 'display:none;' : 'display:flex;'">
+                        <span class="cc-poster-initials"
+                              th:text="${#strings.isEmpty(summary.title()) ? 'CC' : #strings.toUpperCase(#strings.substring(summary.title(), 0, #strings.length(summary.title()) >= 2 ? 2 : 1))}">CC</span>
+                        <span class="cc-poster-fallback-type" th:text="${summary.mediaType()}">MOVIE</span>
+                        <span class="cc-poster-fallback-title" th:text="${summary.title()}">Title</span>
+                    </div>
+                    <div class="cc-poster-scrim"></div>
+                    <div class="cc-poster-badges f15-poster-badges">
+                        <span class="cc-badge f15-verdict-badge"
+                              th:classappend="' ' + ${summary.verdict().toneClass()}"
+                              th:text="${summary.verdict().label()}">Verified Family-Safe</span>
+                        <span class="cc-badge" th:text="${summary.series() ? 'SERIES' : summary.mediaType()}">MOVIE</span>
+                    </div>
+                </div>
+
+                <div class="f15-sidebar-meta">
+                    <h1 class="f15-detail-title" th:text="${summary.title()}">Title</h1>
+
+                    <p class="cc-poster-meta f15-detail-meta-line">
+                        <span th:if="${summary.releaseYear() != null}" th:text="${summary.releaseYear()}">2020</span>
+                        <span th:if="${summary.releaseYear() != null}"> &bull; </span>
+                        <span th:text="${summary.runtimeMinutes()} + ' min'">120 min</span>
+                        <span th:if="${summary.genre() != null and !#strings.isEmpty(summary.genre())}">
+                            &bull; <span th:text="${summary.genre()}">Genre</span>
+                        </span>
+                        <span th:if="${summary.country() != null and !#strings.isEmpty(summary.country())}">
+                            &bull; <span th:text="${summary.country()}">USA</span>
+                        </span>
+                    </p>
+
+                    <div class="f15-vibe-list" th:if="${!#lists.isEmpty(summary.vibeTagList())}">
+                        <span class="f15-vibe-chip" th:each="tag : ${summary.vibeTagList()}" th:text="${tag}">Tag</span>
+                    </div>
+
+                    <p class="f15-overview"
+                       th:if="${summary.overview() != null and !#strings.isEmpty(summary.overview())}"
+                       th:text="${summary.overview()}">Overview</p>
+
+                    <div class="f15-plan-callout" th:if="${summary.streamableOnOwnedPlan()}">
+                        <span class="f15-plan-label">Ready on Your Plan</span>
+                        <strong th:text="${summary.ownedPlatformsLabel()}">Netflix</strong>
+                    </div>
+
+                    <div class="f15-sidebar-actions">
+                        <form th:unless="${summary.inWatchlist()}"
+                              th:action="@{/watchlist/add}"
+                              method="post"
+                              class="f15-inline-form">
+                            <input type="hidden" name="mediaId" th:value="${summary.mediaId()}">
+                            <input type="hidden" name="returnTo" th:value="${summary.advisoryDetailUrl()}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">
+                                + Save to Watchlist
+                            </button>
+                        </form>
+                        <a th:if="${summary.inWatchlist()}"
+                           th:href="@{/watchlist}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full f15-in-watchlist">
+                            In Your Watchlist
+                        </a>
+                        <a th:href="${summary.platformDetailUrl()}" class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                            Where to Watch
+                        </a>
+                        <a th:href="${summary.reviewDetailUrl()}" class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                            Ratings &amp; Reviews
+                        </a>
+                        <a th:if="${summary.series() and summary.episodeTrackerUrl() != null}"
+                           th:href="${summary.episodeTrackerUrl()}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                            Episode Tracker
+                        </a>
+                        <a th:href="@{/tonights-pick(familySafe=true)}" class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                            Family-Safe Tonight's Pick
+                        </a>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right Column: Consensus Gauge, 3 Trigger Breakdown Cards, 4-Question Scorecard -->
+            <div class="f15-detail-main">
+                <!-- Living-Room >75% Consensus Panel -->
+                <section class="cc-panel f15-consensus-panel" aria-labelledby="f15-consensus-heading">
+                    <div class="f15-consensus-head">
+                        <div>
+                            <h2 id="f15-consensus-heading" class="cc-section-title">Living-Room Family-Safe Consensus</h2>
+                            <p class="f15-consensus-headline" th:text="${detail.thresholdHeadline()}">
+                                100% voted Family-Safe (4 of 4)
+                            </p>
+                        </div>
+                        <span class="f15-verdict-pill"
+                              th:classappend="' ' + ${summary.verdict().toneClass()}"
+                              th:text="${summary.verdict().label()}">
+                            Verified Family-Safe
+                        </span>
+                    </div>
+
+                    <div class="f15-meter-wrap" aria-label="Family-Safe percentage relative to 75 percent threshold">
+                        <div class="f15-meter-track">
+                            <div class="f15-meter-fill"
+                                 th:classappend="${summary.familySafe() and detail.hasCommunityFamilySafeVotes()} ? ' is-safe' : (${detail.hasCommunityFamilySafeVotes()} ? ' is-below' : ' is-unvoted')"
+                                 th:style="'width: ' + ${detail.hasCommunityFamilySafeVotes() ? summary.familySafeTally().safePercent() : 0} + '%;'">
+                            </div>
+                            <span class="f15-threshold-marker" title="Strict >75% required for Family-Safe badge">
+                                <span class="f15-threshold-tag cc-mono">&gt;75%</span>
+                            </span>
+                        </div>
+                        <div class="f15-meter-scale cc-mono">
+                            <span>0%</span>
+                            <span>50%</span>
+                            <span>75% threshold</span>
+                            <span>100%</span>
+                        </div>
+                    </div>
+
+                    <p class="f15-consensus-sub" th:text="${detail.thresholdSubtext()}">
+                        Community-verified above the &gt;75% threshold.
+                    </p>
+
+                    <div class="f15-consensus-meta">
+                        <span class="f15-meta-chip cc-mono"
+                              th:text="${summary.totalVoterCount()} + (${summary.totalVoterCount() == 1} ? ' voter' : ' voters')">
+                            0 voters
+                        </span>
+                        <span class="f15-meta-chip"
+                              th:if="${summary.verifiedWatcherVoterCount() > 0}"
+                              th:text="${summary.verifiedWatcherVoterCount()} + ' logged this title in CineCircle'">
+                            0 logged this title
+                        </span>
+                        <span class="f15-meta-chip is-accent"
+                              th:if="${summary.familySafeTally().lowSample()}"
+                              th:text="'Early verdict (' + ${summary.familySafeTally().totalVotes()} + (${summary.familySafeTally().totalVotes() == 1} ? ' vote)' : ' votes)')">
+                            Early verdict
+                        </span>
+                    </div>
+                </section>
+
+                <!-- 3 Trigger Warning Breakdown Cards -->
+                <section class="f15-triggers-section" aria-labelledby="f15-triggers-heading">
+                    <h2 id="f15-triggers-heading" class="cc-section-title">Specific Trigger Warnings</h2>
+                    <div class="f15-trigger-cards">
+                        <article class="cc-panel f15-trigger-card" th:each="tally : ${detail.triggerTallies()}">
+                            <div class="f15-trigger-card-head">
+                                <h3 th:text="${tally.category().shortLabel()}">Awkward Scenes</h3>
+                                <span class="f15-trig-pill"
+                                      th:classappend="' ' + ${tally.status().toneClass()}"
+                                      th:text="${tally.status().label()}">Clear</span>
+                            </div>
+                            <p class="f15-trigger-desc" th:text="${tally.category().description()}">Description</p>
+
+                            <div class="f15-trigger-bar" th:if="${tally.totalVotes() > 0}">
+                                <div class="f15-trigger-bar-warn"
+                                     th:style="'width: ' + ${tally.flagPercent()} + '%;'"></div>
+                            </div>
+                            <div class="f15-trigger-bar is-empty" th:unless="${tally.totalVotes() > 0}"></div>
+
+                            <div class="f15-trigger-stats cc-mono">
+                                <span th:if="${tally.totalVotes() > 0}"
+                                      th:text="${tally.flagPercent()} + '% warned (' + ${tally.unsafeVotes()} + '/' + ${tally.totalVotes()} + ')'">
+                                    0% warned
+                                </span>
+                                <span th:if="${tally.totalVotes() > 0}"
+                                      th:text="${tally.safePercent()} + '% clear'">
+                                    100% clear
+                                </span>
+                                <span th:unless="${tally.totalVotes() > 0}">No votes yet</span>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <!-- Interactive 4-Question Advisory Scorecard -->
+                <section id="ballot" class="cc-panel f15-ballot-panel" aria-labelledby="f15-ballot-heading">
+                    <div class="f15-ballot-head">
+                        <div>
+                            <h2 id="f15-ballot-heading" class="cc-section-title">Your Content Advisory Scorecard</h2>
+                            <p class="f15-ballot-sub">
+                                Answer any or all questions below. Flagging a specific warning won't overwrite Family-Safe unless you vote on Family-Safe directly.
+                            </p>
+                        </div>
+                        <span class="cc-badge cc-badge-accent" th:if="${summary.watchedByUser()}">You Logged This Title</span>
+                    </div>
+
+                    <form th:action="@{/advisories/media/{id}/vote(id=${summary.mediaId()})}"
+                          method="post"
+                          class="f15-ballot-form"
+                          id="f15BallotForm"
+                          th:attr="data-safe-votes=${summary.familySafeTally().safeVotes()},
+                                   data-total-votes=${summary.familySafeTally().totalVotes()},
+                                   data-user-prev-fs=${summary.familySafeTally().userChoiceValue()}">
+                        <input type="hidden" name="returnTo" th:value="${summary.advisoryDetailUrl()}">
+
+                        <!-- 1. FAMILY_SAFE -->
+                        <fieldset class="f15-ballot-row f15-ballot-primary">
+                            <legend class="f15-ballot-legend">
+                                <strong>1. Family-Safe / Living Room</strong>
+                                <span>Comfortable to play on the living-room TV with parents or mixed ages?</span>
+                            </legend>
+                            <div class="f15-radio-group">
+                                <label class="f15-radio-pill is-safe-opt">
+                                    <input type="radio" name="familySafeChoice" value="SAFE"
+                                           th:checked="${summary.familySafeTally().userChoiceValue() == 'SAFE'}">
+                                    <span>Safe for Family</span>
+                                </label>
+                                <label class="f15-radio-pill is-warn-opt">
+                                    <input type="radio" name="familySafeChoice" value="WARN"
+                                           th:checked="${summary.familySafeTally().userChoiceValue() == 'WARN'}">
+                                    <span>Not Family-Safe</span>
+                                </label>
+                                <label class="f15-radio-pill is-clear-opt">
+                                    <input type="radio" name="familySafeChoice" value="CLEAR"
+                                           th:checked="${summary.familySafeTally().userChoiceValue() == 'CLEAR'}">
+                                    <span th:text="${summary.familySafeTally().userVote() != null ? 'Clear Vote' : 'Skip'}">Skip</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <!-- 2. AWKWARD_SCENES -->
+                        <fieldset class="f15-ballot-row">
+                            <legend class="f15-ballot-legend">
+                                <strong>2. Awkward / Intimate Scenes</strong>
+                                <span>Intimate, nudity, or uncomfortable romance scenes when watching with family?</span>
+                            </legend>
+                            <div class="f15-radio-group">
+                                <label class="f15-radio-pill is-safe-opt">
+                                    <input type="radio" name="awkwardChoice" value="SAFE"
+                                           th:checked="${summary.awkwardTally().userChoiceValue() == 'SAFE'}">
+                                    <span>Clear (None)</span>
+                                </label>
+                                <label class="f15-radio-pill is-warn-opt">
+                                    <input type="radio" name="awkwardChoice" value="WARN"
+                                           th:checked="${summary.awkwardTally().userChoiceValue() == 'WARN'}">
+                                    <span>Warning (Present)</span>
+                                </label>
+                                <label class="f15-radio-pill is-clear-opt">
+                                    <input type="radio" name="awkwardChoice" value="CLEAR"
+                                           th:checked="${summary.awkwardTally().userChoiceValue() == 'CLEAR'}">
+                                    <span th:text="${summary.awkwardTally().userVote() != null ? 'Clear Vote' : 'Skip'}">Skip</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <!-- 3. JUMP_SCARES -->
+                        <fieldset class="f15-ballot-row">
+                            <legend class="f15-ballot-legend">
+                                <strong>3. Jump Scares / Horror Jolts</strong>
+                                <span>Sudden loud scares, startle moments, or intense horror jolts?</span>
+                            </legend>
+                            <div class="f15-radio-group">
+                                <label class="f15-radio-pill is-safe-opt">
+                                    <input type="radio" name="jumpScaresChoice" value="SAFE"
+                                           th:checked="${summary.jumpScaresTally().userChoiceValue() == 'SAFE'}">
+                                    <span>Clear (None)</span>
+                                </label>
+                                <label class="f15-radio-pill is-warn-opt">
+                                    <input type="radio" name="jumpScaresChoice" value="WARN"
+                                           th:checked="${summary.jumpScaresTally().userChoiceValue() == 'WARN'}">
+                                    <span>Warning (Present)</span>
+                                </label>
+                                <label class="f15-radio-pill is-clear-opt">
+                                    <input type="radio" name="jumpScaresChoice" value="CLEAR"
+                                           th:checked="${summary.jumpScaresTally().userChoiceValue() == 'CLEAR'}">
+                                    <span th:text="${summary.jumpScaresTally().userVote() != null ? 'Clear Vote' : 'Skip'}">Skip</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <!-- 4. EXTREME_VIOLENCE -->
+                        <fieldset class="f15-ballot-row">
+                            <legend class="f15-ballot-legend">
+                                <strong>4. Extreme Violence / Gore</strong>
+                                <span>Graphic violence, heavy gore, or disturbing brutality?</span>
+                            </legend>
+                            <div class="f15-radio-group">
+                                <label class="f15-radio-pill is-safe-opt">
+                                    <input type="radio" name="violenceChoice" value="SAFE"
+                                           th:checked="${summary.violenceTally().userChoiceValue() == 'SAFE'}">
+                                    <span>Clear (None)</span>
+                                </label>
+                                <label class="f15-radio-pill is-warn-opt">
+                                    <input type="radio" name="violenceChoice" value="WARN"
+                                           th:checked="${summary.violenceTally().userChoiceValue() == 'WARN'}">
+                                    <span>Warning (Present)</span>
+                                </label>
+                                <label class="f15-radio-pill is-clear-opt">
+                                    <input type="radio" name="violenceChoice" value="CLEAR"
+                                           th:checked="${summary.violenceTally().userChoiceValue() == 'CLEAR'}">
+                                    <span th:text="${summary.violenceTally().userVote() != null ? 'Clear Vote' : 'Skip'}">Skip</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <!-- Live JS Preview & Consistency Hint -->
+                        <div id="f15PreviewBanner" class="f15-preview-banner" aria-live="polite" hidden></div>
+                        <div id="f15ConsistencyHint"
+                             class="f15-consistency-hint"
+                             th:hidden="${!detail.showConsistencyHint()}">
+                            Heads up: you marked this title Family-Safe while also flagging Awkward Scenes or Extreme Violence — totally fine if mild, just double-check!
+                        </div>
+
+                        <div class="f15-ballot-actions">
+                            <button type="submit" class="cc-btn cc-btn-primary">Save My Advisory</button>
+                            <a th:href="@{/advisories}" class="cc-btn cc-btn-ghost">Back to Guide</a>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

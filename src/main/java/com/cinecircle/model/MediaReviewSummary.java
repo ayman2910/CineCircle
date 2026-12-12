@@ -34,6 +34,7 @@ public class MediaReviewSummary {
 
     private Double userOverallScore;
     private boolean inWatchlist;
+    private boolean familySafe;
 
     public MediaReviewSummary() {
     }
@@ -196,6 +197,18 @@ public class MediaReviewSummary {
 
     public void setInWatchlist(boolean inWatchlist) {
         this.inWatchlist = inWatchlist;
+    }
+
+    public boolean isFamilySafe() {
+        return familySafe;
+    }
+
+    public void setFamilySafe(boolean familySafe) {
+        this.familySafe = familySafe;
+    }
+
+    public String getAdvisoryDetailUrl() {
+        return mediaId != null ? "/advisories/media/" + mediaId : null;
     }
 
     public boolean isSeries() {

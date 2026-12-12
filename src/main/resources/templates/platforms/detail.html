@@ -45,6 +45,7 @@
                     <div class="cc-poster-scrim"></div>
                     <div class="cc-poster-badges">
                         <span class="cc-badge" th:text="${summary.series ? 'SERIES' : summary.media.mediaType}">MOVIE</span>
+                        <span class="cc-badge cc-badge-safe" th:if="${summary.media.familySafe}">Family-Safe</span>
                         <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
                         <span class="cc-badge f2-free-badge"
                               th:if="${!summary.matchesUserSubscription and summary.freeToWatch}">Free</span>
@@ -119,6 +120,10 @@
                            th:href="${summary.episodeTrackerUrl}"
                            class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
                             Track Episodes
+                        </a>
+                        <a th:href="@{/advisories/media/{id}(id=${summary.media.id})}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">
+                            Content Advisories
                         </a>
                     </div>
                 </div>
