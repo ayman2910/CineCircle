@@ -40,16 +40,23 @@
             </div>
         </header>
 
-        <!-- Section 1: Compact My Streaming Subscriptions Chip-Toggle Bar -->
-        <section class="cc-panel f2-subs-bar" aria-labelledby="f2-subs-heading">
-            <div class="f2-subs-head">
-                <div class="f2-subs-title-group">
-                    <h2 id="f2-subs-heading" class="f2-subs-heading">My Streaming Subscriptions</h2>
-                    <span class="f2-saved-count"
-                          th:text="${userSubscriptions != null ? #lists.size(userSubscriptions) : 0} + ' active'">0 active</span>
+        <!-- Section 1: Collapsible My Streaming Subscriptions Chip-Toggle Bar -->
+        <details class="cc-panel f2-subs-bar"
+                 th:open="${userSubscriptions == null or #lists.isEmpty(userSubscriptions)}"
+                 aria-labelledby="f2-subs-heading">
+            <summary class="f2-subs-summary">
+                <div class="f2-subs-head">
+                    <div class="f2-subs-title-group">
+                        <h2 id="f2-subs-heading" class="f2-subs-heading">My Streaming Subscriptions</h2>
+                        <span class="f2-saved-count"
+                              th:text="${userSubscriptions != null ? #lists.size(userSubscriptions) : 0} + ' active'">0 active</span>
+                        <span class="f2-active-plan-list"
+                              th:if="${userSubscriptions != null and !#lists.isEmpty(userSubscriptions)}"
+                              th:text="${#strings.listJoin(userSubscriptions, ', ')}">Netflix</span>
+                    </div>
+                    <span class="f2-subs-toggle-label">Edit Plans</span>
                 </div>
-                <p class="f2-muted-note">Toggle platforms you pay for to highlight matching titles across CineCircle.</p>
-            </div>
+            </summary>
 
             <form th:action="@{/platforms/subscriptions}" method="post" class="f2-subs-form">
                 <div class="f2-subs-grid">
@@ -89,7 +96,7 @@
                     <span class="cc-mono" th:text="'(+' + ${coverage.bestNextPlatform.unlockedCount} + ' new titles)'">(+12 new titles)</span>
                 </span>
             </div>
-        </section>
+        </details>
 
         <!-- Section 2: Compact Filter & Sort Toolbar -->
         <section class="cc-panel f2-filter-bar" aria-labelledby="f2-filter-heading">
@@ -260,7 +267,9 @@
                             <div class="f2-platform-badge"
                                  th:each="sa : ${summary.cardAvailabilities}"
                                  th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : ''}">
-                                <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
+                                <span class="f2-platform-name"
+                                      th:text="${sa.platformName}"
+                                      th:title="${sa.platformName}">Netflix</span>
                                 <div class="f2-platform-meta">
                                     <span class="f2-access-chip"
                                           th:classappend="${sa.accessType == 'FREE' ? ' is-free' : ''}"

@@ -28,9 +28,6 @@
                         </svg>
                         <span>Family-Safe Tonight's Pick</span>
                     </a>
-                    <a th:href="@{/advisories(scope='watchlist', preset='parents')}" class="cc-btn cc-btn-ghost cc-btn-sm">
-                        Check My Watchlist for Parents
-                    </a>
                 </div>
             </div>
 
@@ -168,37 +165,23 @@
             </div>
         </section>
 
-        <!-- Help Verify Strip (Titles the user already watched/reviewed but hasn't voted on) -->
-        <section class="cc-panel f15-verify-strip"
-                 th:if="${filters.scope() == 'all' and !#lists.isEmpty(quickVerifyCandidates)}"
-                 aria-labelledby="f15-verify-heading">
-            <div class="f15-verify-head">
-                <div>
-                    <h2 id="f15-verify-heading" class="f15-strip-title">Help verify titles you've watched</h2>
-                    <p class="f15-strip-sub">
-                        You've logged these in CineCircle — tag their living-room safety in 10 seconds to help your circle.
-                    </p>
-                </div>
-                <a th:href="@{/advisories(scope='watched', sortBy='needs_votes')}" class="cc-pill">
-                    View all watched &rarr;
-                </a>
-            </div>
-            <div class="f15-verify-chips">
-                <a th:each="cand : ${quickVerifyCandidates}"
-                   th:href="@{/advisories/media/{id}#ballot(id=${cand.mediaId()})}"
-                   class="f15-verify-chip">
-                    <span class="f15-verify-title" th:text="${cand.title()}">Title</span>
-                    <span class="f15-verify-meta cc-mono"
-                          th:text="${cand.familySafeTally().totalVotes() == 0 ? 'Unvoted' : cand.familySafeTally().totalVotes() + ' votes'}">
-                        Unvoted
-                    </span>
-                    <span class="f15-verify-cta">Vote &rarr;</span>
-                </a>
-            </div>
-        </section>
-
-        <!-- Custom Filter & Trigger-Exclusion Bar -->
-        <section class="cc-panel f15-filter-panel" aria-label="Custom content safety filters">
+        <!-- Collapsible Fine-Tune Filter & Trigger-Exclusion Bar -->
+        <details class="cc-panel f15-filter-panel"
+                 aria-label="Custom content safety filters"
+                 th:open="${!#strings.isEmpty(filters.search()) or filters.mediaType() != 'ALL' or !#strings.isEmpty(filters.genre()) or filters.preset().code() == 'custom' or filters.onlyOwnedPlans()}">
+            <summary class="f15-filter-summary">
+                <span class="f15-filter-summary-left">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                    </svg>
+                    <strong>Search &amp; Fine-Tune Filters</strong>
+                </span>
+                <span class="f15-filter-summary-right">
+                    <span class="cc-badge cc-badge-accent" th:if="${filters.hasActiveFilters()}"
+                          th:text="${filters.preset().label()}">All Titles</span>
+                    <span class="f15-filter-chevron">Toggle filters</span>
+                </span>
+            </summary>
             <form th:action="@{/advisories}" method="get" class="f15-filter-form">
                 <input type="hidden" name="customFilters" value="true">
                 <input type="hidden" name="scope" th:value="${filters.scope()}">
@@ -284,7 +267,7 @@
                     </div>
                 </div>
             </form>
-        </section>
+        </details>
 
         <!-- Results Toolbar -->
         <section id="f15-results" aria-labelledby="f15-results-heading">
@@ -342,8 +325,8 @@
                         <div class="cc-poster-scrim"></div>
                         <div class="cc-poster-badges f15-poster-badges">
                             <span class="cc-badge f15-verdict-badge"
-                                  th:classappend="' ' + ${item.verdict().toneClass()}"
-                                  th:text="${item.verdict().name() == 'VERIFIED_SAFE' ? 'Verified Safe ' + item.familySafeTally().safePercent() + '%' : item.verdict().label()}">
+                                  th:classappend="${item.verdict().name() == 'VERIFIED_SAFE' and item.familySafeTally().lowSample()} ? ' is-early' : ' ' + ${item.verdict().toneClass()}"
+                                  th:text="${item.verdict().name() == 'VERIFIED_SAFE' ? (item.familySafeTally().lowSample() ? 'Early Safe ' + item.familySafeTally().safePercent() + '%' : 'Verified Safe ' + item.familySafeTally().safePercent() + '%') : item.verdict().label()}">
                                 Verified Safe
                             </span>
                             <span class="cc-badge" th:text="${item.series() ? 'SERIES' : item.mediaType()}">MOVIE</span>
@@ -381,27 +364,36 @@
                             </span>
                         </div>
 
-                        <!-- 3-Trigger Status Pill Strip -->
-                        <div class="f15-trigger-strip" aria-label="Trigger warning statuses">
+                        <!-- 3-Trigger Status Pill Strip (collapse all-unvoted cards to one quiet line) -->
+                        <div class="f15-trigger-strip"
+                             th:if="${item.awkwardTally().totalVotes() > 0 or item.jumpScaresTally().totalVotes() > 0 or item.violenceTally().totalVotes() > 0}"
+                             aria-label="Trigger warning statuses">
                             <span class="f15-trig-pill"
+                                  th:if="${item.awkwardTally().totalVotes() > 0}"
                                   th:classappend="' ' + ${item.awkwardTally().status().toneClass()}"
                                   th:title="'Awkward Scenes: ' + ${item.awkwardTally().status().label()}"
                                   th:text="'Awkward: ' + ${item.awkwardTally().status().label()}">
                                 Awkward: Clear
                             </span>
                             <span class="f15-trig-pill"
+                                  th:if="${item.jumpScaresTally().totalVotes() > 0}"
                                   th:classappend="' ' + ${item.jumpScaresTally().status().toneClass()}"
                                   th:title="'Jump Scares: ' + ${item.jumpScaresTally().status().label()}"
                                   th:text="'Scares: ' + ${item.jumpScaresTally().status().label()}">
                                 Scares: Clear
                             </span>
                             <span class="f15-trig-pill"
+                                  th:if="${item.violenceTally().totalVotes() > 0}"
                                   th:classappend="' ' + ${item.violenceTally().status().toneClass()}"
                                   th:title="'Extreme Violence: ' + ${item.violenceTally().status().label()}"
                                   th:text="'Violence: ' + ${item.violenceTally().status().label()}">
                                 Violence: Clear
                             </span>
                         </div>
+                        <p class="f15-no-triggers"
+                           th:unless="${item.awkwardTally().totalVotes() > 0 or item.jumpScaresTally().totalVotes() > 0 or item.violenceTally().totalVotes() > 0}">
+                            No trigger reports yet
+                        </p>
 
                         <div class="f15-context-tags"
                              th:if="${item.streamableOnOwnedPlan() or item.inWatchlist() or item.userVotedCategoryCount() > 0}">

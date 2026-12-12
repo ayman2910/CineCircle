@@ -42,7 +42,7 @@
                     <span class="f10-kpi-sub" th:text="${dashboard.runtimeEquivalent}">Ready for opening credits</span>
                     <span class="f10-kpi-sub-extra cc-mono"
                           th:if="${dashboard.seriesProgress.totalWatchedEpisodes > 0}"
-                          th:text="'+ ' + ${dashboard.seriesProgress.formattedEpisodeTime} + ' across ' + ${dashboard.seriesProgress.totalWatchedEpisodes} + ' TV episodes'">
+                          th:text="'+ ' + ${dashboard.seriesProgress.formattedEpisodeTime} + ' across ' + ${dashboard.seriesProgress.totalWatchedEpisodes} + ' TV episodes' + (${dashboard.period.mode != 'all'} ? ' (all-time)' : '')">
                         + 3h 4m across 4 TV episodes
                     </span>
                 </div>
@@ -482,7 +482,7 @@
                     <div class="f10-panel-head">
                         <h2 id="f10GenresHeading" class="cc-section-title">Top 3 Genres &amp; Genre Mix</h2>
                         <span class="cc-badge cc-mono"
-                              th:text="${#lists.size(dashboard.genreDistribution) + ' genres shown'}">
+                              th:text="${#lists.size(dashboard.genreDistribution) == 1 ? '1 genre shown' : #lists.size(dashboard.genreDistribution) + ' genres shown'}">
                             3 genres shown
                         </span>
                     </div>
@@ -511,7 +511,7 @@
                         </article>
                     </div>
 
-                    <div class="f10-genre-bars" th:if="${!#lists.isEmpty(dashboard.genreDistribution)}">
+                    <div class="f10-genre-bars" th:if="${#lists.size(dashboard.genreDistribution) > 3}">
                         <div class="f10-genre-row" th:each="g : ${dashboard.genreDistribution}">
                             <div class="f10-genre-row-head">
                                 <span class="f10-genre-row-name">

@@ -43,8 +43,8 @@
                     <div class="cc-poster-scrim"></div>
                     <div class="cc-poster-badges f15-poster-badges">
                         <span class="cc-badge f15-verdict-badge"
-                              th:classappend="' ' + ${summary.verdict().toneClass()}"
-                              th:text="${summary.verdict().label()}">Verified Family-Safe</span>
+                              th:classappend="${summary.verdict().name() == 'VERIFIED_SAFE' and summary.familySafeTally().lowSample()} ? ' is-early' : ' ' + ${summary.verdict().toneClass()}"
+                              th:text="${summary.verdict().name() == 'VERIFIED_SAFE' and summary.familySafeTally().lowSample() ? 'Early Safe' : summary.verdict().label()}">Verified Family-Safe</span>
                         <span class="cc-badge" th:text="${summary.series() ? 'SERIES' : summary.mediaType()}">MOVIE</span>
                     </div>
                 </div>
@@ -123,8 +123,8 @@
                             </p>
                         </div>
                         <span class="f15-verdict-pill"
-                              th:classappend="' ' + ${summary.verdict().toneClass()}"
-                              th:text="${summary.verdict().label()}">
+                              th:classappend="${summary.verdict().name() == 'VERIFIED_SAFE' and summary.familySafeTally().lowSample()} ? ' is-early' : ' ' + ${summary.verdict().toneClass()}"
+                              th:text="${summary.verdict().name() == 'VERIFIED_SAFE' and summary.familySafeTally().lowSample() ? 'Early Safe (' + summary.familySafeTally().totalVotes() + (summary.familySafeTally().totalVotes() == 1 ? ' vote)' : ' votes)') : summary.verdict().label()}">
                             Verified Family-Safe
                         </span>
                     </div>
@@ -140,10 +140,10 @@
                             </span>
                         </div>
                         <div class="f15-meter-scale cc-mono">
-                            <span>0%</span>
-                            <span>50%</span>
-                            <span>75% threshold</span>
-                            <span>100%</span>
+                            <span class="f15-scale-0">0%</span>
+                            <span class="f15-scale-50">50%</span>
+                            <span class="f15-scale-75">75% threshold</span>
+                            <span class="f15-scale-100">100%</span>
                         </div>
                     </div>
 

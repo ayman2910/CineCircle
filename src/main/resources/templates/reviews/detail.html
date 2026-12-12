@@ -42,7 +42,6 @@
                 <div class="cc-poster-scrim"></div>
                 <div class="cc-poster-badges">
                     <span class="cc-badge" th:text="${summary.mediaType}">MOVIE</span>
-                    <span class="cc-badge cc-badge-safe" th:if="${summary.familySafe}">Family-Safe</span>
                     <span class="cc-badge cc-badge-accent f6-user-badge"
                           th:if="${summary.ratedByUser}"
                           th:text="'Yours: ' + ${#numbers.formatDecimal(summary.userOverallScore, 1, 2)}">
@@ -63,6 +62,9 @@
                     </span>
                     <span th:if="${summary.country != null and !#strings.isEmpty(summary.country)}">
                         &bull; <span th:text="${summary.country}">USA</span>
+                    </span>
+                    <span th:if="${summary.familySafe}">
+                        &bull; <span class="cc-badge cc-badge-safe">Family-Safe</span>
                     </span>
                 </p>
 
@@ -529,8 +531,7 @@
                                 </span>
 
                                 <a th:href="@{/reviews/media/{mid}/episodes/{eid}(mid=${summary.mediaId}, eid=${ep.episodeId})}"
-                                   class="cc-btn cc-btn-sm"
-                                   th:classappend="${ep.ratedByUser} ? ' cc-btn-ghost' : ' cc-btn-primary'"
+                                   class="cc-btn cc-btn-sm cc-btn-ghost"
                                    th:text="${ep.ratedByUser ? 'Update Rating' : 'Rate Episode'}">
                                     Rate Episode
                                 </a>

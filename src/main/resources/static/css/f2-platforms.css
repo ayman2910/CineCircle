@@ -72,11 +72,32 @@
 
 /* Compact My Streaming Subscriptions Chip-Toggle Bar */
 .f2-subs-bar {
-    padding: 0.95rem 1.2rem;
-    margin-bottom: 1rem;
+    padding: 0.78rem 1.15rem;
+    margin-bottom: 0.95rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+}
+
+.f2-subs-summary {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.f2-subs-summary::-webkit-details-marker {
+    display: none;
+}
+
+.f2-active-plan-list {
+    font-size: 0.8rem;
+    color: var(--cc-text-secondary);
+}
+
+.f2-subs-toggle-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--cc-accent-text);
 }
 
 .f2-subs-head {
@@ -439,7 +460,10 @@
     font-weight: 700;
     color: var(--cc-text);
     min-width: 0;
-    overflow-wrap: anywhere;
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .f2-access-chip {

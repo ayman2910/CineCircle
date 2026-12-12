@@ -2,7 +2,10 @@ package com.cinecircle.model;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * ViewModel DTO combining a {@link MediaItem} with its {@link StreamingAvailability}
@@ -67,15 +70,30 @@ public class MediaPlatformSummary {
         if (availabilities == null || availabilities.isEmpty()) {
             return List.of();
         }
-        int end = Math.min(MAX_CARD_LISTINGS, availabilities.size());
-        return availabilities.subList(0, end);
+        List<StreamingAvailability> preview = new ArrayList<>(MAX_CARD_LISTINGS);
+        Set<String> seenPlatforms = new LinkedHashSet<>();
+        for (StreamingAvailability sa : availabilities) {
+            if (sa == null) {
+                continue;
+            }
+            String key = sa.getPlatformName() != null
+                    ? sa.getPlatformName().trim().toLowerCase(Locale.ROOT)
+                    : "";
+            if (seenPlatforms.add(key)) {
+                preview.add(sa);
+                if (preview.size() == MAX_CARD_LISTINGS) {
+                    break;
+                }
+            }
+        }
+        return preview;
     }
 
     public int getExtraCardAvailabilityCount() {
-        if (availabilities == null || availabilities.size() <= MAX_CARD_LISTINGS) {
+        if (availabilities == null || availabilities.isEmpty()) {
             return 0;
         }
-        return availabilities.size() - MAX_CARD_LISTINGS;
+        return Math.max(0, availabilities.size() - getCardAvailabilities().size());
     }
 
     public List<String> getVibeTagList() {

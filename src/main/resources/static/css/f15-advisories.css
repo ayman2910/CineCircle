@@ -233,9 +233,58 @@
     flex-shrink: 0;
 }
 
-/* Filter Panel */
+/* Filter Panel (Collapsible) */
 .f15-filter-panel {
-    margin-bottom: 1.35rem;
+    margin-bottom: 1.15rem;
+    padding: 0;
+}
+
+.f15-filter-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.1rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    font-size: 0.88rem;
+}
+
+.f15-filter-summary::-webkit-details-marker {
+    display: none;
+}
+
+.f15-filter-summary-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--cc-text);
+}
+
+.f15-filter-summary-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.f15-filter-chevron {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--cc-accent-text);
+}
+
+.f15-filter-form {
+    padding: 0.25rem 1.1rem 1rem;
+    border-top: 1px solid var(--cc-border);
+}
+
+.f15-filter-panel .cc-field > span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.055em;
+    color: var(--cc-text-muted);
 }
 
 .f15-filter-inputs {
@@ -344,6 +393,13 @@
     color: var(--cc-safe);
 }
 
+.f15-verdict-badge.is-early,
+.f15-verdict-pill.is-early {
+    background: rgba(9, 9, 11, 0.9);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-text);
+}
+
 .f15-verdict-badge.is-estimate,
 .f15-verdict-pill.is-estimate {
     background: rgba(9, 9, 11, 0.9);
@@ -397,6 +453,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.32rem;
+}
+
+.f15-no-triggers {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--cc-text-muted);
 }
 
 .f15-trig-pill {
@@ -634,12 +696,23 @@
 }
 
 .f15-meter-scale {
-    display: flex;
-    justify-content: space-between;
+    position: relative;
+    height: 1.15rem;
     font-size: 0.72rem;
     color: var(--cc-text-muted);
     margin-top: 0.45rem;
 }
+
+.f15-meter-scale > span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+}
+
+.f15-scale-0 { left: 0; }
+.f15-scale-50 { left: 50%; transform: translateX(-50%); }
+.f15-scale-75 { left: 75%; transform: translateX(-50%); color: var(--cc-accent-text); }
+.f15-scale-100 { right: 0; }
 
 .f15-consensus-sub {
     font-size: 0.9rem;
