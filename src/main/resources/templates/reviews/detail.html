@@ -42,6 +42,7 @@
                 <div class="cc-poster-scrim"></div>
                 <div class="cc-poster-badges">
                     <span class="cc-badge" th:text="${summary.mediaType}">MOVIE</span>
+                    <span class="cc-badge cc-badge-safe" th:if="${summary.familySafe}">Family-Safe</span>
                     <span class="cc-badge cc-badge-accent f6-user-badge"
                           th:if="${summary.ratedByUser}"
                           th:text="'Yours: ' + ${#numbers.formatDecimal(summary.userOverallScore, 1, 2)}">
@@ -102,6 +103,11 @@
                        th:href="${summary.episodeTrackerUrl}"
                        class="cc-btn cc-btn-ghost cc-btn-sm">
                         Episode Tracker
+                    </a>
+                    <a th:if="${summary.advisoryDetailUrl != null}"
+                       th:href="${summary.advisoryDetailUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Content Advisories
                     </a>
                 </div>
             </div>

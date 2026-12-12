@@ -308,7 +308,7 @@ public class ReviewRepository {
                 + "    WHERE lur.user_id = ?"
                 + ") "
                 + "SELECT m.id AS media_id, m.title, m.media_type, m.genre, m.country, "
-                + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, "
+                + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
                 + "    COALESCE(cs.reviewer_count, 0) AS reviewer_count, "
                 + "    COALESCE(tc.total_review_count, 0) AS total_review_count, "
                 + "    cs.avg_overall, cs.avg_story, cs.avg_acting, "
@@ -368,6 +368,7 @@ public class ReviewRepository {
         summary.setVibeTags(rs.getString("vibe_tags"));
         summary.setPosterPath(rs.getString("poster_path"));
         summary.setOverview(rs.getString("overview"));
+        summary.setFamilySafe(rs.getBoolean("is_family_safe"));
         summary.setReviewerCount(rs.getInt("reviewer_count"));
         summary.setTotalReviewCount(rs.getInt("total_review_count"));
         summary.setAvgOverall(getNullableDouble(rs, "avg_overall"));

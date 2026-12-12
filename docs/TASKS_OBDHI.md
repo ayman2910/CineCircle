@@ -10,9 +10,9 @@
 3. **F10 (Module 2):** Personal "Watch-Wrapped" Stats & Habit Dashboard — **DONE**
    - Read-only editorial dashboard at `/watch-wrapped` (with `/stats` redirect) querying `reviews` + `media_items` via explicit PostgreSQL `COUNT`, `SUM`, `AVG`, `GROUP BY`, `EXTRACT(ISODOW ...)`, and `DISTINCT ON` CTEs (plus an all-time F07 `episode_progress` + `episodes` companion summary).
    - Shows total watches/movies/series & hours watched with witty cinema runtime equivalents, dynamic `All Time` / `Last 30 Days` / per-year switching, Top 3 Genres podium & genre-mix distribution, user avg vs. global & same-titles community benchmarks, 5-category inline SVG pentagon taste fingerprint, inline SVG watching cadence chart, Cinematic Wrapped Archetype persona, Signature Mood Aura (`vibe_tags`), Peak Cinema Night habits, "Your Spicy Take" Circle divergence spotlight, deduplicated Personal Hall of Fame cards, and a toggleable Projector-Gold Cinema Ticket Receipt with 1-click copy.
-4. **F15 (Module 3):** Parent / Family Content & Trigger-Warning Filter
-   - Users vote on advisories (`FAMILY_SAFE`, `AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`) in `content_advisory_votes`.
-   - If >75% vote safe, update `media_items.is_family_safe = true` and provide a "Family-Safe Only" filter.
+4. **F15 (Module 3):** Parent / Family Content & Trigger-Warning Filter — **DONE**
+   - Living-Room & Trigger-Safety Guide at `/advisories` and `/advisories/media/{mediaId}` with 1-click audience room presets (`All Titles`, `With Parents`, `With Kids`, `Late-Night Chill`, `Needs Votes`), context scopes (`All Catalog`, `My Watchlist Check`, `Watched by Me`), granular trigger exclusions (`AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`) plus `Family-Safe Only`, `Verified Clear Only`, and `Streamable on My Plans`.
+   - 4-question Advisory Scorecard writes to `content_advisory_votes` and atomically updates `media_items.is_family_safe = true` iff `FAMILY_SAFE` safe votes are strictly `>75%` (`safeVotes * 4 > totalVotes * 3`, resetting to `false` if the final vote is cleared), leaving `is_family_safe` untouched when only trigger warnings are voted on. Cross-linked from F02 (`/platforms/media/{id}`) and F06 (`/reviews/media/{id}`).
 5. **F17 (Module 4):** Community Spoiler Reporting & Auto-Quarantine Moderation
    - Users click "Report Spoiler" on a `discussion_posts` entry -> inserts into `spoiler_reports` and increments `report_count`.
    - If `report_count >= 3`, auto-set `is_quarantined = true` (blurred).
@@ -129,18 +129,45 @@
 
 ---
 
+## Completed Feature Details — F15 (`DONE`)
+
+- **Live HTTP Routes (`AdvisoryController` — `@RequestMapping("/advisories")`):**
+  - `GET /advisories` (and `/advisories/`, pre-wired in `fragments/navbar.html`; supports `preset=all|parents|kids|late-night|needs-votes`, `scope=all|watchlist|watched`, `search`, `mediaType`, `genre`, `familySafeOnly`, `excludeAwkward`, `excludeJumpScares`, `excludeViolence`, `strictClearOnly`, `onlyOwnedPlans`, `sortBy`, `page`; 24-card pagination)
+  - `GET /advisories/media/{mediaId}` (4-axis living-room safety profile, `>75%` threshold consensus meter, verified-watcher count, interactive 4-question Advisory Scorecard, and cross-feature deep links)
+  - `POST /advisories/media/{mediaId}/vote` (CSRF-safe atomic 4-category ballot submission updating `content_advisory_votes` and syncing `media_items.is_family_safe` whenever `FAMILY_SAFE` is voted/updated/cleared)
+- **Created / Updated Files:**
+  1. `src/main/java/com/cinecircle/model/AdvisoryViewModels.java`
+  2. `src/main/java/com/cinecircle/repository/AdvisoryRepository.java`
+  3. `src/main/java/com/cinecircle/service/ContentAdvisoryService.java`
+  4. `src/main/java/com/cinecircle/controller/AdvisoryController.java`
+  5. `src/main/resources/templates/advisory/index.html`
+  6. `src/main/resources/templates/advisory/detail.html`
+  7. `src/main/resources/static/css/f15-advisories.css`
+  8. `src/main/resources/static/js/f15-advisories.js`
+  9. `src/main/resources/sql/f15_seed.sql`
+  10. `src/test/java/com/cinecircle/ContentAdvisoryServiceTest.java`
+  11. Cross-links in Obdhi's own `templates/platforms/detail.html`, `templates/reviews/detail.html`, `model/MediaReviewSummary.java`, and `repository/ReviewRepository.java`
+- **Seed Script Instructions (`f15_seed.sql`):**
+  - Execute `src/main/resources/sql/f15_seed.sql` directly in the **Neon SQL Editor** after `schema.sql` and `data.sql` (standalone and idempotent; showcases `100%` Verified Safe titles, exact `75.0%` `3/4` boundary on Title #4 `Drishyam`, unvoted `TMDB Estimate` on Title #5, and flagged triggers on Titles #6–#8, then syncs `media_items.is_family_safe` for voted titles).
+- **Data Contract Notes for Teammates (F01, F03, F04, F12):**
+  - **Canonical `warning_category` values:** `FAMILY_SAFE`, `AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`.
+  - **`is_safe_vote` polarity:** `TRUE` = Safe / Clear (no trigger); `FALSE` = Not Family-Safe / Trigger Present (warning).
+  - **Strict `>75%` Sync Rule:** `media_items.is_family_safe` is updated strictly when `FAMILY_SAFE` votes exist (`safeVotes * 4 > totalVotes * 3`) or reset to `FALSE` if all `FAMILY_SAFE` votes are cleared. Trigger-only votes never overwrite `media_items.is_family_safe`.
+
+---
+
 ## Files You Own (Create/Edit Only These)
 - **Models / ViewModels:**
-  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`, `WatchWrappedViewModels.java`
+  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`, `WatchWrappedViewModels.java`, `AdvisoryViewModels.java`
 - **Controllers:**
-  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`, `StatsController.java`
-  - Planned: `AdvisoryController.java`, `ModerationController.java`
+  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`, `StatsController.java`, `AdvisoryController.java`
+  - Planned: `ModerationController.java`
 - **Services:**
-  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`, `WatchWrappedService.java`
-  - Planned: `ContentAdvisoryService.java`, `SpoilerModerationService.java`
+  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`, `WatchWrappedService.java`, `ContentAdvisoryService.java`
+  - Planned: `SpoilerModerationService.java`
 - **Repositories:**
-  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`, `WatchWrappedRepository.java`
-  - Planned: `AdvisoryRepository.java`, `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
+  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`, `WatchWrappedRepository.java`, `AdvisoryRepository.java`
+  - Planned: `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets, SQL & Tests:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`, `templates/stats/wrapped.html`, `static/css/f10-stats.css`, `static/js/f10-stats.js`, `src/main/resources/sql/f10_seed.sql`, `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`
-  - Planned: `templates/advisory/*.html`, `templates/moderation/*.html`
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`, `templates/stats/wrapped.html`, `static/css/f10-stats.css`, `static/js/f10-stats.js`, `src/main/resources/sql/f10_seed.sql`, `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`, `templates/advisory/index.html`, `templates/advisory/detail.html`, `static/css/f15-advisories.css`, `static/js/f15-advisories.js`, `src/main/resources/sql/f15_seed.sql`, `src/test/java/com/cinecircle/ContentAdvisoryServiceTest.java`
+  - Planned: `templates/moderation/*.html`
