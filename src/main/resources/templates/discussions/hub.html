@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spoiler-Safe Discussions — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f16-discussions.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f16-page">
+        <header class="cc-page-header">
+            <div>
+                <h1>Spoiler-Safe Discussions</h1>
+                <p class="cc-page-subtitle">
+                    Episode-by-episode TV rooms and movie ending threads locked automatically to your personal watch progress.
+                </p>
+            </div>
+
+            <div class="cc-stat-strip" aria-label="Community discussion totals">
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value" th:text="${hub.totalActiveThreads}">0</span>
+                    <span class="cc-stat-label">Active Threads</span>
+                </div>
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value" th:text="${hub.totalPostsAcrossCatalog}">0</span>
+                    <span class="cc-stat-label">Comments</span>
+                </div>
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value" th:text="${hub.trackedOrWatchedCount}">0</span>
+                    <span class="cc-stat-label">Your Active Titles</span>
+                </div>
+            </div>
+        </header>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- Personal Continue Discussing Shelf -->
+        <section th:if="${!#lists.isEmpty(hub.continueDiscussingShelf)}"
+                 class="f16-shelf-section"
+                 aria-labelledby="f16-continue-heading">
+            <div class="cc-toolbar f16-shelf-header">
+                <h2 id="f16-continue-heading" class="cc-section-title">Continue Discussing</h2>
+                <span class="f16-shelf-hint">Synced with your Episode Tracker &amp; Movie Reviews</span>
+            </div>
+
+            <div class="f16-shelf-grid">
+                <a th:each="card : ${hub.continueDiscussingShelf}"
+                   th:href="@{/discussions/media/{id}(id=${card.media.id})}"
+                   class="f16-shelf-card">
+                    <div class="f16-shelf-poster">
+                        <div class="cc-poster-frame">
+                            <img th:if="${card.resolvedPosterUrl != null}"
+                                 th:src="${card.resolvedPosterUrl}"
+                                 th:alt="${card.media.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${card.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(card.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(card.media.title, 0, #strings.length(card.media.title) >= 2 ? 2 : 1))}">CC</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="f16-shelf-body">
+                        <div class="f16-shelf-top">
+                            <span class="cc-badge"
+                                  th:classappend="${card.progressTone == 'safe' ? ' cc-badge-safe' : (card.progressTone == 'accent' ? ' cc-badge-accent' : '')}"
+                                  th:text="${card.userProgressBadge}">At S01E02</span>
+                            <span class="f16-type-tag cc-mono" th:text="${card.series ? 'SERIES' : 'MOVIE'}">SERIES</span>
+                        </div>
+
+                        <h3 class="f16-shelf-title" th:text="${card.media.title}">Title</h3>
+
+                        <div class="f16-counts-row">
+                            <span class="f16-count-safe">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+                                </svg>
+                                <span th:text="${card.unlockedPosts} + ' safe'">0 safe</span>
+                            </span>
+                            <span th:if="${card.lockedPosts > 0}" class="f16-count-locked">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                                <span th:text="${card.lockedPosts} + ' locked ahead'">0 locked ahead</span>
+                            </span>
+                        </div>
+
+                        <span class="f16-activity-meta" th:text="${card.latestActivityLabel}">Active recently</span>
+                    </div>
+                </a>
+            </div>
+        </section>
+
+        <!-- Scope Tabs + Search & Sort Toolbar -->
+        <section aria-labelledby="f16-browse-heading">
+            <div class="cc-toolbar f16-filter-bar">
+                <div class="f16-scope-tabs" role="tablist" aria-label="Discussion scopes">
+                    <a th:href="@{/discussions(scope='active', sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null})}"
+                       class="f16-scope-tab"
+                       th:classappend="${hub.activeScope == 'active'} ? ' is-active' : ''">
+                        <span>Active Threads</span>
+                        <span class="f16-tab-count cc-mono" th:text="${hub.totalActiveThreads}">0</span>
+                    </a>
+                    <a th:href="@{/discussions(scope='series', sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null})}"
+                       class="f16-scope-tab"
+                       th:classappend="${hub.activeScope == 'series'} ? ' is-active' : ''">
+                        <span>TV Series</span>
+                    </a>
+                    <a th:href="@{/discussions(scope='movies', sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null})}"
+                       class="f16-scope-tab"
+                       th:classappend="${hub.activeScope == 'movies'} ? ' is-active' : ''">
+                        <span>Movies</span>
+                    </a>
+                    <a th:href="@{/discussions(scope='all', sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null})}"
+                       class="f16-scope-tab"
+                       th:classappend="${hub.activeScope == 'all'} ? ' is-active' : ''">
+                        <span>All Catalog</span>
+                    </a>
+                </div>
+
+                <form th:action="@{/discussions}" method="get" class="f16-search-form">
+                    <input type="hidden" name="scope" th:value="${hub.activeScope}">
+                    <input type="search"
+                           name="q"
+                           class="cc-input f16-search-input"
+                           placeholder="Search movie or series to discuss..."
+                           aria-label="Search movies and TV series"
+                           th:value="${hub.searchQuery}">
+                    <select name="sort" class="cc-select f16-sort-select" aria-label="Sort discussions">
+                        <option value="recent" th:selected="${hub.sortBy == 'recent'}">Recent Activity</option>
+                        <option value="most_discussed" th:selected="${hub.sortBy == 'most_discussed'}">Most Comments</option>
+                        <option value="unlocked" th:selected="${hub.sortBy == 'unlocked'}">Most Unlocked For Me</option>
+                        <option value="title" th:selected="${hub.sortBy == 'title'}">Title (A–Z)</option>
+                    </select>
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Apply</button>
+                    <a th:if="${!#strings.isEmpty(hub.searchQuery)}"
+                       th:href="@{/discussions(scope=${hub.activeScope}, sort=${hub.sortBy})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Clear</a>
+                </form>
+            </div>
+
+            <div class="cc-toolbar f16-results-meta">
+                <h2 id="f16-browse-heading" class="cc-section-title"
+                    th:text="${hub.activeScope == 'active' ? 'Active Community Threads' : (hub.activeScope == 'series' ? 'TV Series Discussion Rooms' : (hub.activeScope == 'movies' ? 'Movie & Ending Discussion Rooms' : 'All Catalog Discussion Rooms'))}">
+                    Active Community Threads
+                </h2>
+                <span class="cc-pagination-meta cc-mono"
+                      th:if="${hub.filteredCount > 0}"
+                      th:text="'Showing ' + ${hub.showingFrom} + '–' + ${hub.showingTo} + ' of ' + ${hub.filteredCount}">
+                    Showing 1–24 of 24
+                </span>
+            </div>
+
+            <div th:if="${#lists.isEmpty(hub.catalogCards)}" class="cc-empty-state">
+                <h3>No Matching Discussion Threads Found</h3>
+                <p th:if="${hub.activeScope == 'active'}">
+                    No active threads match your filter yet. Switch to All Catalog to pick any movie or series and start the first conversation.
+                </p>
+                <p th:unless="${hub.activeScope == 'active'}">
+                    Try another keyword or import new titles from TMDB Search.
+                </p>
+                <div class="cc-toolbar-group">
+                    <a th:if="${hub.activeScope == 'active'}"
+                       th:href="@{/discussions(scope='all', q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null})}"
+                       class="cc-btn cc-btn-primary cc-btn-sm">Browse All Catalog</a>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">Import from TMDB</a>
+                </div>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(hub.catalogCards)}" class="cc-poster-grid">
+                <article th:each="card : ${hub.catalogCards}" class="cc-poster-card f16-hub-card">
+                    <a th:href="@{/discussions/media/{id}(id=${card.media.id})}" class="cc-poster-frame-link">
+                        <div class="cc-poster-frame">
+                            <img th:if="${card.resolvedPosterUrl != null}"
+                                 th:src="${card.resolvedPosterUrl}"
+                                 th:alt="${card.media.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${card.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(card.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(card.media.title, 0, #strings.length(card.media.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-type" th:text="${card.series ? 'SERIES' : 'MOVIE'}">MOVIE</span>
+                                <span class="cc-poster-fallback-title" th:text="${card.media.title}">Title</span>
+                            </div>
+                            <div class="cc-poster-scrim"></div>
+                            <div class="cc-poster-badges">
+                                <span class="cc-badge" th:text="${card.series ? 'SERIES' : 'MOVIE'}">SERIES</span>
+                                <span class="cc-badge"
+                                      th:classappend="${card.progressTone == 'safe' ? ' cc-badge-safe' : (card.progressTone == 'accent' ? ' cc-badge-accent' : '')}"
+                                      th:text="${card.userProgressBadge}">At S01E02</span>
+                            </div>
+                        </div>
+                    </a>
+
+                    <div class="cc-poster-body">
+                        <h3 class="cc-poster-title">
+                            <a th:href="@{/discussions/media/{id}(id=${card.media.id})}" th:text="${card.media.title}">Title</a>
+                        </h3>
+                        <p class="cc-poster-meta">
+                            <span th:if="${card.media.releaseYear != null}" th:text="${card.media.releaseYear} + ' • '">2020 • </span>
+                            <span th:text="${card.media.genre}">Thriller</span>
+                        </p>
+
+                        <div class="f16-card-stats">
+                            <span class="f16-count-safe">
+                                <span class="cc-mono" th:text="${card.unlockedPosts}">0</span>
+                                <span>safe</span>
+                            </span>
+                            <span th:if="${card.lockedPosts > 0}" class="f16-count-locked">
+                                <span class="cc-mono" th:text="${card.lockedPosts}">0</span>
+                                <span>locked</span>
+                            </span>
+                            <span th:if="${card.totalPosts == 0}" class="f16-no-posts-tag">Start first post</span>
+                        </div>
+
+                        <p class="f16-card-activity" th:text="${card.latestActivityLabel}">No comments yet</p>
+
+                        <div class="f16-card-cta">
+                            <a th:href="@{/discussions/media/{id}(id=${card.media.id})}"
+                               class="cc-btn cc-btn-sm cc-btn-full"
+                               th:classappend="${card.totalPosts > 0 ? ' cc-btn-primary' : ' cc-btn-ghost'}"
+                               th:text="${card.totalPosts > 0 ? 'Open Discussion (' + card.totalPosts + ')' : 'Start Discussion'}">
+                                Open Discussion
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <nav th:if="${hub.totalPages > 1}" class="cc-pagination" aria-label="Discussions catalog pagination">
+                <a th:href="@{/discussions(scope=${hub.activeScope}, sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null}, page=${hub.currentPage - 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm"
+                   th:classappend="${!hub.hasPreviousPage} ? ' cc-page-disabled' : ''">
+                    &larr; Previous
+                </a>
+                <span class="cc-pagination-meta cc-mono"
+                      th:text="'Page ' + ${hub.currentPage} + ' of ' + ${hub.totalPages}">Page 1 of 2</span>
+                <a th:href="@{/discussions(scope=${hub.activeScope}, sort=${hub.sortBy}, q=${!#strings.isEmpty(hub.searchQuery) ? hub.searchQuery : null}, page=${hub.currentPage + 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm"
+                   th:classappend="${!hub.hasNextPage} ? ' cc-page-disabled' : ''">
+                    Next &rarr;
+                </a>
+            </nav>
+        </section>
+    </main>
+</body>
+</html>
