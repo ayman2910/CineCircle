@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${detail.card.title + ' — Watch Challenges — CineCircle'}">Challenge Detail — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f20-challenges.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f20-page" th:with="ch=${detail.card}">
+        <div class="f20-breadcrumb-row">
+            <a th:href="@{/challenges}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; All Watch Challenges</a>
+            <div class="f20-breadcrumb-right">
+                <a th:href="@{/challenges/badges}" class="cc-btn cc-btn-ghost cc-btn-sm">Trophy Cabinet</a>
+                <button th:if="${detail.canManageChallenges}"
+                        type="button"
+                        class="cc-btn cc-btn-ghost cc-btn-sm"
+                        data-f20-toggle-duplicate="true">
+                    Duplicate for Next Season
+                </button>
+            </div>
+        </div>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- Admin / Moderator Duplicate Season Drawer -->
+        <section th:if="${detail.canManageChallenges}"
+                 id="f20DuplicateDrawer"
+                 class="cc-panel f20-admin-drawer"
+                 hidden>
+            <h2 class="cc-section-title">Clone Challenge for a Future Season</h2>
+            <p class="f20-muted-note">Copies all criteria, tier targets, and curated title pools into a fresh seasonal window.</p>
+            <form th:action="@{/challenges/{id}/duplicate(id=${ch.id})}" method="post" class="f20-dup-form">
+                <label class="cc-field">
+                    <span>New Title (optional)</span>
+                    <input type="text" name="title" class="cc-input"
+                           th:placeholder="${ch.title + ' (' + detail.suggestedNextSeasonLabel + ')'}">
+                </label>
+                <label class="cc-field">
+                    <span>Season Label</span>
+                    <input type="text" name="seasonLabel" class="cc-input"
+                           th:value="${detail.suggestedNextSeasonLabel}" required>
+                </label>
+                <label class="cc-field">
+                    <span>Start Date</span>
+                    <input type="date" name="startDate" class="cc-input"
+                           th:value="${detail.suggestedNextStartDate}" required>
+                </label>
+                <label class="cc-field">
+                    <span>End Date</span>
+                    <input type="date" name="endDate" class="cc-input"
+                           th:value="${detail.suggestedNextEndDate}" required>
+                </label>
+                <div class="f20-dup-submit">
+                    <button type="submit" class="cc-btn cc-btn-primary">Create Seasonal Copy</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Ended Season Finale Recap Banner -->
+        <section th:if="${detail.finaleRecapHeadline != null}" class="cc-panel f20-recap-banner">
+            <span class="f20-medallion"
+                  th:classappend="${'is-' + (ch.permanentTier.earned ? ch.permanentTier.tone() : 'locked')}"
+                  th:insert="~{challenges/hub :: medallionIcon(${ch.badgeIcon})}"></span>
+            <div>
+                <h2 class="cc-section-title" th:text="${detail.finaleRecapHeadline}">Season Finale Recap</h2>
+                <p class="f20-muted-note" th:text="${detail.finaleRecapDetail}">Season summary</p>
+            </div>
+        </section>
+
+        <!-- Hero Progress Deck -->
+        <section class="cc-panel f20-detail-hero">
+            <div class="f20-hero-info">
+                <div class="f20-card-badges">
+                    <span class="cc-badge"
+                          th:classappend="${ch.windowState.code() == 'live' ? ' cc-badge-safe' : (ch.windowState.code() == 'upcoming' ? ' cc-badge-accent' : '')}"
+                          th:text="${ch.windowState.label()}">Live Season</span>
+                    <span class="cc-pill" th:if="${ch.seasonLabel != null}" th:text="${ch.seasonLabel}">Winter 2026–27</span>
+                    <span class="f20-date-span cc-mono" th:text="${ch.dateRangeLabel}">Dec 1 – Feb 28, 2027</span>
+                </div>
+
+                <h1 class="f20-detail-h1" th:text="${ch.title}">Winter Watch '26 Bingo</h1>
+                <p class="cc-page-subtitle" th:text="${ch.description}">Challenge description</p>
+
+                <div class="f20-rule-pills">
+                    <span class="cc-pill" th:each="rp : ${detail.rulePills}" th:text="${rp}">Rule</span>
+                </div>
+
+                <div class="f20-hero-medallion-box">
+                    <span class="f20-medallion f20-medallion-lg"
+                          th:classappend="${'is-' + (ch.permanentTier.earned ? ch.permanentTier.tone() : 'locked')}"
+                          th:insert="~{challenges/hub :: medallionIcon(${ch.badgeIcon})}"></span>
+                    <div>
+                        <div class="f20-medallion-headline">
+                            <strong th:text="${ch.badgeName}">Speed Sleuth</strong>
+                            <span class="f20-tier-chip"
+                                  th:classappend="${'is-' + ch.permanentTier.tone()}"
+                                  th:text="${ch.permanentTier.earned ? ch.permanentTier.label() + ' Unlocked' : 'Not Yet Unlocked'}">Locked</span>
+                        </div>
+                        <p class="f20-muted-note" th:if="${ch.permanentEarnedDateLabel != null}">
+                            Permanently earned on <span th:text="${ch.permanentEarnedDateLabel}">Dec 10, 2026</span>
+                            <span th:if="${ch.progressBelowPermanentTier}"
+                                  th:text="${' · Live ledger currently ' + ch.liveProgress + '/' + ch.goldTarget}"></span>
+                        </p>
+                        <p class="f20-muted-note" th:if="${ch.permanentEarnedDateLabel == null}">
+                            Reach Bronze (<span class="cc-mono" th:text="${ch.bronzeTarget}">2</span> <span th:text="${ch.progressUnitLabel}">titles</span>) to claim your permanent medallion.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="f20-hero-cta-row">
+                    <form th:if="${ch.canJoin}" th:action="@{/challenges/{id}/join(id=${ch.id})}" method="post">
+                        <input type="hidden" name="returnTo" th:value="${currentPath}">
+                        <button type="submit" class="cc-btn cc-btn-primary">Join This Challenge</button>
+                    </form>
+
+                    <span th:if="${ch.joined}" class="cc-badge cc-badge-safe">Enrolled &amp; Auto-Tracking</span>
+
+                    <form th:if="${ch.canLeave}" th:action="@{/challenges/{id}/leave(id=${ch.id})}" method="post">
+                        <input type="hidden" name="returnTo" th:value="${currentPath}">
+                        <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Leave Active Tracking</button>
+                    </form>
+
+                    <span class="f20-social-meta">
+                        <span class="cc-mono" th:text="${ch.activeParticipantCount + ' Circle members joined'}">3 joined</span>
+                        &middot;
+                        <span class="cc-mono" th:text="${ch.goldEarnerCount + ' earned Gold'}">1 Gold</span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Right Panel: Large SVG Progress Ring & Tier Ladder (Tiered/Variety) OR Pace Summary -->
+            <div class="f20-hero-meter">
+                <div class="f20-ring-wrap is-large">
+                    <svg class="f20-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+                        <circle class="f20-ring-track" cx="50" cy="50" r="42"></circle>
+                        <circle class="f20-ring-fill"
+                                th:classappend="${'is-' + (ch.permanentTier.earned ? ch.permanentTier.tone() : 'accent')}"
+                                cx="50" cy="50" r="42"
+                                stroke-dasharray="263.89"
+                                th:attr="data-target-offset=${ch.ringDashOffset}, stroke-dashoffset=${ch.ringDashOffset}"></circle>
+                    </svg>
+                    <div class="f20-ring-center">
+                        <span class="f20-ring-num-lg cc-mono" th:text="${ch.liveProgress + '/' + ch.goldTarget}">2/5</span>
+                        <span class="f20-ring-unit" th:text="${ch.progressUnitLabel}">titles</span>
+                    </div>
+                </div>
+
+                <div class="f20-tier-steps is-vertical">
+                    <div class="f20-tier-pip is-bronze" th:classappend="${ch.permanentTier.rank() >= 1 ? ' is-earned' : ''}">
+                        <span>Bronze Tier</span>
+                        <strong class="cc-mono" th:text="${ch.bronzeTarget + ' ' + ch.progressUnitLabel}">2 titles</strong>
+                    </div>
+                    <div class="f20-tier-pip is-silver" th:classappend="${ch.permanentTier.rank() >= 2 ? ' is-earned' : ''}">
+                        <span>Silver Tier</span>
+                        <strong class="cc-mono" th:text="${ch.silverTarget + ' ' + ch.progressUnitLabel}">3 titles</strong>
+                    </div>
+                    <div class="f20-tier-pip is-gold" th:classappend="${ch.permanentTier.rank() >= 3 ? ' is-earned' : ''}">
+                        <span>Gold Tier</span>
+                        <strong class="cc-mono" th:text="${ch.goldTarget + ' ' + ch.progressUnitLabel}">5 titles</strong>
+                    </div>
+                </div>
+
+                <div class="f20-pace-box is-centered">
+                    <strong th:text="${ch.pace.headline}">1 to Silver · 19d left</strong>
+                    <span th:text="${ch.pace.subtext}">~1 every 19.0 days</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3x3 Interactive Seasonal Bingo Board -->
+        <section th:if="${ch.bingo}" class="cc-panel f20-bingo-section" aria-labelledby="f20-bingo-heading">
+            <div class="f20-section-head">
+                <div>
+                    <h2 id="f20-bingo-heading" class="cc-section-title">3&times;3 Cinema Bingo Board</h2>
+                    <p class="f20-muted-note">Each watched title fills at most one square—automatically arranged to maximize completed 3-in-a-row lines. Click any open square to spotlight matching unwatched picks.</p>
+                </div>
+                <div class="f20-line-chips">
+                    <span th:each="line : ${detail.bingoLines}"
+                          class="f20-line-chip cc-mono"
+                          th:classappend="${line.completed ? ' is-complete' : ''}"
+                          th:text="${line.name}">Row 1</span>
+                </div>
+            </div>
+
+            <div class="f20-bingo-board">
+                <div th:each="cell : ${detail.bingoCells}"
+                     class="f20-bingo-cell"
+                     th:classappend="${(cell.filled ? 'is-filled' : 'is-open') + (detail.selectedCell != null and detail.selectedCell == cell.position ? ' is-selected' : '')}"
+                     th:attr="data-bingo-cell=${cell.position}">
+
+                    <div class="f20-bingo-cell-top">
+                        <span class="f20-cell-code cc-mono" th:text="${cell.codeLabel}">A1</span>
+                        <span th:if="${cell.filled}" class="f20-cell-check">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            <span>Stamped</span>
+                        </span>
+                        <span th:if="${!cell.filled}" class="f20-cell-picks-count cc-mono"
+                              th:text="${cell.eligiblePickCount + ' in catalog'}">5 in catalog</span>
+                    </div>
+
+                    <h3 class="f20-bingo-prompt" th:text="${cell.label}">Classic Before 1990</h3>
+
+                    <div th:if="${cell.filled and cell.matchedWatch != null}" class="f20-cell-match">
+                        <div class="f20-cell-thumb">
+                            <div class="cc-poster-frame">
+                                <img th:if="${cell.matchedWatch.posterUrl != null}"
+                                     th:src="${cell.matchedWatch.posterUrl}"
+                                     th:alt="${cell.matchedWatch.title}"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                                <div class="cc-poster-fallback"
+                                     th:style="${cell.matchedWatch.posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                    <span class="cc-poster-initials"
+                                          th:text="${#strings.isEmpty(cell.matchedWatch.title) ? 'CC' : #strings.toUpperCase(#strings.substring(cell.matchedWatch.title, 0, #strings.length(cell.matchedWatch.title) >= 2 ? 2 : 1))}">CC</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="f20-cell-match-meta">
+                            <strong th:text="${cell.matchedWatch.title}">12 Angry Men</strong>
+                            <span class="cc-mono" th:text="${cell.matchedWatch.watchedLabel}">Watched Dec 3</span>
+                        </div>
+                    </div>
+
+                    <div th:if="${!cell.filled}" class="f20-cell-open-cta">
+                        <a th:href="@{/challenges/{id}(id=${ch.id}, cell=${cell.position})}"
+                           class="f20-cell-filter-btn"
+                           th:attr="data-filter-cell=${cell.position}">
+                            Show Qualifying Picks &darr;
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Help-Me-Finish Recommendations -->
+        <section id="f20HelpFinishSection" class="f20-section" aria-labelledby="f20-picks-heading">
+            <div class="cc-toolbar f20-section-toolbar">
+                <div>
+                    <h2 id="f20-picks-heading" class="cc-section-title">Help Me Finish — Unwatched Qualifying Picks</h2>
+                    <p class="f20-muted-note">Prioritized by your active streaming subscriptions, Watchlist queue, Circle score, and runtime.</p>
+                </div>
+                <div class="f20-feasibility-pills">
+                    <span class="cc-badge cc-mono"
+                          th:text="${detail.totalEligibleUnwatchedCount + ' unwatched eligible in catalog'}">18 eligible</span>
+                    <span class="cc-badge cc-badge-safe cc-mono"
+                          th:if="${detail.ownedPlanEligibleCount > 0}"
+                          th:text="${detail.ownedPlanEligibleCount + ' on your plans'}">7 on your plans</span>
+                    <a th:if="${detail.selectedCell != null}"
+                       th:href="@{/challenges/{id}(id=${ch.id})}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">Show All Open Squares</a>
+                </div>
+            </div>
+
+            <div th:if="${detail.lowCatalogFeasibility}" class="cc-flash cc-flash-warning">
+                Catalog currently has fewer unwatched matching titles than needed for Gold. Import more titles anytime via
+                <a th:href="@{/tmdb/search}" class="f20-inline-link">Search &amp; Import from TMDB</a>.
+            </div>
+
+            <div th:if="${#lists.isEmpty(detail.helpMeFinishPicks)}" class="cc-empty-state">
+                <h3>No Unwatched Picks Remaining for This Filter</h3>
+                <p>You have either watched every matching catalog entry or can import fresh titles from <a th:href="@{/tmdb/search}" class="f20-inline-link">TMDB Search</a>.</p>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(detail.helpMeFinishPicks)}" class="cc-poster-grid f20-picks-grid">
+                <article class="cc-poster-card f20-pick-card"
+                         th:each="pick : ${detail.helpMeFinishPicks}"
+                         th:attr="data-pick-cell=${pick.criterionPosition}">
+                    <div class="cc-poster-frame">
+                        <img th:if="${pick.posterUrl != null}"
+                             th:src="${pick.posterUrl}"
+                             th:alt="${pick.media.title}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${pick.posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(pick.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(pick.media.title, 0, #strings.length(pick.media.title) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="cc-poster-fallback-type" th:text="${pick.media.mediaType}">MOVIE</span>
+                            <span class="cc-poster-fallback-title" th:text="${pick.media.title}">Title</span>
+                        </div>
+
+                        <div class="cc-poster-scrim"></div>
+                        <div class="cc-poster-badges">
+                            <span th:if="${pick.onOwnedPlatform}" class="cc-badge cc-badge-safe">On Your Plan</span>
+                            <span th:if="${!pick.onOwnedPlatform}" class="cc-badge" th:text="${pick.media.mediaType}">MOVIE</span>
+                            <span class="cc-badge cc-badge-accent cc-mono" th:text="${pick.circleScoreLabel}">8.85 Circle</span>
+                        </div>
+                    </div>
+
+                    <div class="cc-poster-body f20-pick-body">
+                        <span class="f20-match-tag cc-mono" th:text="${pick.matchHighlight}">Thriller · 96m · USA</span>
+                        <h3 class="cc-poster-title" th:text="${pick.media.title}">Title</h3>
+                        <div class="cc-poster-meta">
+                            <span th:if="${pick.media.releaseYear != null}" class="cc-mono" th:text="${pick.media.releaseYear}">2022</span>
+                            <span th:if="${pick.media.director != null and !#strings.isEmpty(pick.media.director)}">
+                                &bull; <span th:text="${pick.media.director}">Director</span>
+                            </span>
+                        </div>
+
+                        <div class="f20-pick-actions">
+                            <form th:if="${!pick.inActiveWatchlist}" th:action="@{/watchlist/add}" method="post">
+                                <input type="hidden" name="mediaId" th:value="${pick.media.id}">
+                                <input type="hidden" name="returnTo" th:value="${currentPath}">
+                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm cc-btn-full">+ Save to Watchlist</button>
+                            </form>
+                            <a th:if="${pick.inActiveWatchlist}" th:href="@{/watchlist}" class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">In Your Watchlist</a>
+
+                            <div class="f20-pick-sublinks">
+                                <a th:href="@{/reviews/media/{id}(id=${pick.media.id})}" class="f20-mini-link">Log Watch</a>
+                                <a th:href="@{/platforms/media/{id}(id=${pick.media.id})}" class="f20-mini-link">Where to Watch</a>
+                                <a th:if="${pick.series}" th:href="@{/episodes/{id}(id=${pick.media.id})}" class="f20-mini-link">Episodes</a>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- Qualifying Watches & Near-Miss Ledger -->
+        <div class="f20-two-col-bottom">
+            <section class="cc-panel f20-ledger-panel" aria-labelledby="f20-qualifying-heading">
+                <div class="f20-section-head">
+                    <h2 id="f20-qualifying-heading" class="cc-section-title">Your Qualifying Watches</h2>
+                    <span class="cc-badge cc-mono" th:text="${#lists.size(detail.qualifyingWatches) + ' counted'}">0 counted</span>
+                </div>
+
+                <p th:if="${#lists.isEmpty(detail.qualifyingWatches)}" class="f20-muted-note">
+                    No qualifying watches logged in this window yet. Pick any title above and log a review (or complete a tracked TV series) to start advancing.
+                </p>
+
+                <div th:if="${!#lists.isEmpty(detail.qualifyingWatches)}" class="f20-qualifying-list">
+                    <a th:each="qw : ${detail.qualifyingWatches}"
+                       th:href="${qw.series ? '/episodes/' + qw.mediaId : '/reviews/media/' + qw.mediaId}"
+                       class="f20-qualifying-row">
+                        <div class="f20-qualifying-thumb">
+                            <div class="cc-poster-frame">
+                                <img th:if="${qw.posterUrl != null}"
+                                     th:src="${qw.posterUrl}"
+                                     th:alt="${qw.title}"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                                <div class="cc-poster-fallback"
+                                     th:style="${qw.posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                    <span class="cc-poster-initials"
+                                          th:text="${#strings.isEmpty(qw.title) ? 'CC' : #strings.toUpperCase(#strings.substring(qw.title, 0, #strings.length(qw.title) >= 2 ? 2 : 1))}">CC</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="f20-qualifying-info">
+                            <strong th:text="${qw.title}">Searching</strong>
+                            <span class="f20-why-chip cc-mono" th:text="${qw.whyItCounted}">Thriller · 102m · USA</span>
+                        </div>
+                        <span class="f20-watched-date cc-mono" th:text="${qw.watchedLabel}">Watched Dec 3</span>
+                    </a>
+                </div>
+
+                <!-- Near-Miss Hints -->
+                <div th:if="${!#lists.isEmpty(detail.nearMisses)}" class="f20-nearmiss-box">
+                    <h3 class="f20-subhead">Near-Miss Hints (Missed by 1 Rule)</h3>
+                    <ul class="f20-nearmiss-list">
+                        <li th:each="nm : ${detail.nearMisses}">
+                            <strong th:text="${nm.title}">Drishyam</strong>
+                            <span>&mdash;</span>
+                            <span th:text="${nm.reason}">163m exceeds the &lt;= 120m limit</span>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Circle Recent Finishers (Clickable Friend Trophy Cabinets!) -->
+            <section class="cc-panel f20-finishers-panel" aria-labelledby="f20-finishers-heading">
+                <div class="f20-section-head">
+                    <h2 id="f20-finishers-heading" class="cc-section-title">Circle Medallion Holders</h2>
+                    <span class="f20-muted-note">Click a friend to view their Trophy Cabinet</span>
+                </div>
+
+                <p th:if="${#lists.isEmpty(detail.recentFinishers)}" class="f20-muted-note">
+                    Be the first in CineCircle to claim Bronze on this challenge!
+                </p>
+
+                <div th:if="${!#lists.isEmpty(detail.recentFinishers)}" class="f20-finisher-list">
+                    <a th:each="fin : ${detail.recentFinishers}"
+                       th:href="@{/challenges/badges(user=${fin.userId})}"
+                       class="f20-finisher-row">
+                        <span class="f20-avatar cc-mono" th:text="${fin.initials}">SO</span>
+                        <div class="f20-finisher-info">
+                            <strong th:text="${fin.userName}">Suhaila Obdhi</strong>
+                            <span class="cc-mono" th:text="${fin.earnedDateLabel}">Dec 9</span>
+                        </div>
+                        <span class="f20-tier-chip"
+                              th:classappend="${'is-' + fin.tier.tone()}"
+                              th:text="${fin.tier.label()}">Bronze</span>
+                    </a>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script th:src="@{/js/f20-challenges.js}"></script>
+</body>
+</html>

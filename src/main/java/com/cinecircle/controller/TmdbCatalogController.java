@@ -5,6 +5,7 @@ import com.cinecircle.model.User;
 import com.cinecircle.repository.TmdbCatalogRepository;
 import com.cinecircle.repository.TmdbCatalogRepository.BatchAvailabilityOutcome;
 import com.cinecircle.repository.TmdbCatalogRepository.CachedTmdbMedia;
+import com.cinecircle.repository.TmdbCatalogRepository.EnrichedMediaPatch;
 import com.cinecircle.repository.TmdbCatalogRepository.ExistingMediaRef;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.TmdbService;
@@ -277,6 +278,22 @@ public class TmdbCatalogController {
         return runSyncProviders(q, type, principal, redirectAttributes);
     }
 
+    @PostMapping("/sync-metadata")
+    public String syncMetadataPost(@RequestParam(required = false) String q,
+                                   @RequestParam(defaultValue = "ALL") String type,
+                                   Principal principal,
+                                   RedirectAttributes redirectAttributes) {
+        return runSyncMetadata(q, type, principal, redirectAttributes);
+    }
+
+    @GetMapping("/sync-metadata")
+    public String syncMetadataGet(@RequestParam(required = false) String q,
+                                  @RequestParam(defaultValue = "ALL") String type,
+                                  Principal principal,
+                                  RedirectAttributes redirectAttributes) {
+        return runSyncMetadata(q, type, principal, redirectAttributes);
+    }
+
     private String runBulkImport(Integer target,
                                  Integer pages,
                                  String q,
@@ -401,6 +418,60 @@ public class TmdbCatalogController {
                         + titlesWithListings + " with regional listings, "
                         + outcome.rowsInserted() + " rows saved"
                         + failureNote + ").");
+        return redirectToSearch(q, type, redirectAttributes);
+    }
+
+    private String runSyncMetadata(String q,
+                                   String type,
+                                   Principal principal,
+                                   RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        if (!isAdminOrModerator(currentUser)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Only ADMIN or MODERATOR accounts can sync TMDB catalog metadata.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        List<CachedTmdbMedia> missing = tmdbCatalogRepository.findMediaMissingEnrichedMetadata();
+        if (missing.isEmpty()) {
+            redirectAttributes.addFlashAttribute("infoMessage",
+                    "All cached catalog titles already have enriched genres, language, director, and poster metadata.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        List<EnrichedMediaPatch> patches = new ArrayList<>(missing.size());
+        int failed = 0;
+        for (int i = 0; i < missing.size(); i++) {
+            CachedTmdbMedia cached = missing.get(i);
+            if (i > 0) {
+                TmdbService.pauseQuietly(TmdbService.BULK_REQUEST_DELAY_MS);
+            }
+            Optional<MediaItem> detailOpt = tmdbService.fetchFullMediaDetails(cached.tmdbId(), cached.mediaType());
+            if (detailOpt.isPresent()) {
+                MediaItem item = detailOpt.get();
+                patches.add(new EnrichedMediaPatch(
+                        cached.mediaId(),
+                        item.getGenre(),
+                        item.getCountry(),
+                        item.getOriginalLanguage(),
+                        item.getDirector(),
+                        item.getPosterPath()
+                ));
+            } else {
+                failed++;
+            }
+        }
+
+        if (patches.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Could not fetch TMDB metadata (" + failed + " failed lookups). Verify tmdb.api.key and network connectivity.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        int updated = tmdbCatalogRepository.batchUpdateEnrichedMetadata(patches);
+        String failNote = failed > 0 ? " (" + failed + " skipped)" : "";
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Enriched genres, language, director & posters for " + updated + "/" + missing.size() + " titles" + failNote + ".");
         return redirectToSearch(q, type, redirectAttributes);
     }
 

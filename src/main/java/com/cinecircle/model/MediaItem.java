@@ -13,6 +13,8 @@ public class MediaItem {
     private String posterPath;
     private String overview;
     private boolean familySafe;
+    private String originalLanguage;
+    private String director;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -49,4 +51,10 @@ public class MediaItem {
 
     public boolean isFamilySafe() { return familySafe; }
     public void setFamilySafe(boolean familySafe) { this.familySafe = familySafe; }
+
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
+
+    public String getDirector() { return director; }
+    public void setDirector(String director) { this.director = director; }
 }

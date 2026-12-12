@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -453,7 +454,7 @@ public class TmdbService {
             URI detailUri = UriComponentsBuilder.fromUriString(normalizedBaseUrl())
                     .pathSegment(mediaSegment, rawTmdbId)
                     .queryParam("api_key", "{apiKey}")
-                    .queryParam("append_to_response", "watch/providers")
+                    .queryParam("append_to_response", "watch/providers,credits")
                     .encode()
                     .buildAndExpand(Map.of("apiKey", apiKey.trim()))
                     .toUri();
@@ -480,6 +481,8 @@ public class TmdbService {
                 new FeedSpec("tv/popular", "tv", "popular", "tv", "SERIES", 100, Map.of()),
                 new FeedSpec("movie/top_rated", "movie", "top_rated", "movie", "MOVIE", 300, Map.of()),
                 new FeedSpec("tv/top_rated", "tv", "top_rated", "tv", "SERIES", 150, Map.of()),
+                new FeedSpec("discover/movie (Bangladesh)", "discover", "movie", "movie", "MOVIE", 3,
+                        Map.of("with_origin_country", "BD", "sort_by", "popularity.desc")),
                 new FeedSpec("discover/movie (BD/IN)", "discover", "movie", "movie", "MOVIE", 30,
                         Map.of("with_origin_country", "IN|BD", "sort_by", "popularity.desc")),
                 new FeedSpec("discover/tv (Anime)", "discover", "tv", "tv", "SERIES", 80,
@@ -784,8 +787,10 @@ public class TmdbService {
         }
 
         List<String> genreNames = extractGenreNames(detail.get("genres"));
-        String primaryGenre = genreNames.isEmpty() ? "Drama" : genreNames.get(0);
+        String originalLanguage = extractOriginalLanguage(detail);
         String country = extractCountry(detail);
+        String canonicalGenres = formatCanonicalGenres(genreNames, country, originalLanguage);
+        String director = extractDirectorOrCreator(detail, isTv);
         Integer releaseYear = extractReleaseYear(isTv ? detail.get("first_air_date") : detail.get("release_date"));
         int runtimeMinutes = extractRuntimeMinutes(detail, isTv);
         String vibeTags = mapGenresToVibeTags(genreNames);
@@ -798,7 +803,7 @@ public class TmdbService {
         item.setTmdbId(truncate(dbTmdbId, 50));
         item.setTitle(truncate(title, 200));
         item.setMediaType(truncate(mediaType, 20));
-        item.setGenre(truncate(primaryGenre, 100));
+        item.setGenre(truncate(canonicalGenres, 100));
         item.setCountry(truncate(country, 80));
         item.setReleaseYear(releaseYear);
         item.setRuntimeMinutes(runtimeMinutes);
@@ -806,6 +811,8 @@ public class TmdbService {
         item.setPosterPath(truncate(posterPath, 255));
         item.setOverview(overview);
         item.setFamilySafe(isFamilySafe);
+        item.setOriginalLanguage(truncate(originalLanguage, 16));
+        item.setDirector(truncate(director, 150));
         return item;
     }
 
@@ -836,24 +843,171 @@ public class TmdbService {
     }
 
     private String extractCountry(Map<String, Object> detail) {
+        Object originObj = detail.get("origin_country");
+        if (originObj instanceof List<?> origins && !origins.isEmpty()) {
+            for (Object entry : origins) {
+                String iso = firstNonBlankString(entry);
+                if (iso != null) {
+                    String mapped = canonicalizeCountry(iso);
+                    if (!"USA".equals(mapped) && !"UK".equals(mapped)) {
+                        return mapped;
+                    }
+                }
+            }
+        }
         Object prodObj = detail.get("production_countries");
         if (prodObj instanceof List<?> countries && !countries.isEmpty()) {
             Object first = countries.get(0);
             if (first instanceof Map<?, ?> countryMap) {
-                String country = firstNonBlankString(countryMap.get("name"), countryMap.get("iso_3166_1"));
+                String country = firstNonBlankString(countryMap.get("iso_3166_1"), countryMap.get("name"));
                 if (country != null) {
-                    return country;
+                    return canonicalizeCountry(country);
                 }
             }
         }
-        Object originObj = detail.get("origin_country");
         if (originObj instanceof List<?> origins && !origins.isEmpty()) {
             String iso = firstNonBlankString(origins.get(0));
             if (iso != null) {
-                return iso;
+                return canonicalizeCountry(iso);
             }
         }
         return "USA";
+    }
+
+    public static String canonicalizeCountry(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "USA";
+        }
+        String cleaned = raw.trim();
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "us", "usa", "united states", "united states of america" -> "USA";
+            case "gb", "uk", "united kingdom", "great britain" -> "UK";
+            case "bd", "bangladesh" -> "Bangladesh";
+            case "in", "india" -> "India";
+            case "jp", "japan" -> "Japan";
+            case "kr", "south korea", "korea, republic of", "republic of korea" -> "South Korea";
+            case "fr", "france" -> "France";
+            case "es", "spain" -> "Spain";
+            case "ir", "iran", "iran, islamic republic of" -> "Iran";
+            case "pk", "pakistan" -> "Pakistan";
+            case "np", "nepal" -> "Nepal";
+            case "lk", "sri lanka" -> "Sri Lanka";
+            case "cn", "china" -> "China";
+            case "hk", "hong kong" -> "Hong Kong";
+            case "tw", "taiwan" -> "Taiwan";
+            case "de", "germany" -> "Germany";
+            case "it", "italy" -> "Italy";
+            case "ca", "canada" -> "Canada";
+            case "au", "australia" -> "Australia";
+            case "mx", "mexico" -> "Mexico";
+            case "br", "brazil" -> "Brazil";
+            case "tr", "turkey", "türkiye" -> "Turkey";
+            case "th", "thailand" -> "Thailand";
+            case "id", "indonesia" -> "Indonesia";
+            default -> cleaned;
+        };
+    }
+
+    public static String formatCanonicalGenres(List<String> rawGenres, String canonicalCountry, String originalLanguage) {
+        if (rawGenres == null || rawGenres.isEmpty()) {
+            return "Drama";
+        }
+        List<String> expanded = new ArrayList<>();
+        boolean hasAnimation = false;
+        for (String raw : rawGenres) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String g = raw.trim();
+            String lower = g.toLowerCase(Locale.ROOT);
+            if ("action & adventure".equals(lower)) {
+                expanded.add("Action");
+                expanded.add("Adventure");
+            } else if ("sci-fi & fantasy".equals(lower)) {
+                expanded.add("Sci-Fi");
+                expanded.add("Fantasy");
+            } else if ("science fiction".equals(lower)) {
+                expanded.add("Sci-Fi");
+            } else if ("war & politics".equals(lower)) {
+                expanded.add("War");
+            } else {
+                expanded.add(g);
+            }
+            if (lower.contains("animation") || lower.equals("anime")) {
+                hasAnimation = true;
+            }
+        }
+        boolean isJapanese = "Japan".equalsIgnoreCase(canonicalCountry)
+                || "ja".equalsIgnoreCase(originalLanguage);
+        LinkedHashMap<String, String> unique = new LinkedHashMap<>();
+        if (hasAnimation && isJapanese) {
+            unique.put("anime", "Anime");
+        }
+        for (String token : expanded) {
+            String key = token.toLowerCase(Locale.ROOT);
+            if (hasAnimation && isJapanese && "animation".equals(key)) {
+                continue;
+            }
+            unique.putIfAbsent(key, token);
+            if (unique.size() >= 3) {
+                break;
+            }
+        }
+        return unique.isEmpty() ? "Drama" : String.join(", ", unique.values());
+    }
+
+    public static String extractOriginalLanguage(Map<String, Object> detail) {
+        if (detail == null) {
+            return null;
+        }
+        Object raw = detail.get("original_language");
+        if (raw instanceof String s && !s.isBlank()) {
+            return s.trim().toLowerCase(Locale.ROOT);
+        }
+        return null;
+    }
+
+    public static String extractDirectorOrCreator(Map<String, Object> detail, boolean isTv) {
+        if (detail == null) {
+            return null;
+        }
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        if (isTv) {
+            Object createdByObj = detail.get("created_by");
+            if (createdByObj instanceof List<?> creators) {
+                for (Object c : creators) {
+                    if (c instanceof Map<?, ?> cMap && cMap.get("name") instanceof String name && !name.isBlank()) {
+                        names.add(name.trim());
+                        if (names.size() >= 2) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Object creditsObj = detail.get("credits");
+        if (names.isEmpty() && creditsObj instanceof Map<?, ?> creditsMap) {
+            Object crewObj = creditsMap.get("crew");
+            if (crewObj instanceof List<?> crewList) {
+                for (Object member : crewList) {
+                    if (member instanceof Map<?, ?> mMap) {
+                        Object jobObj = mMap.get("job");
+                        Object nameObj = mMap.get("name");
+                        if (jobObj instanceof String job && nameObj instanceof String name
+                                && !name.isBlank()
+                                && ("Director".equalsIgnoreCase(job.trim())
+                                    || (isTv && "Series Director".equalsIgnoreCase(job.trim())))) {
+                            names.add(name.trim());
+                            if (names.size() >= 2) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return names.isEmpty() ? null : String.join(", ", names);
     }
 
     private Integer extractReleaseYear(Object dateObj) {

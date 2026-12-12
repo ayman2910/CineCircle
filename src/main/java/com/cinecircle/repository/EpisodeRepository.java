@@ -9,7 +9,11 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Connection;
 import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -76,8 +80,19 @@ public class EpisodeRepository {
         if (targetDate != null) {
             ep.setTargetFinishDate(targetDate.toLocalDate());
         }
+        ep.setCompletedAt(readOptionalTimestamp(rs, "completed_at"));
+        ep.setUpdatedAt(readOptionalTimestamp(rs, "updated_at"));
         return ep;
     };
+
+    private static LocalDateTime readOptionalTimestamp(ResultSet rs, String column) {
+        try {
+            Timestamp ts = rs.getTimestamp(column);
+            return ts != null ? ts.toLocalDateTime() : null;
+        } catch (SQLException ignored) {
+            return null;
+        }
+    }
 
     public List<MediaItem> findAllSeries() {
         String sql = "SELECT * FROM media_items WHERE UPPER(media_type) IN ('SERIES', 'TV') ORDER BY title ASC";
@@ -251,13 +266,16 @@ public class EpisodeRepository {
                 : null;
 
         String sql = "INSERT INTO episode_progress "
-                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date) "
-                + "VALUES (?, ?, ?, ?, ?, ?) "
+                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date, completed_at, updated_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? = 'COMPLETED' THEN CURRENT_TIMESTAMP ELSE NULL END, CURRENT_TIMESTAMP) "
                 + "ON CONFLICT (user_id, series_media_id) DO UPDATE SET "
                 + "highest_season = EXCLUDED.highest_season, "
                 + "highest_episode = EXCLUDED.highest_episode, "
                 + "watch_status = EXCLUDED.watch_status, "
-                + "target_finish_date = EXCLUDED.target_finish_date";
+                + "target_finish_date = EXCLUDED.target_finish_date, "
+                + "completed_at = CASE WHEN EXCLUDED.watch_status = 'COMPLETED' "
+                + "    THEN COALESCE(episode_progress.completed_at, CURRENT_TIMESTAMP) ELSE NULL END, "
+                + "updated_at = CURRENT_TIMESTAMP";
 
         jdbcTemplate.update(
                 sql,
@@ -266,7 +284,8 @@ public class EpisodeRepository {
                 progress.getHighestSeason(),
                 progress.getHighestEpisode(),
                 watchStatus,
-                targetDate
+                targetDate,
+                watchStatus
         );
     }
 
@@ -293,14 +312,17 @@ public class EpisodeRepository {
         Date targetDate = targetFinishDate != null ? Date.valueOf(targetFinishDate) : null;
 
         String sql = "INSERT INTO episode_progress "
-                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date) "
-                + "SELECT ?, m.id, 1, 0, ?, ? "
+                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date, completed_at, updated_at) "
+                + "SELECT ?, m.id, 1, 0, ?, ?, CASE WHEN ? = 'COMPLETED' THEN CURRENT_TIMESTAMP ELSE NULL END, CURRENT_TIMESTAMP "
                 + "FROM media_items m "
                 + "WHERE m.id = ? AND UPPER(m.media_type) IN ('SERIES', 'TV') "
                 + "ON CONFLICT (user_id, series_media_id) DO UPDATE SET "
                 + "watch_status = EXCLUDED.watch_status, "
-                + "target_finish_date = EXCLUDED.target_finish_date";
-        return jdbcTemplate.update(sql, userId, safeStatus, targetDate, seriesMediaId);
+                + "target_finish_date = EXCLUDED.target_finish_date, "
+                + "completed_at = CASE WHEN EXCLUDED.watch_status = 'COMPLETED' "
+                + "    THEN COALESCE(episode_progress.completed_at, CURRENT_TIMESTAMP) ELSE NULL END, "
+                + "updated_at = CURRENT_TIMESTAMP";
+        return jdbcTemplate.update(sql, userId, safeStatus, targetDate, safeStatus, seriesMediaId);
     }
 
     public int resetProgressIfSeriesExists(Long userId, Long seriesMediaId) {
@@ -308,14 +330,16 @@ public class EpisodeRepository {
             return 0;
         }
         String sql = "INSERT INTO episode_progress "
-                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date) "
-                + "SELECT ?, m.id, 1, 0, 'WATCHING', NULL "
+                + "(user_id, series_media_id, highest_season, highest_episode, watch_status, target_finish_date, completed_at, updated_at) "
+                + "SELECT ?, m.id, 1, 0, 'WATCHING', NULL, NULL, CURRENT_TIMESTAMP "
                 + "FROM media_items m "
                 + "WHERE m.id = ? AND UPPER(m.media_type) IN ('SERIES', 'TV') "
                 + "ON CONFLICT (user_id, series_media_id) DO UPDATE SET "
                 + "highest_season = 1, "
                 + "highest_episode = 0, "
-                + "watch_status = 'WATCHING'";
+                + "watch_status = 'WATCHING', "
+                + "completed_at = NULL, "
+                + "updated_at = CURRENT_TIMESTAMP";
         return jdbcTemplate.update(sql, userId, seriesMediaId);
     }
 

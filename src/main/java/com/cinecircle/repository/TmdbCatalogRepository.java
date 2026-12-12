@@ -29,6 +29,15 @@ public class TmdbCatalogRepository {
 
     public record CachedTmdbMedia(long mediaId, String tmdbId, String title, String mediaType) {}
 
+    public record EnrichedMediaPatch(
+            long mediaId,
+            String genre,
+            String country,
+            String originalLanguage,
+            String director,
+            String posterPath
+    ) {}
+
     public record AvailabilityRow(
             long mediaId,
             String platformName,
@@ -84,6 +93,8 @@ public class TmdbCatalogRepository {
         m.setPosterPath(rs.getString("poster_path"));
         m.setOverview(rs.getString("overview"));
         m.setFamilySafe(rs.getBoolean("is_family_safe"));
+        m.setOriginalLanguage(rs.getString("original_language"));
+        m.setDirector(rs.getString("director"));
         return m;
     };
 
@@ -92,8 +103,8 @@ public class TmdbCatalogRepository {
             return false;
         }
         String sql = "INSERT INTO media_items (tmdb_id, title, media_type, genre, country, release_year, "
-                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe, original_language, director) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT (tmdb_id) DO NOTHING";
         int rowsAffected = jdbcTemplate.update(
                 sql,
@@ -107,7 +118,9 @@ public class TmdbCatalogRepository {
                 item.getVibeTags(),
                 item.getPosterPath(),
                 item.getOverview(),
-                item.isFamilySafe());
+                item.isFamilySafe(),
+                truncate(item.getOriginalLanguage(), 16),
+                truncate(item.getDirector(), 150));
         return rowsAffected > 0;
     }
 
@@ -157,8 +170,8 @@ public class TmdbCatalogRepository {
             return Optional.empty();
         }
         String sql = "INSERT INTO media_items (tmdb_id, title, media_type, genre, country, release_year, "
-                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe, original_language, director) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT (tmdb_id) DO NOTHING "
                 + "RETURNING id";
         List<Long> ids = jdbcTemplate.query(
@@ -174,7 +187,9 @@ public class TmdbCatalogRepository {
                 truncate(item.getVibeTags(), 255),
                 truncate(item.getPosterPath(), 255),
                 item.getOverview(),
-                item.isFamilySafe());
+                item.isFamilySafe(),
+                truncate(item.getOriginalLanguage(), 16),
+                truncate(item.getDirector(), 150));
         return ids.stream().findFirst();
     }
 
@@ -281,6 +296,8 @@ public class TmdbCatalogRepository {
         String[] posterPaths = new String[n];
         String[] overviews = new String[n];
         Boolean[] familySafe = new Boolean[n];
+        String[] originalLanguages = new String[n];
+        String[] directors = new String[n];
 
         for (int i = 0; i < n; i++) {
             MediaItem item = valid.get(i);
@@ -295,13 +312,15 @@ public class TmdbCatalogRepository {
             posterPaths[i] = truncate(item.getPosterPath(), 255);
             overviews[i] = item.getOverview();
             familySafe[i] = item.isFamilySafe();
+            originalLanguages[i] = truncate(item.getOriginalLanguage(), 16);
+            directors[i] = truncate(item.getDirector(), 150);
         }
 
         String sql = "INSERT INTO media_items (tmdb_id, title, media_type, genre, country, release_year, "
-                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe) "
+                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe, original_language, director) "
                 + "SELECT * FROM UNNEST("
                 + "?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::integer[], "
-                + "?::integer[], ?::varchar[], ?::varchar[], ?::text[], ?::boolean[]"
+                + "?::integer[], ?::varchar[], ?::varchar[], ?::text[], ?::boolean[], ?::varchar[], ?::varchar[]"
                 + ") "
                 + "ON CONFLICT (tmdb_id) DO NOTHING "
                 + "RETURNING id, tmdb_id";
@@ -321,9 +340,69 @@ public class TmdbCatalogRepository {
                     ps.setArray(9, con.createArrayOf("varchar", posterPaths));
                     ps.setArray(10, con.createArrayOf("text", overviews));
                     ps.setArray(11, con.createArrayOf("boolean", familySafe));
+                    ps.setArray(12, con.createArrayOf("varchar", originalLanguages));
+                    ps.setArray(13, con.createArrayOf("varchar", directors));
                 },
                 INSERTED_ID_BY_TMDB_EXTRACTOR);
         return inserted != null ? inserted : Collections.emptyMap();
+    }
+
+    public List<CachedTmdbMedia> findMediaMissingEnrichedMetadata() {
+        return jdbcTemplate.query(
+                "SELECT id, tmdb_id, title, media_type FROM media_items "
+                        + "WHERE tmdb_id IS NOT NULL AND TRIM(tmdb_id) <> '' "
+                        + "  AND (original_language IS NULL OR TRIM(original_language) = '' "
+                        + "       OR director IS NULL OR TRIM(director) = '' "
+                        + "       OR poster_path IS NULL OR TRIM(poster_path) = '') "
+                        + "ORDER BY id",
+                (rs, rowNum) -> new CachedTmdbMedia(
+                        rs.getLong("id"),
+                        rs.getString("tmdb_id").trim(),
+                        rs.getString("title"),
+                        rs.getString("media_type")));
+    }
+
+    public int batchUpdateEnrichedMetadata(List<EnrichedMediaPatch> patches) {
+        if (patches == null || patches.isEmpty()) {
+            return 0;
+        }
+        int n = patches.size();
+        Long[] ids = new Long[n];
+        String[] genres = new String[n];
+        String[] countries = new String[n];
+        String[] langs = new String[n];
+        String[] directors = new String[n];
+        String[] posters = new String[n];
+
+        for (int i = 0; i < n; i++) {
+            EnrichedMediaPatch p = patches.get(i);
+            ids[i] = p.mediaId();
+            genres[i] = truncate(p.genre(), 100);
+            countries[i] = truncate(p.country(), 80);
+            langs[i] = truncate(p.originalLanguage(), 16);
+            directors[i] = truncate(p.director(), 150);
+            posters[i] = truncate(p.posterPath(), 255);
+        }
+
+        String sql = "UPDATE media_items m SET "
+                + "genre = COALESCE(NULLIF(u.genre, ''), m.genre), "
+                + "country = COALESCE(NULLIF(u.country, ''), m.country), "
+                + "original_language = COALESCE(NULLIF(u.orig_lang, ''), m.original_language), "
+                + "director = COALESCE(NULLIF(u.director, ''), m.director), "
+                + "poster_path = COALESCE(NULLIF(m.poster_path, ''), u.poster_path) "
+                + "FROM UNNEST(?::bigint[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[]) "
+                + "AS u(id, genre, country, orig_lang, director, poster_path) "
+                + "WHERE m.id = u.id";
+
+        return jdbcTemplate.update(sql, ps -> {
+            var con = ps.getConnection();
+            ps.setArray(1, con.createArrayOf("bigint", ids));
+            ps.setArray(2, con.createArrayOf("varchar", genres));
+            ps.setArray(3, con.createArrayOf("varchar", countries));
+            ps.setArray(4, con.createArrayOf("varchar", langs));
+            ps.setArray(5, con.createArrayOf("varchar", directors));
+            ps.setArray(6, con.createArrayOf("varchar", posters));
+        });
     }
 
     /**
