@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watch Challenges &amp; Milestones — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f20-challenges.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f20-page">
+        <header class="cc-page-header f20-header">
+            <div>
+                <h1>Seasonal Watch Challenges</h1>
+                <p class="cc-page-subtitle">
+                    Opt into seasonal cinema sprints, complete 3&times;3 Bingo lines, and collect permanent Circle medallions from your watch logs and completed TV series.
+                </p>
+            </div>
+
+            <div class="f20-header-right">
+                <div class="cc-stat-strip" aria-label="Challenge summary metrics">
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${hub.liveCount}">0</span>
+                        <span class="cc-stat-label">Live Seasons</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${hub.totalEarnedBadges}">0</span>
+                        <span class="cc-stat-label">Earned Badges</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${hub.goldBadgesCount}">0</span>
+                        <span class="cc-stat-label">Gold Medallions</span>
+                    </div>
+                </div>
+                <a th:href="@{/challenges/badges}" class="cc-btn cc-btn-primary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                        <path d="M4 22h16"></path>
+                        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                    </svg>
+                    <span>Trophy Cabinet</span>
+                </a>
+            </div>
+        </header>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- One-Time Unlock Celebration Banner -->
+        <section th:if="${!#lists.isEmpty(hub.uncelebratedUnlocks)}"
+                 class="cc-panel f20-celebration-banner"
+                 data-f20-celebrate="true"
+                 aria-labelledby="f20-celebrate-heading">
+            <div class="f20-celebration-head">
+                <div class="f20-celebration-title-wrap">
+                    <span class="f20-medallion is-gold">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                            <path d="M4 22h16"></path>
+                            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 id="f20-celebrate-heading" class="cc-section-title"
+                            th:text="${#lists.size(hub.uncelebratedUnlocks) == 1 ? 'New Medallion Unlocked!' : #lists.size(hub.uncelebratedUnlocks) + ' New Medallions Unlocked!'}">
+                            New Medallions Unlocked!
+                        </h2>
+                        <p class="f20-celebration-sub">Your recent watch logs and completed episodes permanently earned new honors in your Trophy Cabinet.</p>
+                    </div>
+                </div>
+
+                <div class="f20-celebration-actions">
+                    <a th:href="@{/challenges/badges}" class="cc-btn cc-btn-ghost cc-btn-sm">Pin to Showcase</a>
+                    <form th:action="@{/challenges/celebrated}" method="post">
+                        <input type="hidden" name="returnTo" th:value="${'/challenges?tab=' + hub.activeTab}">
+                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Dismiss</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="f20-toast-grid">
+                <div class="f20-toast-chip" th:each="u : ${hub.uncelebratedUnlocks}"
+                     th:classappend="${'is-' + u.tierTone}">
+                    <span class="f20-medallion f20-medallion-sm" th:classappend="${'is-' + u.tierTone}"
+                          th:insert="~{::medallionIcon(${u.badgeIcon})}"></span>
+                    <div class="f20-toast-copy">
+                        <div class="f20-toast-top">
+                            <strong th:text="${u.badgeName}">Speed Sleuth</strong>
+                            <span class="cc-badge cc-mono" th:text="${u.tierLabel}">Gold</span>
+                        </div>
+                        <span class="f20-toast-sub" th:text="${u.subtitle}">Fast Thriller Sprint</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Pinned Showcase & Milestone Ribbon -->
+        <section class="cc-panel f20-ribbon-panel" aria-labelledby="f20-ribbon-heading">
+            <div class="f20-ribbon-top">
+                <h2 id="f20-ribbon-heading" class="cc-section-title">Your Showcase &amp; Active Milestones</h2>
+                <a th:href="@{/challenges/badges}" class="f20-text-link">Manage 3-Slot Showcase &amp; All 20 Milestones &rarr;</a>
+            </div>
+
+            <div class="f20-ribbon-grid">
+                <div class="f20-pin-mini" th:each="slot : ${hub.pinnedShowcase}"
+                     th:classappend="${slot.occupied ? 'is-occupied' : 'is-empty'}">
+                    <span class="f20-medallion f20-medallion-sm" th:classappend="${'is-' + slot.tierTone}"
+                          th:insert="~{::medallionIcon(${slot.badgeIcon})}"></span>
+                    <div class="f20-pin-mini-body">
+                        <div class="f20-pin-mini-head">
+                            <strong th:text="${slot.badgeName}">First Frame</strong>
+                            <span class="f20-slot-tag cc-mono" th:text="${'#' + slot.slot}">#1</span>
+                        </div>
+                        <span class="f20-pin-mini-sub" th:text="${slot.subtitle}">Milestone</span>
+                    </div>
+                </div>
+
+                <a th:each="ms : ${hub.spotlightMilestones}"
+                   th:href="@{/challenges/badges}"
+                   class="f20-ms-pill"
+                   th:classappend="${ms.earned ? 'is-earned' : ''}">
+                    <span class="f20-medallion f20-medallion-xs"
+                          th:classappend="${ms.earned ? 'is-gold' : 'is-locked'}"
+                          th:insert="~{::medallionIcon(${ms.badgeIcon})}"></span>
+                    <div class="f20-ms-pill-copy">
+                        <span class="f20-ms-pill-title" th:text="${ms.title}">Auteur Devotee</span>
+                        <span class="f20-ms-pill-meta cc-mono"
+                              th:text="${ms.earned ? (ms.detailNote != null ? ms.detailNote : 'Unlocked') : ms.progressLabel}">2 / 3</span>
+                    </div>
+                </a>
+            </div>
+        </section>
+
+        <!-- Segmented Scope Tabs -->
+        <nav class="cc-toolbar f20-tabs-bar" aria-label="Challenge window filters">
+            <div class="f20-segmented">
+                <a th:href="@{/challenges(tab='live')}"
+                   class="f20-seg-tab"
+                   th:classappend="${hub.activeTab == 'live' ? ' is-active' : ''}">
+                    <span>Live Seasons</span>
+                    <span class="f20-seg-count cc-mono" th:text="${hub.liveCount}">4</span>
+                </a>
+                <a th:href="@{/challenges(tab='mine')}"
+                   class="f20-seg-tab"
+                   th:classappend="${hub.activeTab == 'mine' ? ' is-active' : ''}">
+                    <span>My Challenges</span>
+                    <span class="f20-seg-count cc-mono" th:text="${hub.myActiveCount}">3</span>
+                </a>
+                <a th:href="@{/challenges(tab='upcoming')}"
+                   class="f20-seg-tab"
+                   th:classappend="${hub.activeTab == 'upcoming' ? ' is-active' : ''}">
+                    <span>Upcoming</span>
+                    <span class="f20-seg-count cc-mono" th:text="${hub.upcomingCount}">2</span>
+                </a>
+                <a th:href="@{/challenges(tab='ended')}"
+                   class="f20-seg-tab"
+                   th:classappend="${hub.activeTab == 'ended' ? ' is-active' : ''}">
+                    <span>Ended Archive</span>
+                    <span class="f20-seg-count cc-mono" th:text="${hub.endedCount}">1</span>
+                </a>
+            </div>
+
+            <span class="f20-toolbar-note">Qualifying reviews &amp; completed TV series sync automatically inside each window</span>
+        </nav>
+
+        <section th:if="${#lists.isEmpty(hub.displayedChallenges)}" class="cc-empty-state">
+            <h3>No Challenges in This Tab Yet</h3>
+            <p>Switch to Live Seasons or Upcoming to join your next cinema challenge.</p>
+        </section>
+
+        <!-- High-Density 2-Column Editorial Challenge Cards -->
+        <section th:if="${!#lists.isEmpty(hub.displayedChallenges)}" class="f20-challenge-grid" aria-label="Seasonal challenges">
+            <article class="cc-panel f20-card"
+                     th:each="ch : ${hub.displayedChallenges}"
+                     th:classappend="${ch.joined ? ' is-joined' : ''}">
+
+                <div class="f20-card-top">
+                    <div class="f20-card-badges">
+                        <span class="cc-badge"
+                              th:classappend="${ch.windowState.code() == 'live' ? ' cc-badge-safe' : (ch.windowState.code() == 'upcoming' ? ' cc-badge-accent' : '')}"
+                              th:text="${ch.windowState.label()}">Live Season</span>
+                        <span class="cc-pill" th:text="${ch.bingo ? '3x3 Bingo' : (ch.format.name() == 'VARIETY' ? 'World Passport' : 'Tiered Sprint')}">Tiered Sprint</span>
+                        <span class="f20-date-span cc-mono" th:text="${ch.dateRangeLabel}">Dec 1 – Dec 31, 2026</span>
+                    </div>
+
+                    <span th:if="${ch.permanentTier.earned}"
+                          class="f20-tier-chip"
+                          th:classappend="${'is-' + ch.permanentTier.tone()}"
+                          th:text="${ch.permanentTier.label() + ' Earned'}">Bronze Earned</span>
+                </div>
+
+                <div class="f20-card-main">
+                    <!-- Left: SVG Ring OR Mini 3x3 Bingo Grid -->
+                    <div class="f20-visual-col">
+                        <div th:if="${!ch.bingo}" class="f20-ring-wrap">
+                            <svg class="f20-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+                                <circle class="f20-ring-track" cx="50" cy="50" r="42"></circle>
+                                <circle class="f20-ring-fill"
+                                        th:classappend="${'is-' + (ch.permanentTier.earned ? ch.permanentTier.tone() : 'accent')}"
+                                        cx="50" cy="50" r="42"
+                                        stroke-dasharray="263.89"
+                                        th:attr="data-target-offset=${ch.ringDashOffset}, stroke-dashoffset=${ch.ringDashOffset}"></circle>
+                            </svg>
+                            <div class="f20-ring-center">
+                                <span class="f20-ring-num cc-mono" th:text="${ch.liveProgress + '/' + ch.goldTarget}">2/5</span>
+                                <span class="f20-ring-unit" th:text="${ch.progressUnitLabel}">titles</span>
+                            </div>
+                        </div>
+
+                        <div th:if="${ch.bingo}" class="f20-mini-bingo" aria-label="3x3 Bingo preview">
+                            <span th:each="cell : ${ch.bingoCells}"
+                                  class="f20-mini-cell"
+                                  th:classappend="${cell.filled ? ' is-filled' : ''}"
+                                  th:title="${cell.codeLabel + ': ' + cell.label}">
+                                <svg th:if="${cell.filled}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                                <span th:if="${!cell.filled}" class="cc-mono" th:text="${cell.codeLabel}">A1</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Challenge Copy, Tier Pips & Pace -->
+                    <div class="f20-card-body">
+                        <h2 class="f20-card-title">
+                            <a th:href="@{/challenges/{id}(id=${ch.id})}" th:text="${ch.title}">Fast Thriller Sprint</a>
+                        </h2>
+                        <p class="f20-card-desc" th:text="${ch.description}">Challenge description</p>
+
+                        <div class="f20-medallion-line">
+                            <span class="f20-medallion f20-medallion-xs"
+                                  th:classappend="${'is-' + (ch.permanentTier.earned ? ch.permanentTier.tone() : 'locked')}"
+                                  th:insert="~{::medallionIcon(${ch.badgeIcon})}"></span>
+                            <span class="f20-badge-label">Medallion: <strong th:text="${ch.badgeName}">Speed Sleuth</strong></span>
+                        </div>
+
+                        <div class="f20-tier-steps" aria-label="Tier thresholds">
+                            <span class="f20-tier-pip is-bronze"
+                                  th:classappend="${ch.permanentTier.rank() >= 1 ? ' is-earned' : ''}">
+                                <span>Bronze</span>
+                                <strong class="cc-mono" th:text="${ch.bronzeTarget}">2</strong>
+                            </span>
+                            <span class="f20-tier-pip is-silver"
+                                  th:classappend="${ch.permanentTier.rank() >= 2 ? ' is-earned' : ''}">
+                                <span>Silver</span>
+                                <strong class="cc-mono" th:text="${ch.silverTarget}">3</strong>
+                            </span>
+                            <span class="f20-tier-pip is-gold"
+                                  th:classappend="${ch.permanentTier.rank() >= 3 ? ' is-earned' : ''}">
+                                <span>Gold</span>
+                                <strong class="cc-mono" th:text="${ch.goldTarget}">5</strong>
+                            </span>
+                        </div>
+
+                        <div class="f20-pace-box">
+                            <strong th:text="${ch.pace.headline}">1 to Silver · 19d left</strong>
+                            <span th:text="${ch.pace.subtext}">~1 every 19.0 days</span>
+                        </div>
+                    </div>
+                </div>
+
+                <footer class="f20-card-footer">
+                    <div class="f20-social-meta">
+                        <span class="cc-mono" th:text="${ch.activeParticipantCount + ' joined'}">3 joined</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span class="cc-mono" th:text="${ch.goldEarnerCount + ' Gold'}">1 Gold</span>
+                        <span th:if="${ch.permanentEarnedDateLabel != null}" class="f20-earned-stamp">
+                            &middot; Earned <span th:text="${ch.permanentEarnedDateLabel}">Dec 8, 2026</span>
+                        </span>
+                    </div>
+
+                    <div class="f20-card-actions">
+                        <form th:if="${ch.canJoin}" th:action="@{/challenges/{id}/join(id=${ch.id})}" method="post">
+                            <input type="hidden" name="returnTo" th:value="${'/challenges?tab=' + hub.activeTab}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Join Challenge</button>
+                        </form>
+                        <a th:href="@{/challenges/{id}(id=${ch.id})}"
+                           class="cc-btn cc-btn-sm"
+                           th:classappend="${ch.joined ? ' cc-btn-primary' : ' cc-btn-ghost'}"
+                           th:text="${ch.bingo ? 'Open Bingo Board' : 'Open &amp; Picks'}">Open &amp; Picks</a>
+                    </div>
+                </footer>
+            </article>
+        </section>
+    </main>
+
+    <!-- Reusable Inline SVG Medallion Icons (Zero Unicode Emojis) -->
+    <div style="display:none;" aria-hidden="true">
+        <th:block th:fragment="medallionIcon(iconName)">
+            <th:block th:switch="${iconName}">
+                <svg th:case="'bolt'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+                <svg th:case="'sofa'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"></path>
+                    <path d="M2 11v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0Z"></path>
+                    <path d="M4 18v2"></path>
+                    <path d="M20 18v2"></path>
+                </svg>
+                <svg th:case="'snowflake'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <line x1="12" y1="2" x2="12" y2="22"></line>
+                    <path d="m20 16-4-4 4-4"></path>
+                    <path d="m4 8 4 4-4 4"></path>
+                    <path d="m16 4-4 4-4-4"></path>
+                    <path d="m8 20 4-4 4 4"></path>
+                </svg>
+                <svg th:case="'compass'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                </svg>
+                <svg th:case="'film'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                </svg>
+                <svg th:case="'flame'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+                </svg>
+                <svg th:case="'moon'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                </svg>
+                <svg th:case="'shield'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <svg th:case="'sparkles'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+                </svg>
+                <svg th:case="*" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                    <path d="M4 22h16"></path>
+                    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                </svg>
+            </th:block>
+        </th:block>
+    </div>
+
+    <script th:src="@{/js/f20-challenges.js}"></script>
+</body>
+</html>

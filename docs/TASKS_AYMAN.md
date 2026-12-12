@@ -8,7 +8,7 @@
 | **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **DONE** | `/tonights-pick/**` |
 | **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & Priority Queue | **DONE** | `/watchlist/**` |
 | **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **DONE** | `/discussions/**` |
-| **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **PLANNED** | `/challenges/**` |
+| **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **DONE** | `/challenges/**` |
 
 ---
 
@@ -154,34 +154,63 @@
     - `src/main/resources/static/css/tmdb-search.css`
   - **Live Routes & Data Contract:**
     - `GET /tmdb/search`: Action-first TMDB search gateway showing collision-safe local catalog matching (`{mediaType}:{tmdbId}`), `+ Add to Watchlist` (`POST /watchlist/add` with `returnTo`), `Rate / Review` (`/reviews/media/{id}`), `Where to Watch` (`/platforms/media/{id}`), `Track Episodes` (`/episodes/{id}`), and an `ADMIN`/`MODERATOR`-only Catalog Curation strip.
-    - `POST /tmdb/import`: Supports `nextAction` (`catalog`, `watchlist`, `review`, `platforms`, `episodes`), fetches full details plus `append_to_response=watch/providers` in one HTTP call, and stores real `streaming_availability` rows automatically.
-    - `POST /tmdb/bulk-import` & `GET /tmdb/bulk-import`: `ADMIN`/`MODERATOR`-gated curated importer (`target=350` default, `10..500` clamped; legacy `pages` supported as `pages * 40`) drawing round-robin across popular, top-rated, `IN|BD` regional, Anime TV, Thriller/Mystery, Comedy/Romance, Family/Animation, and Drama/Crime feeds using batched PostgreSQL `UNNEST` inserts and collision-safe `movie-`/`tv-` prefixing on ID collisions.
+    - `POST /tmdb/import`: Supports `nextAction` (`catalog`, `watchlist`, `review`, `platforms`, `episodes`), fetches full details plus `append_to_response=watch/providers,credits` in one HTTP call (capturing up to 3 canonical genres, canonical country, `original_language`, and `director`/creator), and stores real `streaming_availability` rows automatically.
+    - `POST /tmdb/bulk-import` & `GET /tmdb/bulk-import`: `ADMIN`/`MODERATOR`-gated curated importer (`target=350` default, `10..500` clamped; legacy `pages` supported as `pages * 40`) drawing round-robin across popular, top-rated, dedicated Bangladesh (`BD`), `IN|BD` regional, Anime TV, Thriller/Mystery, Comedy/Romance, Family/Animation, and Drama/Crime feeds using batched PostgreSQL `UNNEST` inserts and collision-safe `movie-`/`tv-` prefixing on ID collisions.
     - `POST /tmdb/sync-providers` & `GET /tmdb/sync-providers`: `ADMIN`/`MODERATOR`-gated batch sync refreshing `streaming_availability` from live TMDB `watch/providers` (`BD -> IN -> US` region fallback), normalizing canonical platform names (`Netflix`, `Prime Video`, `Chorki`, `Hoichoi`, `Disney+`, `Apple TV+`, `Bongo`, `YouTube`, `Max`, `Crunchyroll`, `Hulu`, `Paramount+`, `MUBI`, `ZEE5`, `SonyLIV`, `JioCinema`), and mapping `flatrate` -> `SUBSCRIPTION` (`0.00`), `free`/`ads` -> `FREE` (`0.00`), `rent` -> `RENT` (`NULL`), `buy` -> `BUY` (`NULL`).
+    - `POST /tmdb/sync-metadata` & `GET /tmdb/sync-metadata`: `ADMIN`/`MODERATOR`-gated 1-click batch enrichment backfilling multi-genre, canonical country, `original_language`, `director`, and missing `poster_path` values via a single `UNNEST` `UPDATE`.
     - Imported TV shows are saved in `media_items` with `media_type = 'SERIES'`; feature SQL queries should filter defensively using `UPPER(media_type) IN ('SERIES', 'TV')`.
+
+### F20 — Seasonal Watch Challenges & Milestone Badges (`DONE`)
+- **What Is Live:**
+  - Seasonal Watch Challenges Hub (`GET /challenges` across `live`, `mine`, `upcoming`, and `ended` tabs) featuring Bronze / Silver / Gold medallion tiers, animated SVG progress rings, mini 3x3 Bingo previews, zero-division-safe pace readouts, one-time Projector-Gold Unlock Celebration banners, and a 3-slot Pinned Showcase & Milestone ribbon.
+  - Interactive 3x3 Cinema Bingo (`GET /challenges/{id}` for `challenge_format = 'BINGO'`) powered by an exact 9-cell branch-and-bound solver (`< 0.05 ms`) guaranteeing 1 unique title fills at most 1 square while maximizing completed 3-in-a-row lines (`1 line = Bronze`, `3 lines = Silver`, `8 lines / Blackout = Gold`).
+  - Rich normalized rule engine supporting genre/vibe, canonical country/region, `original_language` (`bn`, `ja`, `ko`, or `NON_ENGLISH`), `director`/creator, curated pools (`challenge_pool_items`), release year range, movie-only runtime limits, family-safe status, owned streaming subscriptions, critique length, `media_id` deduplication + rewatch policies, 24h UTC opening-night grace buffer (`Q3`), and windowed TV series completions via F07 `episode_progress.completed_at`.
+  - `"Help Me Finish"` personalized unwatched picks ranked by owned subscriptions, active Watchlist queue, Circle rating, and shortest runtime—with smart `"New Stamp: <Country>"` filtering on `Passport Season`, 1-click `+ Save to Watchlist` (`POST /watchlist/add` + `returnTo`), live catalog feasibility counts, 1-rule Near-Miss hints, Ended Season Finale Recaps, and an `ADMIN`/`MODERATOR` `"Duplicate for Next Season"` cloner.
+  - Social Trophy Cabinet (`GET /challenges/badges` and `?user={friendId}`) showcasing seasonal medallions plus **20 always-on Lifetime Milestone Badges** across F04, F05, F06, F07, F15, and F16 (including *Polyglot Viewer* and *Auteur Devotee* naming your qualifying director), Circle rarity %, 3-slot Signature Showcase pinning, and shared badge comparisons with Circle friends.
+  - Cloud Neon PostgreSQL efficiency: 8 B-Tree indexes in `f20_challenges.sql`, 3 read round-trips on `GET /challenges` (tagged `UNION ALL` cross-feature snapshot), zero loop queries, and zero steady-state writes (`UNNEST` upsert runs only when progress or tiers change).
+- **Live HTTP Routes (`ChallengeController` — `@RequestMapping("/challenges")`):**
+  - `GET /challenges` (`?tab=live|mine|upcoming|ended`)
+  - `GET /challenges/{id}` (`?cell=0..8`)
+  - `GET /challenges/badges` (`?user={optionalFriendUserId}`)
+  - `POST /challenges/{id}/join` (optional `returnTo`)
+  - `POST /challenges/{id}/leave` (soft-leave preserving permanent earned tiers)
+  - `POST /challenges/celebrated` (optional `returnTo`)
+  - `POST /challenges/badges/pin` (`slot` `1..3`, `badgeKey`)
+  - `POST /challenges/badges/unpin` (`slot` `1..3`)
+  - `POST /challenges/{id}/duplicate` (`title`, `seasonLabel`, `startDate`, `endDate` — `ADMIN`/`MODERATOR`)
+- **Live Files:**
+  - `src/main/java/com/cinecircle/model/ChallengeViewModels.java`
+  - `src/main/java/com/cinecircle/repository/ChallengeRepository.java`
+  - `src/main/java/com/cinecircle/service/ChallengeService.java`
+  - `src/main/java/com/cinecircle/controller/ChallengeController.java`
+  - `src/main/resources/templates/challenges/hub.html`
+  - `src/main/resources/templates/challenges/detail.html`
+  - `src/main/resources/templates/challenges/badges.html`
+  - `src/main/resources/static/css/f20-challenges.css`
+  - `src/main/resources/static/js/f20-challenges.js`
+  - `src/main/resources/sql/f20_challenges.sql`
+  - `src/main/resources/sql/f20_seed.sql`
+  - `src/test/java/com/cinecircle/ChallengeServiceTest.java`
+- **Neon SQL Setup Order:**
+  - Execute `src/main/resources/sql/f20_challenges.sql` in the **Neon SQL Editor** first (idempotent DDL + 8 B-Tree indexes; also appended to `schema.sql`), followed by `src/main/resources/sql/f20_seed.sql` (preserves Obdhi's F06 unrated Titles `#4–#6` invariant).
 
 ---
 
-## 3. Remaining Assigned Features (Planned)
+## 3. Assigned Feature Completion Summary
 
-1. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
-   - Opt into challenges in `watch_challenges` (`user_challenges`).
-   - Verify logged `reviews` against challenge rules (genre, country, max runtime, count), update progress bar, and unlock badge at 100%.
+All **5 assigned features (`F07`, `F03`, `F04`, `F16`, `F20`)** plus shared TMDB catalog & sidebar infrastructure are **`DONE`**.
 
 ---
 
 ## 4. Files Owned by Ayman (Updated & Accurate)
 
 - **Controllers:**
-  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`, `WatchlistController.java`, `DiscussionController.java`
-  - Planned: `ChallengeController.java`
+  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`, `WatchlistController.java`, `DiscussionController.java`, `ChallengeController.java`
 - **Models / ViewModels:**
-  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`, `WatchlistItem.java`, `WatchlistEntry.java`, `WatchlistCatalogOption.java`, `DiscussionViewModels.java`
+  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`, `WatchlistItem.java`, `WatchlistEntry.java`, `WatchlistCatalogOption.java`, `DiscussionViewModels.java`, `ChallengeViewModels.java`
 - **Services:**
-  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`, `WatchlistPriorityService.java`, `SpoilerGuardService.java`
-  - Planned: `ChallengeService.java`
+  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`, `WatchlistPriorityService.java`, `SpoilerGuardService.java`, `ChallengeService.java`
 - **Repositories:**
-  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`, `WatchlistRepository.java`, `DiscussionRepository.java`
-  - Planned: `ChallengeRepository.java` (plus inject shared `MediaItemRepository`, `ReviewRepository`, `EpisodeProgressRepository`, `EpisodeRepository`, `DiscussionPostRepository`, `UserRepository`)
+  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`, `WatchlistRepository.java`, `DiscussionRepository.java`, `ChallengeRepository.java`
 - **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js`, `templates/watchlist/index.html`, `static/css/f4-watchlist.css`, `static/js/f4-watchlist.js`, `src/main/resources/sql/f4_seed.sql`, `templates/discussions/hub.html`, `templates/discussions/thread.html`, `static/css/f16-discussions.css`, `static/js/f16-discussions.js`, `src/main/resources/sql/f16_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
-  - Planned: `templates/challenges/*.html`
+  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js`, `templates/watchlist/index.html`, `static/css/f4-watchlist.css`, `static/js/f4-watchlist.js`, `src/main/resources/sql/f4_seed.sql`, `templates/discussions/hub.html`, `templates/discussions/thread.html`, `static/css/f16-discussions.css`, `static/js/f16-discussions.js`, `src/main/resources/sql/f16_seed.sql`, `templates/challenges/hub.html`, `templates/challenges/detail.html`, `templates/challenges/badges.html`, `static/css/f20-challenges.css`, `static/js/f20-challenges.js`, `src/main/resources/sql/f20_challenges.sql`, `src/main/resources/sql/f20_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)

@@ -1,6 +1,7 @@
 package com.cinecircle.model;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 /**
@@ -14,6 +15,8 @@ public class EpisodeProgress {
     private int highestEpisode;
     private String watchStatus;
     private LocalDate targetFinishDate;
+    private LocalDateTime completedAt;
+    private LocalDateTime updatedAt;
 
     public EpisodeProgress() {
     }
@@ -38,6 +41,12 @@ public class EpisodeProgress {
 
     public LocalDate getTargetFinishDate() { return targetFinishDate; }
     public void setTargetFinishDate(LocalDate targetFinishDate) { this.targetFinishDate = targetFinishDate; }
+
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 
     /**
      * Returns {@code "Not started"} before the first logged episode, otherwise {@code S01E01}.
