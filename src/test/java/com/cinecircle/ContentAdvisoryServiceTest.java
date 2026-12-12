@@ -133,7 +133,7 @@ class ContentAdvisoryServiceTest {
     }
 
     @Test
-    void paginationSlicesAt24AndClampsOutOfRangePages() {
+    void paginationSlicesAt25AndClampsOutOfRangePages() {
         AdvisoryRepository repo = mock(AdvisoryRepository.class);
         List<RawMediaAdvisoryRow> rows = new ArrayList<>();
         for (int i = 1; i <= 30; i++) {
@@ -149,8 +149,8 @@ class ContentAdvisoryServiceTest {
         AdvisoryCatalogPage page = service.getAdvisoryHubPage(1L, state);
         assertEquals(2, page.totalPages());
         assertEquals(2, page.currentPage());
-        assertEquals(6, page.items().size());
-        assertEquals(25, page.showingFrom());
+        assertEquals(5, page.items().size());
+        assertEquals(26, page.showingFrom());
         assertEquals(30, page.showingTo());
         assertTrue(page.hasPrevious());
         assertFalse(page.hasNext());

@@ -57,7 +57,7 @@ public class PlatformService {
             "FREE"
     );
 
-    public static final int PAGE_SIZE = 24;
+    public static final int PAGE_SIZE = 25;
 
     public record CatalogStats(int totalResults, int ownedMatchesCount, int freeToWatchCount) {
     }
@@ -245,6 +245,9 @@ public class PlatformService {
             enrichSummary(summary, ownedLower);
             if (matchesFilters(summary, trimmedPlatform, trimmedAccessType, maxPrice, filterMaxPrice,
                     onlyOwned, freeOnly)) {
+                if (trimmedPlatform != null) {
+                    prioritizeFilteredPlatform(summary, trimmedPlatform);
+                }
                 filtered.add(summary);
             }
         }
@@ -521,6 +524,26 @@ public class PlatformService {
         Long candidateId = candidate.getId();
         Long existingId = existing.getId();
         return candidateId != null && (existingId == null || candidateId < existingId);
+    }
+
+    private void prioritizeFilteredPlatform(MediaPlatformSummary summary, String trimmedPlatform) {
+        List<StreamingAvailability> current = summary.getAvailabilities();
+        if (current == null || current.size() <= 1) {
+            return;
+        }
+        List<StreamingAvailability> matching = new ArrayList<>();
+        List<StreamingAvailability> others = new ArrayList<>();
+        for (StreamingAvailability sa : current) {
+            if (sa.getPlatformName() != null && sa.getPlatformName().trim().equalsIgnoreCase(trimmedPlatform)) {
+                matching.add(sa);
+            } else {
+                others.add(sa);
+            }
+        }
+        if (!matching.isEmpty()) {
+            matching.addAll(others);
+            summary.setAvailabilities(matching);
+        }
     }
 
     private Comparator<StreamingAvailability> buildAvailabilityComparator() {

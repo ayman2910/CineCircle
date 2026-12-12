@@ -34,7 +34,7 @@ import java.util.TreeSet;
 @Service
 public class ContentAdvisoryService {
 
-    public static final int CATALOG_PAGE_SIZE = 24;
+    public static final int CATALOG_PAGE_SIZE = 25;
     public static final int QUICK_VERIFY_LIMIT = 4;
 
     private final AdvisoryRepository advisoryRepository;

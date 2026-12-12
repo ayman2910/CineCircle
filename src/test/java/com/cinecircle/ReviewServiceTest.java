@@ -146,11 +146,11 @@ class ReviewServiceTest {
         ReviewService service = new ReviewService(stubRepo);
 
         CatalogPageResult page1 = service.getHubCatalogPage(1L, null, "ALL", "highest", 1);
-        assertEquals(24, page1.items().size());
+        assertEquals(25, page1.items().size());
         assertEquals(1, page1.currentPage());
         assertEquals(3, page1.totalPages());
         assertEquals(1, page1.showingFrom());
-        assertEquals(24, page1.showingTo());
+        assertEquals(25, page1.showingTo());
         assertFalse(page1.hasPrevious());
         assertTrue(page1.hasNext());
         assertEquals(55, page1.stats().totalTitles());
@@ -159,15 +159,15 @@ class ReviewServiceTest {
 
         CatalogPageResult clampedHigh = service.getHubCatalogPage(1L, null, "ALL", "highest", 99);
         assertEquals(3, clampedHigh.currentPage());
-        assertEquals(7, clampedHigh.items().size());
-        assertEquals(49, clampedHigh.showingFrom());
+        assertEquals(5, clampedHigh.items().size());
+        assertEquals(51, clampedHigh.showingFrom());
         assertEquals(55, clampedHigh.showingTo());
         assertTrue(clampedHigh.hasPrevious());
         assertFalse(clampedHigh.hasNext());
 
         CatalogPageResult clampedLow = service.getHubCatalogPage(1L, null, "ALL", "highest", 0);
         assertEquals(1, clampedLow.currentPage());
-        assertEquals(24, clampedLow.items().size());
+        assertEquals(25, clampedLow.items().size());
 
         ReviewRepository emptyRepo = new ReviewRepository(null) {
             @Override
@@ -217,10 +217,10 @@ class ReviewServiceTest {
         String view = controller.showReviewsHub("catalog", "", "ALL", "highest", 2, principal, model);
 
         assertEquals("reviews/hub", view);
-        assertEquals(6, ((List<?>) model.getAttribute("catalogItems")).size());
+        assertEquals(5, ((List<?>) model.getAttribute("catalogItems")).size());
         assertEquals(2, model.getAttribute("currentPage"));
         assertEquals(2, model.getAttribute("totalPages"));
-        assertEquals(25, model.getAttribute("showingFrom"));
+        assertEquals(26, model.getAttribute("showingFrom"));
         assertEquals(30, model.getAttribute("showingTo"));
         assertEquals(Boolean.TRUE, model.getAttribute("hasPrevious"));
         assertEquals(Boolean.FALSE, model.getAttribute("hasNext"));

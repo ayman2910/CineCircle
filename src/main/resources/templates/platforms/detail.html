@@ -45,7 +45,6 @@
                     <div class="cc-poster-scrim"></div>
                     <div class="cc-poster-badges">
                         <span class="cc-badge" th:text="${summary.series ? 'SERIES' : summary.media.mediaType}">MOVIE</span>
-                        <span class="cc-badge cc-badge-safe" th:if="${summary.media.familySafe}">Family-Safe</span>
                         <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
                         <span class="cc-badge f2-free-badge"
                               th:if="${!summary.matchesUserSubscription and summary.freeToWatch}">Free</span>
@@ -64,6 +63,9 @@
                         </span>
                         <span th:if="${summary.media.country != null and !#strings.isEmpty(summary.media.country)}">
                             &bull; <span th:text="${summary.media.country}">USA</span>
+                        </span>
+                        <span th:if="${summary.media.familySafe}">
+                            &bull; <span class="cc-badge cc-badge-safe">Family-Safe</span>
                         </span>
                     </p>
 

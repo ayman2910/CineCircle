@@ -817,7 +817,9 @@ public class WatchWrappedService {
 
         addSpotlightIfUnique(spotlights, seenMediaIds, singleByType.get("HIGHEST_RATED"), "Highest Rated", false);
         if (singleByType.containsKey("MOST_REWATCHED")) {
-            addSpotlightIfUnique(spotlights, seenMediaIds, singleByType.get("MOST_REWATCHED"), "Most Rewatched", true);
+            HighlightRawRow rewatchRow = singleByType.get("MOST_REWATCHED");
+            String rewatchBadge = rewatchRow.itemCount() <= 1 ? "Rewatched in Period" : "Most Rewatched";
+            addSpotlightIfUnique(spotlights, seenMediaIds, rewatchRow, rewatchBadge, true);
         } else {
             addSpotlightIfUnique(spotlights, seenMediaIds, singleByType.get("LONGEST_FEATURE"), "Longest Feature", false);
         }
@@ -860,7 +862,9 @@ public class WatchWrappedService {
         Double roundedScore = roundNullableTwo(row.overallScore());
         String statCaption;
         if (isRewatchSlot) {
-            statCaption = "Watched " + Math.max(1, row.itemCount()) + "x";
+            statCaption = row.itemCount() <= 1
+                    ? "Logged as rewatch"
+                    : "Watched " + row.itemCount() + "x";
         } else if ("Longest Feature".equals(badgeLabel)) {
             statCaption = WatchWrappedViewModels.formatDurationMinutes(row.runtimeMinutes());
         } else if ("Latest Watch".equals(badgeLabel) && row.watchedDate() != null) {

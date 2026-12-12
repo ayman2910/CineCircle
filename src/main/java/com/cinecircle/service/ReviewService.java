@@ -27,7 +27,7 @@ public class ReviewService {
     public static final int MIN_SCORE = 1;
     public static final int MAX_SCORE = 10;
     public static final int MAX_REVIEW_TEXT_LENGTH = 2000;
-    public static final int CATALOG_PAGE_SIZE = 24;
+    public static final int CATALOG_PAGE_SIZE = 25;
 
     public record MyReviewStats(int totalReviews, Double averageOverallScore, int rewatchCount) {
     }
