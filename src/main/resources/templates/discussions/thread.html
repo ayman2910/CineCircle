@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${thread.media.title} + ' — Spoiler-Safe Discussion | CineCircle'">Discussion — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f16-discussions.css}">
+    <script th:src="@{/js/f16-discussions.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f16-page">
+        <!-- Breadcrumb & Cross-Feature Actions -->
+        <div class="f16-top-nav">
+            <a th:href="@{/discussions}" class="f16-back-link">&larr; Back to Discussions</a>
+
+            <div class="f16-cross-actions" aria-label="Title shortcuts">
+                <a th:href="@{/platforms/media/{id}(id=${thread.media.id})}" class="cc-btn cc-btn-ghost cc-btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect>
+                        <polyline points="17 2 12 7 7 2"></polyline>
+                    </svg>
+                    <span>Where to Watch</span>
+                </a>
+                <a th:href="@{/reviews/media/{id}(id=${thread.media.id})}" class="cc-btn cc-btn-ghost cc-btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                    </svg>
+                    <span>Rate &amp; Review</span>
+                </a>
+                <a th:if="${thread.series}"
+                   th:href="@{/episodes/{id}(id=${thread.media.id})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="9 11 12 14 22 4"></polyline>
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                    </svg>
+                    <span>Episode Tracker</span>
+                </a>
+                <a th:if="${thread.inActiveWatchlist}"
+                   th:href="@{/watchlist}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm">
+                    <span>In Watchlist</span>
+                </a>
+                <form th:unless="${thread.inActiveWatchlist}"
+                      th:action="@{/watchlist/add}"
+                      method="post"
+                      class="f16-inline-form">
+                    <input type="hidden" name="mediaId" th:value="${thread.media.id}">
+                    <input type="hidden" name="returnTo" th:value="'/discussions/media/' + ${thread.media.id}">
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">+ Save to Watchlist</button>
+                </form>
+            </div>
+        </div>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- Title Hero & Live Spoiler Shield Banner -->
+        <section class="cc-panel f16-hero">
+            <div class="f16-hero-poster">
+                <div class="cc-poster-frame">
+                    <img th:if="${thread.resolvedPosterUrl != null}"
+                         th:src="${thread.resolvedPosterUrl}"
+                         th:alt="${thread.media.title}"
+                         loading="lazy"
+                         decoding="async"
+                         onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                    <div class="cc-poster-fallback"
+                         th:style="${thread.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                        <span class="cc-poster-initials"
+                              th:text="${#strings.isEmpty(thread.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(thread.media.title, 0, #strings.length(thread.media.title) >= 2 ? 2 : 1))}">CC</span>
+                        <span class="cc-poster-fallback-type" th:text="${thread.series ? 'SERIES' : 'MOVIE'}">SERIES</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="f16-hero-main">
+                <div class="f16-meta-row">
+                    <span class="cc-badge" th:text="${thread.series ? 'TV SERIES' : 'MOVIE'}">TV SERIES</span>
+                    <span th:if="${thread.media.releaseYear != null}" class="cc-pill cc-mono" th:text="${thread.media.releaseYear}">2020</span>
+                    <span class="cc-pill" th:text="${thread.media.genre}">Thriller</span>
+                    <span class="cc-pill cc-mono"
+                          th:text="${thread.series ? thread.media.runtimeMinutes + 'm / ep' : thread.media.runtimeMinutes + 'm'}">45m</span>
+                    <span th:each="vibe : ${thread.vibeTagList}" class="f16-vibe-chip" th:text="${vibe}">Fast-Paced</span>
+                </div>
+
+                <h1 class="f16-hero-title" th:text="${thread.media.title}">Title</h1>
+
+                <p th:if="${thread.media.overview != null and !#strings.isEmpty(thread.media.overview)}"
+                   class="f16-hero-overview"
+                   th:text="${thread.media.overview}">Overview</p>
+
+                <!-- Live Spoiler Shield Bar -->
+                <div class="f16-shield-bar" th:classappend="${thread.fullyUnlocked ? ' is-unlocked' : ' is-shielded'}">
+                    <div class="f16-shield-info">
+                        <span class="f16-shield-icon" aria-hidden="true">
+                            <svg th:if="${thread.fullyUnlocked}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                <polyline points="9 12 11 14 15 10"></polyline>
+                            </svg>
+                            <svg th:unless="${thread.fullyUnlocked}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                <line x1="12" y1="8" x2="12" y2="12"></line>
+                                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                            </svg>
+                        </span>
+                        <div>
+                            <strong class="f16-shield-headline" th:text="${thread.shieldStatusHeadline}">Spoiler Shield Active</strong>
+                            <p class="f16-shield-subtext" th:text="${thread.shieldStatusSubtext}">Comments ahead of your progress are masked.</p>
+                        </div>
+                    </div>
+
+                    <div class="f16-shield-actions">
+                        <form th:if="${thread.series and thread.nextEpisodeToUnlock != null}"
+                              th:action="@{/discussions/media/{id}/next-episode(id=${thread.media.id})}"
+                              method="post"
+                              class="f16-inline-form">
+                            <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">
+                                <span th:text="'+1 Unlock Next (' + ${thread.nextEpisodeToUnlock.formattedCode} + ')'">+1 Unlock Next</span>
+                            </button>
+                        </form>
+
+                        <form th:if="${thread.series and !thread.hasCachedEpisodes and thread.canSyncEpisodes}"
+                              th:action="@{/discussions/media/{id}/sync-episodes(id=${thread.media.id})}"
+                              method="post"
+                              class="f16-inline-form">
+                            <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Load Episodes from TMDB</button>
+                        </form>
+
+                        <a th:if="${!thread.series and !thread.fullyUnlocked}"
+                           th:href="@{/reviews/media/{id}(id=${thread.media.id})}"
+                           class="cc-btn cc-btn-primary cc-btn-sm">
+                            Log &amp; Rate Movie to Unlock Ending
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Room Navigation Bar (Safe For Me + Spoiler-Free + Movie Ending / Season Episode Tabs) -->
+        <section class="cc-panel f16-rooms-panel" aria-label="Discussion checkpoint rooms">
+            <div class="f16-primary-rooms">
+                <a th:href="@{/discussions/media/{id}(id=${thread.media.id})}"
+                   class="f16-room-pill"
+                   th:classappend="${thread.safeForMeTab.selected} ? ' is-selected' : ''">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>Safe For Me Right Now</span>
+                    <span class="f16-pill-count cc-mono" th:text="${thread.safeForMeTab.postCount}">0</span>
+                </a>
+
+                <a th:href="@{/discussions/media/{id}(id=${thread.media.id}, room='S00E00')}"
+                   class="f16-room-pill"
+                   th:classappend="${thread.spoilerFreeTab.selected} ? ' is-selected' : ''">
+                    <span th:text="${thread.spoilerFreeTab.titleLabel}">Spoiler-Free General</span>
+                    <span class="f16-pill-count cc-mono" th:text="${thread.spoilerFreeTab.postCount}">0</span>
+                </a>
+
+                <a th:if="${!thread.series and thread.movieEndingTab != null}"
+                   th:href="@{/discussions/media/{id}(id=${thread.media.id}, room='ENDING')}"
+                   class="f16-room-pill"
+                   th:classappend="${(thread.movieEndingTab.selected ? ' is-selected' : '') + (!thread.movieEndingTab.unlockedForViewer ? ' is-locked-pill' : '')}">
+                    <svg th:unless="${thread.movieEndingTab.unlockedForViewer}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>Ending &amp; Plot Twists</span>
+                    <span class="f16-pill-count cc-mono" th:text="${thread.movieEndingTab.postCount}">0</span>
+                </a>
+            </div>
+
+            <!-- Season & Episode Room Tabs for TV Series -->
+            <div th:if="${thread.series and !#lists.isEmpty(thread.seasonGroups)}" class="f16-seasons-wrap">
+                <details th:each="sGroup, iterStat : ${thread.seasonGroups}"
+                         class="f16-season-group"
+                         th:attr="open=${sGroup.containsSelectedTab or iterStat.first ? 'open' : null}">
+                    <summary class="f16-season-summary">
+                        <span class="f16-season-title" th:text="'Season ' + ${sGroup.seasonNumber}">Season 1</span>
+                        <span class="f16-season-meta cc-mono"
+                              th:text="${sGroup.unlockedInSeason} + '/' + ${#lists.size(sGroup.episodeTabs)} + ' eps unlocked • ' + ${sGroup.totalPostsInSeason} + ' comments'">
+                            2/8 eps unlocked • 5 comments
+                        </span>
+                    </summary>
+
+                    <div class="f16-episode-pills">
+                        <a th:each="epTab : ${sGroup.episodeTabs}"
+                           th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${epTab.roomKey})}"
+                           class="f16-ep-pill"
+                           th:title="${epTab.codeLabel + ' — ' + epTab.titleLabel}"
+                           th:classappend="${(epTab.selected ? ' is-selected' : '') + (!epTab.unlockedForViewer ? ' is-locked-pill' : ' is-unlocked-pill')}">
+                            <svg th:unless="${epTab.unlockedForViewer}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <span class="cc-mono" th:text="${epTab.codeLabel}">S01E01</span>
+                            <span th:if="${epTab.postCount > 0}" class="f16-pill-count cc-mono" th:text="${epTab.postCount}">0</span>
+                        </a>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <!-- Two-Column Workspace: Comment Stream + Smart Auto-Tag Composer -->
+        <div class="f16-thread-grid">
+            <!-- Left: Discussion Stream -->
+            <section class="f16-stream-col" aria-labelledby="f16-room-heading">
+                <div class="cc-toolbar f16-stream-header">
+                    <h2 id="f16-room-heading" class="cc-section-title" th:text="${thread.activeRoomTitle}">Safe For Me Right Now</h2>
+                    <span class="cc-pagination-meta cc-mono"
+                          th:text="${#lists.size(thread.displayedPosts)} + ' comment(s) in view'">0 comment(s)</span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(thread.displayedPosts)}" class="cc-empty-state f16-empty-room">
+                    <h3>No Comments Here Yet</h3>
+                    <p th:if="${thread.activeRoomKey == 'SAFE' and thread.lockedPostCount > 0}">
+                        There are no spoiler-free comments up to your current spot yet, though future episodes have locked comments waiting below.
+                    </p>
+                    <p th:unless="${thread.activeRoomKey == 'SAFE' and thread.lockedPostCount > 0}">
+                        Start the conversation for this room using the comment box.
+                    </p>
+                </div>
+
+                <!-- Displayed Posts -->
+                <div th:if="${!#lists.isEmpty(thread.displayedPosts)}" class="f16-posts-list">
+                    <th:block th:each="post : ${thread.displayedPosts}">
+                        <article th:replace="~{:: postCard(${post}, ${thread})}"></article>
+                    </th:block>
+                </div>
+
+                <!-- Locked Future Spoilers Section (Shown below Safe For Me Right Now stream) -->
+                <div th:if="${thread.activeRoomKey == 'SAFE' and !#lists.isEmpty(thread.lockedAheadPosts)}"
+                     class="f16-locked-ahead-section">
+                    <div class="f16-locked-ahead-header">
+                        <div>
+                            <h2 class="cc-section-title">Shielded Spoilers Ahead of Your Progress</h2>
+                            <p class="f16-locked-ahead-sub">
+                                Real comment text is stripped on the server so nothing leaks. Catch up when you finish watching, or deliberately peek at a single comment.
+                            </p>
+                        </div>
+
+                        <div th:if="${!#lists.isEmpty(thread.lockedAheadSummaries)}" class="f16-locked-room-chips">
+                            <a th:each="sum : ${thread.lockedAheadSummaries}"
+                               th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${sum.roomKey})}"
+                               class="cc-pill f16-locked-jump-pill">
+                                <span class="cc-mono" th:text="${sum.codeLabel}">S01E04</span>
+                                <span th:text="'(' + ${sum.lockedPostCount} + ' locked)'">(2 locked)</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="f16-posts-list">
+                        <th:block th:each="post : ${thread.lockedAheadPosts}">
+                            <article th:replace="~{:: postCard(${post}, ${thread})}"></article>
+                        </th:block>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right: Sticky Smart Auto-Tag Comment Composer -->
+            <aside class="f16-composer-col" aria-labelledby="f16-composer-heading">
+                <div id="f16-composer" class="cc-panel f16-composer-panel">
+                    <h2 id="f16-composer-heading" class="cc-section-title">Join the Discussion</h2>
+                    <p class="f16-composer-hint">
+                        Automatically tagged to your current spot so nobody accidentally drops untagged spoilers.
+                    </p>
+
+                    <div id="f16-reply-indicator" class="f16-reply-banner" hidden>
+                        <span id="f16-reply-label">Replying in room</span>
+                        <button type="button" id="f16-reply-clear" class="f16-reply-clear-btn">Clear</button>
+                    </div>
+
+                    <form th:action="@{/discussions/media/{id}/posts(id=${thread.media.id})}"
+                          method="post"
+                          class="f16-composer-form"
+                          th:attr="data-is-series=${thread.series}, data-require-ending-confirm=${thread.requireMovieEndingConfirmCheckbox}">
+                        <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+
+                        <div class="f16-field">
+                            <label for="f16-checkpoint-select">Spoiler Checkpoint Room</label>
+                            <select id="f16-checkpoint-select" name="checkpointKey" class="cc-select">
+                                <option th:each="opt : ${thread.composerOptions}"
+                                        th:value="${opt.roomKey}"
+                                        th:attr="data-unlocked=${opt.unlockedForViewer}"
+                                        th:selected="${(draftCheckpointKey != null and draftCheckpointKey == opt.roomKey) or (draftCheckpointKey == null and opt.roomKey == thread.defaultComposerRoomKey)}"
+                                        th:text="${opt.roomKey == 'S00E00' ? opt.titleLabel : (opt.roomKey == 'ENDING' ? 'Ending & Plot Twists' : opt.codeLabel + ' — ' + opt.titleLabel)}">
+                                    Spoiler-Free General
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="f16-field">
+                            <label for="f16-comment-textarea">Your Thoughts or Theory</label>
+                            <textarea id="f16-comment-textarea"
+                                      name="content"
+                                      rows="5"
+                                      maxlength="2000"
+                                      required
+                                      class="cc-input f16-textarea"
+                                      placeholder="Share your reaction, favorite moment, or theory for this exact checkpoint..."
+                                      th:text="${draftContent}"></textarea>
+                        </div>
+
+                        <!-- TV Series Auto-Catch-Up Toggle -->
+                        <label th:if="${thread.series and thread.hasCachedEpisodes}" class="f16-check-row">
+                            <input type="checkbox" name="autoUpdateProgress" value="true" checked>
+                            <span>Auto-update my Episode Tracker if I post on a newer episode I just watched</span>
+                        </label>
+
+                        <!-- Movie Ending Confirmation Checkbox (when viewer hasn't reviewed the movie yet) -->
+                        <label th:if="${!thread.series and thread.requireMovieEndingConfirmCheckbox}"
+                               id="f16-ending-confirm-wrap"
+                               class="f16-check-row f16-check-warn">
+                            <input type="checkbox" id="f16-ending-confirm-input" name="confirmWatchedEnding" value="true">
+                            <span>I confirm I have watched this movie&rsquo;s ending (required for Ending &amp; Plot Twists posts)</span>
+                        </label>
+
+                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-full">Post Comment</button>
+                    </form>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Reusable Post Card Fragment (Readable vs. Server-Masked Spoiler/Quarantine Shield) -->
+    <div th:remove="all">
+    <th:block th:fragment="postCard(post, thread)">
+        <article th:id="'post-' + ${post.id}"
+                 class="f16-post-card"
+                 th:classappend="${post.readable ? (post.peeked ? ' is-peeked' : ' is-unlocked') : (post.quarantinedShield ? ' is-quarantined' : ' is-locked')}">
+            <header class="f16-post-header">
+                <div class="f16-author-block">
+                    <span class="f16-avatar" th:text="${post.authorInitials}">HA</span>
+                    <div>
+                        <div class="f16-author-line">
+                            <strong class="f16-author-name" th:text="${post.authorName}">Author</strong>
+                            <span th:if="${post.ownedByViewer}" class="cc-badge cc-badge-accent">You</span>
+                            <span th:if="${post.authorRole == 'ADMIN' or post.authorRole == 'MODERATOR'}"
+                                  class="cc-badge"
+                                  th:text="${post.authorRole}">MOD</span>
+                        </div>
+                        <span class="f16-timestamp cc-mono" th:text="${post.formattedTimestamp}">Dec 12, 2026</span>
+                    </div>
+                </div>
+
+                <div class="f16-post-badges">
+                    <span th:if="${post.peeked}" class="cc-badge f16-badge-peeked">Peeked</span>
+                    <span th:if="${post.ownedByViewer and post.quarantined}" class="cc-badge f16-badge-quarantine">Quarantined</span>
+                    <a th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${post.checkpointKey})}"
+                       class="f16-checkpoint-badge cc-mono"
+                       th:classappend="${post.checkpointKey == 'S00E00' ? ' is-safe-tag' : ''}"
+                       th:text="${post.checkpointBadgeLabel}">S01E02</a>
+                </div>
+            </header>
+
+            <!-- Readable Comment Body -->
+            <div th:if="${post.readable}" class="f16-post-body">
+                <div th:if="${post.ownedByViewer and post.quarantined}" class="f16-own-quarantine-note">
+                    Your comment was flagged for spoiler review and is currently hidden from other viewers. You can move its spoiler checkpoint forward or delete it below.
+                </div>
+
+                <p th:unless="${post.editing}" class="f16-post-content" th:text="${post.visibleContent}">Comment text</p>
+
+                <!-- Inline Edit / Re-Tag Form for Author -->
+                <form th:action="@{/discussions/media/{mediaId}/posts/{postId}/edit(mediaId=${thread.media.id}, postId=${post.id})}"
+                      method="post"
+                      th:if="${post.ownedByViewer}"
+                      class="f16-edit-form"
+                      th:attr="hidden=${!post.editing ? 'hidden' : null}">
+                    <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                    <div class="f16-edit-grid">
+                        <label class="f16-edit-label">
+                            <span>Fix Spoiler Checkpoint</span>
+                            <select name="checkpointKey" class="cc-select">
+                                <option th:each="opt : ${thread.composerOptions}"
+                                        th:value="${opt.roomKey}"
+                                        th:selected="${opt.roomKey == post.checkpointKey}"
+                                        th:text="${opt.roomKey == 'S00E00' ? opt.titleLabel : (opt.roomKey == 'ENDING' ? 'Ending & Plot Twists' : opt.codeLabel + ' — ' + opt.titleLabel)}">
+                                    S01E02
+                                </option>
+                            </select>
+                        </label>
+                        <label class="f16-edit-label">
+                            <span>Edit Comment</span>
+                            <textarea name="content"
+                                      rows="3"
+                                      maxlength="2000"
+                                      required
+                                      class="cc-input f16-textarea"
+                                      th:text="${post.visibleContent}"></textarea>
+                        </label>
+                    </div>
+                    <div class="f16-edit-actions">
+                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Save Changes</button>
+                        <a th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${thread.activeRoomKey})}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm"
+                           data-f16-cancel-edit>Cancel</a>
+                    </div>
+                </form>
+
+                <footer class="f16-post-footer">
+                    <button type="button"
+                            class="cc-btn cc-btn-ghost cc-btn-sm f16-reply-btn"
+                            th:attr="data-f16-reply-author=${post.authorName}, data-f16-reply-room=${post.checkpointKey}, data-f16-reply-label=${post.checkpointBadgeLabel}">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="9 17 4 12 9 7"></polyline>
+                            <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
+                        </svg>
+                        <span>Reply</span>
+                    </button>
+
+                    <form th:if="${post.peeked}"
+                          th:action="@{/discussions/media/{mediaId}/posts/{postId}/unpeek(mediaId=${thread.media.id}, postId=${post.id})}"
+                          method="post"
+                          class="f16-inline-form">
+                        <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                        <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Re-hide Spoiler</button>
+                    </form>
+
+                    <div th:if="${post.ownedByViewer}" class="f16-owner-controls">
+                        <a th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${thread.activeRoomKey}, editPostId=${post.id})}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm"
+                           data-f16-toggle-edit>
+                            Edit / Fix Tag
+                        </a>
+                        <form th:action="@{/discussions/media/{mediaId}/posts/{postId}/delete(mediaId=${thread.media.id}, postId=${post.id})}"
+                              method="post"
+                              class="f16-inline-form"
+                              data-f16-confirm="Delete your comment permanently?">
+                            <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                            <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </footer>
+            </div>
+
+            <!-- Server-Masked Spoiler / Quarantine Lock Shield (Zero Real Spoiler Text in DOM) -->
+            <div th:unless="${post.readable}" class="f16-lock-shield">
+                <div class="f16-redacted-lines" aria-hidden="true">
+                    <span class="f16-redacted-bar f16-bar-long"></span>
+                    <span class="f16-redacted-bar f16-bar-med"></span>
+                    <span class="f16-redacted-bar f16-bar-short"></span>
+                </div>
+
+                <div class="f16-lock-overlay">
+                    <div class="f16-lock-copy">
+                        <div class="f16-lock-title-row">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <strong th:text="${post.lockHeadline}">Locked: Spoilers Ahead</strong>
+                        </div>
+                        <p th:text="${post.lockSubtext}">Update your watch progress to unlock permanently, or peek once.</p>
+                    </div>
+
+                    <div class="f16-lock-actions">
+                        <form th:if="${thread.series and post.canCatchUpToUnlock}"
+                              th:action="@{/discussions/media/{id}/catch-up(id=${thread.media.id})}"
+                              method="post"
+                              class="f16-inline-form">
+                            <input type="hidden" name="seasonNumber" th:value="${post.checkpointSeason}">
+                            <input type="hidden" name="episodeNumber" th:value="${post.checkpointEpisode}">
+                            <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">
+                                <span th:text="'Update Progress to ' + ${post.checkpointKey}">Update Progress</span>
+                            </button>
+                        </form>
+
+                        <a th:if="${!thread.series and post.spoilerLocked}"
+                           th:href="@{/reviews/media/{id}(id=${thread.media.id})}"
+                           class="cc-btn cc-btn-primary cc-btn-sm">
+                            Log &amp; Rate Movie
+                        </a>
+
+                        <form th:action="@{/discussions/media/{mediaId}/posts/{postId}/peek(mediaId=${thread.media.id}, postId=${post.id})}"
+                              method="post"
+                              class="f16-inline-form f16-peek-form">
+                            <input type="hidden" name="returnRoom" th:value="${thread.activeRoomKey}">
+                            <button type="submit"
+                                    class="cc-btn cc-btn-ghost cc-btn-sm f16-peek-btn"
+                                    data-f16-peek-trigger>
+                                Peek Anyway
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </article>
+    </th:block>
+    </div>
+</body>
+</html>

@@ -7,7 +7,7 @@
 | **F07** | Sprint 1 (Module 2) | TV Series Episode Tracker & Binge-Pace Calculator | **DONE (Merged to `main`)** | `/episodes/**` |
 | **F03** | Sprint 2–4 (Module 1) | "What Should I Watch Tonight?" Personal Recommender | **DONE** | `/tonights-pick/**` |
 | **F04** | Sprint 2–4 (Module 1) | Smart Watchlist & Priority Queue | **DONE** | `/watchlist/**` |
-| **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **PLANNED** | `/discussions/**` |
+| **F16** | Sprint 2–4 (Module 4) | Spoiler-Locked Episode & Ending Discussion Threads | **DONE** | `/discussions/**` |
 | **F20** | Sprint 2–4 (Module 4) | Seasonal Watch Challenges & Milestone Badges | **PLANNED** | `/challenges/**` |
 
 ---
@@ -105,6 +105,39 @@
   - **Reusable Add-to-Watchlist Contract:** Any teammate view can submit a CSRF-safe `POST /watchlist/add` form with `mediaId` and a relative `returnTo` path (validated strictly to start with `/` and NOT `//`, otherwise falling back to `/watchlist`).
   - **Circle Peer & Subscription Matching:** Circle peer stats aggregate other registered users (`reviews.user_id <> currentUser.id`) deduplicated via F6's `DISTINCT ON (user_id, media_id)` convention, and `user_subscriptions` vs `streaming_availability` matches case-insensitively via `LOWER(platform_name)` per F2's contract.
 
+### F16 — Spoiler-Locked Episode & Ending Discussion Threads (`DONE`)
+- **What Is Live:**
+  - Spoiler-safe discussion hub (`GET /discussions`) powered by a single Neon PostgreSQL CTE rollup query (`DiscussionRepository.findHubMediaRollups`), featuring a personalized `"Continue Discussing"` shelf (synced with `episode_progress` and `reviews`, displaying live safe vs. locked post counts), segmented scopes (`active`, `series`, `movies`, `all`), search (`q`), 4 sorts (`recent`, `most_discussed`, `unlocked`, `title`), and 24-card pagination.
+  - Unified TV Series & Movie discussion thread workspace (`GET /discussions/media/{mediaId}`): TV Series bind comments to `Spoiler-Free General` `(0, 0)` or per-episode checkpoints `S01E01..SnnEnn` gated against F07 `episode_progress` (honoring `watch_status = 'COMPLETED'`), while Movies bind comments to `Spoiler-Free / Pre-Watch` `(0, 0)` or `Ending & Plot Twists` `(1, 1)` gated against `reviews` watch status (or explicit session ending confirmation).
+  - Server-side spoiler & quarantine stripping (`SpoilerGuardService`): locked and `is_quarantined = TRUE` posts return `visibleContent = null` on the server so zero spoiler text leaks into HTML source, rendering blurred shield cards with 1-click monotonic forward catch-up (`POST .../catch-up` / `+1 Unlock Next`) and a deliberate two-step `"Peek Anyway"` session override (`POST .../peek` / `unpeek`).
+  - Smart auto-tag composer defaulting to the viewer's current checkpoint, optional automatic Episode Tracker advancement when posting on a newly watched TV episode, 1-click `@AuthorName` room reply pre-fill, author-scoped inline edit / spoiler-tag fix / delete, and inline `Load Episodes from TMDB` (`EpisodeTmdbSyncService`) for unsynced bulk-imported TV series without orphaning existing posts.
+  - Cross-feature link (`Discuss Episodes`) added to F07 `templates/episodes/tracker.html`, plus idempotent starter seed `src/main/resources/sql/f16_seed.sql`.
+- **Live HTTP Routes (`DiscussionController` — `@RequestMapping("/discussions")`):**
+  - `GET /discussions` (`?scope=active|series|movies|all&sort=recent|most_discussed|unlocked|title&q=...&page=1`)
+  - `GET /discussions/media/{mediaId}` (`?room=SAFE|S00E00|ENDING|S01E01...&editPostId=...`)
+  - `POST /discussions/media/{mediaId}/posts` (`checkpointKey`, `content`, `autoUpdateProgress`, `confirmWatchedEnding`, `returnRoom`)
+  - `POST /discussions/media/{mediaId}/posts/{postId}/edit` (`checkpointKey`, `content`, `returnRoom`)
+  - `POST /discussions/media/{mediaId}/posts/{postId}/delete` (`returnRoom`)
+  - `POST /discussions/media/{mediaId}/posts/{postId}/peek` (`returnRoom`)
+  - `POST /discussions/media/{mediaId}/posts/{postId}/unpeek` (`returnRoom`)
+  - `POST /discussions/media/{mediaId}/catch-up` (`seasonNumber`, `episodeNumber`, `returnRoom`)
+  - `POST /discussions/media/{mediaId}/next-episode` (`returnRoom`)
+  - `POST /discussions/media/{mediaId}/sync-episodes` (`returnRoom`)
+- **Live Files:**
+  - `src/main/java/com/cinecircle/model/DiscussionViewModels.java`
+  - `src/main/java/com/cinecircle/repository/DiscussionRepository.java`
+  - `src/main/java/com/cinecircle/service/SpoilerGuardService.java`
+  - `src/main/java/com/cinecircle/controller/DiscussionController.java`
+  - `src/main/resources/templates/discussions/hub.html`
+  - `src/main/resources/templates/discussions/thread.html`
+  - `src/main/resources/static/css/f16-discussions.css`
+  - `src/main/resources/static/js/f16-discussions.js`
+  - `src/main/resources/sql/f16_seed.sql`
+  - `src/test/java/com/cinecircle/SpoilerGuardServiceTest.java`
+- **Data Contract Note for Teammates / Agents (F17 Compatibility):**
+  - Canonical `discussion_posts` coordinates: `(0, 0)` = Spoiler-Free across both Movies and TV Series; `(season >= 1, episode >= 1)` = TV Episode checkpoint; `(1, 1)` = Movie Ending & Plot Twists.
+  - Shared `DiscussionPost.java` and `DiscussionPostRepository.java` remain untouched to guarantee zero merge conflict with F17 (`SpoilerModerationService` / `ModerationController`). `SpoilerGuardService` honors `discussion_posts.is_quarantined = TRUE` automatically by masking quarantined posts behind a community quarantine warning for all non-authors.
+
 ### Team Lead Shared Infrastructure Completed (`DONE` — Merged to `main`)
 - **Logged-In Slide-Over Sidebar Navigation:**
   - **Live Files:**
@@ -130,10 +163,7 @@
 
 ## 3. Remaining Assigned Features (Planned)
 
-1. **F16 (Module 4 — `/discussions/**`):** Spoiler-Locked Episode & Ending Discussion Threads
-   - Bind every `discussion_posts` entry to a `checkpoint_season` / `checkpoint_episode`.
-   - Compare against viewer's `episode_progress`: blur and lock threads if user's logged episode is lower.
-2. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
+1. **F20 (Module 4 — `/challenges/**`):** Seasonal Watch Challenges & Milestone Badges
    - Opt into challenges in `watch_challenges` (`user_challenges`).
    - Verify logged `reviews` against challenge rules (genre, country, max runtime, count), update progress bar, and unlock badge at 100%.
 
@@ -142,16 +172,16 @@
 ## 4. Files Owned by Ayman (Updated & Accurate)
 
 - **Controllers:**
-  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`, `WatchlistController.java`
-  - Planned: `DiscussionController.java`, `ChallengeController.java`
+  - Live (`DONE`): `EpisodeController.java`, `TmdbCatalogController.java` (shared TMDB catalog import), `RecommendController.java`, `WatchlistController.java`, `DiscussionController.java`
+  - Planned: `ChallengeController.java`
 - **Models / ViewModels:**
-  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`, `WatchlistItem.java`, `WatchlistEntry.java`, `WatchlistCatalogOption.java`
+  - Live (`DONE`): `Episode.java`, `EpisodeProgress.java`, `EpisodeViewModels.java`, `RecommendationRequest.java`, `RecommendationCandidate.java`, `UserTasteProfile.java`, `CatalogMoodOptions.java`, `RecommendationPick.java`, `WatchlistItem.java`, `WatchlistEntry.java`, `WatchlistCatalogOption.java`, `DiscussionViewModels.java`
 - **Services:**
-  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`, `WatchlistPriorityService.java`
-  - Planned: `SpoilerGuardService.java`, `ChallengeService.java`
+  - Live (`DONE`): `EpisodeService.java`, `EpisodeTmdbSyncService.java`, `RecommendationService.java`, `WatchlistPriorityService.java`, `SpoilerGuardService.java`
+  - Planned: `ChallengeService.java`
 - **Repositories:**
-  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`, `WatchlistRepository.java`
+  - Live (`DONE`): `EpisodeRepository.java`, `TmdbCatalogRepository.java` (shared TMDB catalog import), `RecommendRepository.java`, `WatchlistRepository.java`, `DiscussionRepository.java`
   - Planned: `ChallengeRepository.java` (plus inject shared `MediaItemRepository`, `ReviewRepository`, `EpisodeProgressRepository`, `EpisodeRepository`, `DiscussionPostRepository`, `UserRepository`)
 - **Templates, Static Assets & SQL:**
-  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js`, `templates/watchlist/index.html`, `static/css/f4-watchlist.css`, `static/js/f4-watchlist.js`, `src/main/resources/sql/f4_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
-  - Planned: `templates/discussions/*.html`, `templates/challenges/*.html`
+  - Live (`DONE`): `templates/episodes/dashboard.html`, `templates/episodes/tracker.html`, `static/css/f7-episodes.css`, `static/js/f7-episodes.js`, `src/main/resources/sql/f7_seed.sql`, `templates/recommender/index.html`, `static/css/f3-recommend.css`, `static/js/f3-recommend.js`, `templates/watchlist/index.html`, `static/css/f4-watchlist.css`, `static/js/f4-watchlist.js`, `src/main/resources/sql/f4_seed.sql`, `templates/discussions/hub.html`, `templates/discussions/thread.html`, `static/css/f16-discussions.css`, `static/js/f16-discussions.js`, `src/main/resources/sql/f16_seed.sql` (plus shared `templates/tmdb/search.html`, `static/css/tmdb-search.css`, `static/js/sidebar.js`)
+  - Planned: `templates/challenges/*.html`
