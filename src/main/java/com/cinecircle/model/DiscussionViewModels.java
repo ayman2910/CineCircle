@@ -60,8 +60,15 @@ public final class DiscussionViewModels {
             String content,
             int reportCount,
             boolean quarantined,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            boolean reportedByViewer
     ) {
+        public DiscussionAuthorPost(Long id, Long authorId, String authorName, String authorRole,
+                                    Long mediaId, int checkpointSeason, int checkpointEpisode,
+                                    String content, int reportCount, boolean quarantined, LocalDateTime createdAt) {
+            this(id, authorId, authorName, authorRole, mediaId, checkpointSeason, checkpointEpisode,
+                    content, reportCount, quarantined, createdAt, false);
+        }
     }
 
     public record MutationResult(
@@ -267,6 +274,7 @@ public final class DiscussionViewModels {
         private final LocalDateTime createdAt;
         private final String formattedTimestamp;
         private final boolean editing;
+        private final boolean reportedByViewer;
 
         public PostCardView(Long id,
                             Long authorId,
@@ -288,6 +296,33 @@ public final class DiscussionViewModels {
                             LocalDateTime createdAt,
                             String formattedTimestamp,
                             boolean editing) {
+            this(id, authorId, authorName, authorInitials, authorRole, ownedByViewer,
+                    checkpointSeason, checkpointEpisode, checkpointKey, checkpointBadgeLabel,
+                    lockState, visibleContent, lockHeadline, lockSubtext, canCatchUpToUnlock,
+                    reportCount, quarantined, createdAt, formattedTimestamp, editing, false);
+        }
+
+        public PostCardView(Long id,
+                            Long authorId,
+                            String authorName,
+                            String authorInitials,
+                            String authorRole,
+                            boolean ownedByViewer,
+                            int checkpointSeason,
+                            int checkpointEpisode,
+                            String checkpointKey,
+                            String checkpointBadgeLabel,
+                            LockState lockState,
+                            String visibleContent,
+                            String lockHeadline,
+                            String lockSubtext,
+                            boolean canCatchUpToUnlock,
+                            int reportCount,
+                            boolean quarantined,
+                            LocalDateTime createdAt,
+                            String formattedTimestamp,
+                            boolean editing,
+                            boolean reportedByViewer) {
             this.id = id;
             this.authorId = authorId;
             this.authorName = authorName;
@@ -308,6 +343,7 @@ public final class DiscussionViewModels {
             this.createdAt = createdAt;
             this.formattedTimestamp = formattedTimestamp;
             this.editing = editing;
+            this.reportedByViewer = reportedByViewer;
         }
 
         public Long getId() { return id; }
@@ -330,6 +366,7 @@ public final class DiscussionViewModels {
         public LocalDateTime getCreatedAt() { return createdAt; }
         public String getFormattedTimestamp() { return formattedTimestamp; }
         public boolean isEditing() { return editing; }
+        public boolean isReportedByViewer() { return reportedByViewer; }
 
         public boolean isUnlocked() { return lockState == LockState.UNLOCKED; }
         public boolean isPeeked() { return lockState == LockState.PEEKED; }

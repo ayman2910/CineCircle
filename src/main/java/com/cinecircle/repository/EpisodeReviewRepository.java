@@ -14,10 +14,12 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Explicit SQL repository for isolated per-episode 5-category reviews ({@code episode_reviews}).
@@ -91,7 +93,9 @@ public class EpisodeReviewRepository {
         }
         String sql = "SELECT er.id, er.user_id, er.episode_id, er.story_score, er.acting_score, "
                 + "er.visuals_score, er.music_score, er.rewatch_score, er.overall_score, "
-                + "er.review_text, er.watched_date, er.created_at, u.name AS author_name "
+                + "er.review_text, er.watched_date, er.created_at, "
+                + "er.contains_spoilers, er.report_count, er.is_quarantined, er.moderation_status, "
+                + "u.name AS author_name "
                 + "FROM episode_reviews er "
                 + "JOIN users u ON u.id = er.user_id "
                 + "WHERE er.episode_id = ? "
@@ -136,10 +140,14 @@ public class EpisodeReviewRepository {
         Date watchedSqlDate = Date.valueOf(
                 review.getWatchedDate() != null ? review.getWatchedDate() : LocalDate.now()
         );
+        String modStatus = (review.getModerationStatus() == null || review.getModerationStatus().isBlank())
+                ? "CLEAN"
+                : review.getModerationStatus();
         String sql = "INSERT INTO episode_reviews ("
                 + "user_id, episode_id, story_score, acting_score, visuals_score, "
-                + "music_score, rewatch_score, overall_score, review_text, watched_date"
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                + "music_score, rewatch_score, overall_score, review_text, watched_date, "
+                + "contains_spoilers, is_quarantined, moderation_status, risk_score, risk_clues"
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT (user_id, episode_id) DO UPDATE SET "
                 + "story_score = EXCLUDED.story_score, "
                 + "acting_score = EXCLUDED.acting_score, "
@@ -148,7 +156,14 @@ public class EpisodeReviewRepository {
                 + "rewatch_score = EXCLUDED.rewatch_score, "
                 + "overall_score = EXCLUDED.overall_score, "
                 + "review_text = EXCLUDED.review_text, "
-                + "watched_date = EXCLUDED.watched_date";
+                + "watched_date = EXCLUDED.watched_date, "
+                + "contains_spoilers = CASE WHEN episode_reviews.moderation_status = 'MOD_LOCKED_SPOILER' THEN TRUE ELSE EXCLUDED.contains_spoilers END, "
+                + "is_quarantined = (episode_reviews.is_quarantined OR EXCLUDED.is_quarantined), "
+                + "moderation_status = CASE WHEN EXCLUDED.is_quarantined THEN 'PRE_SHIELDED' "
+                + "    WHEN episode_reviews.moderation_status = 'MOD_REDACTED' AND EXCLUDED.review_text IS NOT NULL THEN 'CLEAN' "
+                + "    ELSE episode_reviews.moderation_status END, "
+                + "risk_score = EXCLUDED.risk_score, risk_clues = EXCLUDED.risk_clues, "
+                + "content_updated_at = CURRENT_TIMESTAMP";
         return jdbcTemplate.update(
                 sql,
                 review.getUserId(),
@@ -160,8 +175,27 @@ public class EpisodeReviewRepository {
                 review.getRewatchScore(),
                 review.getOverallScore(),
                 review.getReviewText(),
-                watchedSqlDate
+                watchedSqlDate,
+                review.isContainsSpoilers(),
+                review.isQuarantined(),
+                modStatus,
+                review.getRiskScore(),
+                review.getRiskClues()
         );
+    }
+
+    public Set<Long> findPendingReportedEpisodeReviewIdsByUser(Long userId, Long episodeId) {
+        if (userId == null || episodeId == null) {
+            return Set.of();
+        }
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT sr.episode_review_id FROM spoiler_reports sr "
+                        + "JOIN episode_reviews er ON er.id = sr.episode_review_id "
+                        + "WHERE sr.reporter_id = ? AND er.episode_id = ? AND sr.resolution_status = 'PENDING'",
+                (rs, rn) -> rs.getLong("episode_review_id"),
+                userId, episodeId
+        );
+        return new HashSet<>(ids);
     }
 
     /**
@@ -333,6 +367,11 @@ public class EpisodeReviewRepository {
         review.setRewatchScore(rs.getInt("rewatch_score"));
         review.setOverallScore(rs.getDouble("overall_score"));
         review.setReviewText(rs.getString("review_text"));
+        review.setContainsSpoilers(rs.getBoolean("contains_spoilers"));
+        review.setReportCount(rs.getInt("report_count"));
+        review.setQuarantined(rs.getBoolean("is_quarantined"));
+        String modStatus = rs.getString("moderation_status");
+        review.setModerationStatus(modStatus != null ? modStatus : "CLEAN");
 
         Date watchedSqlDate = rs.getDate("watched_date");
         if (watchedSqlDate != null) {

@@ -9,7 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f16-discussions.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
     <script th:src="@{/js/f16-discussions.js}" defer></script>
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
@@ -32,6 +34,12 @@
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                     </svg>
                     <span>Rate &amp; Review</span>
+                </a>
+                <a th:href="@{/spoiler-shield}" class="cc-btn cc-btn-ghost cc-btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>Spoiler Shield</span>
                 </a>
                 <a th:if="${thread.series}"
                    th:href="@{/episodes/{id}(id=${thread.media.id})}"
@@ -325,6 +333,15 @@
                             <span>I confirm I have watched this movie&rsquo;s ending (required for Ending &amp; Plot Twists posts)</span>
                         </label>
 
+                        <div th:if="${riskNudgeMessage}" class="f17-nudge-bar" role="status">
+                            <p class="f17-nudge-text" th:text="${riskNudgeMessage}">Looks like plot details.</p>
+                            <div class="f17-nudge-actions">
+                                <button type="submit" name="shieldAction" value="confirm" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                    It's Spoiler-Free — Post Anyway
+                                </button>
+                            </div>
+                        </div>
+
                         <button type="submit" class="cc-btn cc-btn-primary cc-btn-full">Post Comment</button>
                     </form>
                 </div>
@@ -428,6 +445,9 @@
                     </form>
 
                     <div th:if="${post.ownedByViewer}" class="f16-owner-controls">
+                        <a th:if="${post.quarantined or post.reportCount > 0}"
+                           th:href="@{/spoiler-shield}"
+                           class="cc-btn cc-btn-primary cc-btn-sm">Quick-Fix</a>
                         <a th:href="@{/discussions/media/{id}(id=${thread.media.id}, room=${thread.activeRoomKey}, editPostId=${post.id})}"
                            class="cc-btn cc-btn-ghost cc-btn-sm"
                            data-f16-toggle-edit>
@@ -441,6 +461,46 @@
                             <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
                         </form>
                     </div>
+
+                    <!-- Inline 2-Click Report Spoiler Bar (Non-Owned Readable Posts) -->
+                    <span th:if="${!post.ownedByViewer and post.reportedByViewer}"
+                          class="cc-badge f17-badge-warning"
+                          style="margin-left:auto;">Reported</span>
+                    <details th:if="${!post.ownedByViewer and !post.reportedByViewer}" class="f17-report-inline">
+                        <summary class="f17-report-trigger">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                                <line x1="4" y1="22" x2="4" y2="15"></line>
+                            </svg>
+                            <span>Report Spoiler</span>
+                        </summary>
+                        <form th:action="@{/spoiler-shield/report}" method="post" class="f17-report-bar">
+                            <input type="hidden" name="targetType" value="DISCUSSION_POST">
+                            <input type="hidden" name="targetId" th:value="${post.id}">
+                            <input type="hidden" name="returnTo" th:value="${'/discussions/media/' + thread.media.id + '?room=' + thread.activeRoomKey + '#post-' + post.id}">
+                            <div class="f17-reason-chips">
+                                <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="WRONG_CHECKPOINT" checked><span>Wrong Episode</span></label>
+                                <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="ENDING_TWIST"><span>Ending / Twist</span></label>
+                                <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CHARACTER_FATE"><span>Character Fate</span></label>
+                                <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CULPRIT_REVEAL"><span>Culprit Reveal</span></label>
+                            </div>
+                            <div class="f17-report-submit-row">
+                                <select name="suggestedCheckpointKey" class="cc-select" aria-label="Suggested spoiler room">
+                                    <option value="">Belongs in... (optional)</option>
+                                    <option th:each="opt : ${thread.composerOptions}"
+                                            th:if="${opt.roomKey != 'S00E00'}"
+                                            th:value="${opt.roomKey}"
+                                            th:text="${opt.roomKey == 'ENDING' ? 'Ending & Plot Twists' : opt.codeLabel + ' — ' + opt.titleLabel}">
+                                        Ending
+                                    </option>
+                                </select>
+                                <div class="cc-toolbar-group">
+                                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Submit Report</button>
+                                    <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f17-close-report>Cancel</button>
+                                </div>
+                            </div>
+                        </form>
+                    </details>
                 </footer>
             </div>
 

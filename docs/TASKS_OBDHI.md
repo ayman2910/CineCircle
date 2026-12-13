@@ -13,10 +13,8 @@
 4. **F15 (Module 3):** Parent / Family Content & Trigger-Warning Filter — **DONE**
    - Living-Room & Trigger-Safety Guide at `/advisories` and `/advisories/media/{mediaId}` with 1-click audience room presets (`All Titles`, `With Parents`, `With Kids`, `Late-Night Chill`, `Needs Votes`), context scopes (`All Catalog`, `My Watchlist Check`, `Watched by Me`), granular trigger exclusions (`AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`) plus `Family-Safe Only`, `Verified Clear Only`, and `Streamable on My Plans`.
    - 4-question Advisory Scorecard writes to `content_advisory_votes` and atomically updates `media_items.is_family_safe = true` iff `FAMILY_SAFE` safe votes are strictly `>75%` (`safeVotes * 4 > totalVotes * 3`, resetting to `false` if the final vote is cleared), leaving `is_family_safe` untouched when only trigger warnings are voted on. Cross-linked from F02 (`/platforms/media/{id}`) and F06 (`/reviews/media/{id}`).
-5. **F17 (Module 4):** Community Spoiler Reporting & Auto-Quarantine Moderation
-   - Users click "Report Spoiler" on a `discussion_posts` entry -> inserts into `spoiler_reports` and increments `report_count`.
-   - If `report_count >= 3`, auto-set `is_quarantined = true` (blurred).
-   - Moderator dashboard to Confirm Spoiler (delete/hide + decrease author `trust_score`) or Dismiss Report (un-blur).
+5. **F17 (Module 4):** Community Spoiler Shield & Trust Center — **DONE**
+   - App-wide proactive & community-driven spoiler defense across `discussion_posts`, `reviews`, and `episode_reviews`: 1-tap inline reporting (`/spoiler-shield/report`), Premiere & Airing-Now High-Alert thresholds (`2.0` wt / `1.0` wt High-Risk using TMDB `release_date`, `last_air_date`, `series_status`, and Mod pins), Smart Spoiler-Risk Radar (`top_characters`, `keywords`, twist/fate/finale lexicon + forward-episode mentions), 4-tier Trust Score engine (`0..150` + `trust_events` ledger), all-member Trust & Quick-Fix Hub (`/spoiler-shield`), and 3-verdict Moderator Triage Desk (`/moderation`).
 
 ---
 
@@ -156,18 +154,35 @@
 
 ---
 
+## Completed Feature Details — F17 (`DONE`)
+
+- **Live HTTP Routes (`SpoilerShieldController` `/spoiler-shield` + `ModerationController` `/moderation`):**
+  - `GET /spoiler-shield` (`?view=reports|history` — all authenticated roles: personal Trust Standing `0..150`, conditional Author Quick-Fix inbox, My Reports tracker, Trust History ledger, active Premiere High-Alert titles)
+  - `POST /spoiler-shield/report` (`targetType=DISCUSSION_POST|MEDIA_REVIEW|EPISODE_REVIEW`, `targetId`, `reasonCategory`, optional `suggestedCheckpointKey`, validated relative `returnTo`)
+  - `POST /spoiler-shield/quick-fix` (`targetType`, `targetId`, `newCheckpointKey`, `returnTo` — `0` author penalty when moving a flagged post forward or locking a flagged review as spoiler; `+2` to helpful reporters)
+  - `GET /moderation` (`?tab=triage|resolved|high-alert&source=ALL|DISCUSSION_POST|MEDIA_REVIEW|EPISODE_REVIEW&q=...` — `MODERATOR`/`ADMIN` only)
+  - `POST /moderation/resolve` (3 verdicts: `MOD_RETAGGED` `-5`/`+3`, `MOD_REMOVED` `-20`/`+3` text-only redaction preserving numeric ratings & watch logs, `MOD_DISMISSED` `0` or `abusiveReport=true` `-5` reporter)
+  - `POST /moderation/high-alert/{mediaId}` (`mode=FORCE_HIGH|AUTO|NORMAL`, `days=14`)
+- **Created / Updated Files:**
+  - Core F17: `ModerationViewModels.java`, `SpoilerReportRepository.java`, `SpoilerModerationService.java`, `SpoilerShieldController.java`, `ModerationController.java`, `templates/moderation/shield.html`, `templates/moderation/dashboard.html`, `static/css/f17-moderation.css`, `static/js/f17-moderation.js`, `sql/f17_moderation.sql`, `sql/f17_seed.sql`, `SpoilerModerationServiceTest.java`
+  - Cross-Feature & Metadata: F06 Review Spoiler Shield (`Review*`, `EpisodeReview*`, `reviews/detail.html`, `reviews/episode-detail.html`), F16 inline reporting & `MOD_HIDDEN` filtering (`Discussion*`, `SpoilerGuardService`, `discussions/thread.html`, `discussions/hub.html`), unified zero-extra-call TMDB metadata sync (`MediaItem.java`, `TmdbService.java`, `TmdbCatalogRepository.java`, `TmdbCatalogController.java`, `schema.sql`), and sidebar links (`fragments/navbar.html`).
+- **Neon SQL Setup Order:**
+  1. Execute `src/main/resources/sql/f17_moderation.sql` in the **Neon SQL Editor** (idempotent DDL adding unified TMDB columns, review/post moderation columns, polymorphic `spoiler_reports` FKs/partial unique indexes, `trust_events`, and partial triage indexes).
+  2. Execute `src/main/resources/sql/f17_seed.sql` (idempotent demo showcases; preserves F06 unrated Titles `#4–#6` for `obdhi@cinecircle.com`).
+  3. Optionally click **Sync Enriched Metadata** on `/tmdb/search` to backfill all cached catalog titles in one pass.
+- **Data Contract Note for Teammates (F13 Friend Activity Feed & F20):**
+  - Any feature reading `reviews.review_text` for other users (such as F13 Friend Activity Feed) should check `reviews.contains_spoilers`, `reviews.is_quarantined`, and `reviews.moderation_status = 'MOD_REDACTED'` (`review_text` is already set to `NULL` on `MOD_REDACTED`, keeping numeric scores and `watched_date` 100% intact for F08/F10/F11/F20).
+
+---
+
 ## Files You Own (Create/Edit Only These)
 - **Models / ViewModels:**
-  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`, `WatchWrappedViewModels.java`, `AdvisoryViewModels.java`
+  - Live (`DONE`): `StreamingAvailability.java`, `MediaPlatformSummary.java`, `Review.java`, `MediaReviewSummary.java`, `ReviewForm.java`, `EpisodeReview.java`, `EpisodeReviewSummary.java`, `WatchWrappedViewModels.java`, `AdvisoryViewModels.java`, `ModerationViewModels.java`
 - **Controllers:**
-  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`, `StatsController.java`, `AdvisoryController.java`
-  - Planned: `ModerationController.java`
+  - Live (`DONE`): `PlatformController.java`, `ReviewController.java`, `StatsController.java`, `AdvisoryController.java`, `SpoilerShieldController.java`, `ModerationController.java`
 - **Services:**
-  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`, `WatchWrappedService.java`, `ContentAdvisoryService.java`
-  - Planned: `SpoilerModerationService.java`
+  - Live (`DONE`): `PlatformService.java`, `ReviewService.java`, `EpisodeReviewService.java`, `WatchWrappedService.java`, `ContentAdvisoryService.java`, `SpoilerModerationService.java`
 - **Repositories:**
-  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`, `WatchWrappedRepository.java`, `AdvisoryRepository.java`
-  - Planned: `SpoilerReportRepository.java` (plus inject shared `ReviewRepository`, `MediaItemRepository`, `DiscussionPostRepository`, `UserRepository`)
+  - Live (`DONE`): `PlatformRepository.java`, `ReviewRepository.java`, `EpisodeReviewRepository.java`, `WatchWrappedRepository.java`, `AdvisoryRepository.java`, `SpoilerReportRepository.java`
 - **Templates, Static Assets, SQL & Tests:**
-  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`, `templates/stats/wrapped.html`, `static/css/f10-stats.css`, `static/js/f10-stats.js`, `src/main/resources/sql/f10_seed.sql`, `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`, `templates/advisory/index.html`, `templates/advisory/detail.html`, `static/css/f15-advisories.css`, `static/js/f15-advisories.js`, `src/main/resources/sql/f15_seed.sql`, `src/test/java/com/cinecircle/ContentAdvisoryServiceTest.java`
-  - Planned: `templates/moderation/*.html`
+  - Live (`DONE`): `templates/platforms/index.html`, `templates/platforms/detail.html`, `static/css/f2-platforms.css`, `src/main/resources/sql/f2_seed.sql`, `src/test/java/com/cinecircle/PlatformServiceTest.java`, `templates/reviews/hub.html`, `templates/reviews/detail.html`, `templates/reviews/episode-detail.html`, `static/css/f6-reviews.css`, `static/js/f6-reviews.js`, `src/main/resources/sql/f6_seed.sql`, `src/main/resources/sql/f6_episode_reviews.sql`, `src/test/java/com/cinecircle/ReviewServiceTest.java`, `templates/stats/wrapped.html`, `static/css/f10-stats.css`, `static/js/f10-stats.js`, `src/main/resources/sql/f10_seed.sql`, `src/test/java/com/cinecircle/WatchWrappedServiceTest.java`, `templates/advisory/index.html`, `templates/advisory/detail.html`, `static/css/f15-advisories.css`, `static/js/f15-advisories.js`, `src/main/resources/sql/f15_seed.sql`, `src/test/java/com/cinecircle/ContentAdvisoryServiceTest.java`, `templates/moderation/shield.html`, `templates/moderation/dashboard.html`, `static/css/f17-moderation.css`, `static/js/f17-moderation.js`, `src/main/resources/sql/f17_moderation.sql`, `src/main/resources/sql/f17_seed.sql`, `src/test/java/com/cinecircle/SpoilerModerationServiceTest.java`

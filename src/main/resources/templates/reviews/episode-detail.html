@@ -9,7 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f6-reviews.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
     <script th:src="@{/js/f6-reviews.js}" defer></script>
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
@@ -47,6 +49,7 @@
         </div>
 
         <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
         <!-- Episode Header & Community 5-Category Breakdown Panel -->
@@ -356,6 +359,23 @@
                                   placeholder="Share standout scenes, character moments, score cues, or pacing impressions for this episode..."></textarea>
                     </div>
 
+                    <label class="f17-spoiler-toggle-row" for="f6EpContainsSpoilers">
+                        <input id="f6EpContainsSpoilers" type="checkbox" th:field="*{containsSpoilers}">
+                        <span>Contains episode or future-episode spoilers (hidden for viewers who haven't reached this episode)</span>
+                    </label>
+
+                    <div th:if="${riskNudgeMessage}" class="f17-nudge-bar" role="status">
+                        <p class="f17-nudge-text" th:text="${riskNudgeMessage}">Looks like plot details.</p>
+                        <div class="f17-nudge-actions">
+                            <button type="submit" name="shieldAction" value="wrap" class="cc-btn cc-btn-primary cc-btn-sm">
+                                Add Spoiler Shield &amp; Publish
+                            </button>
+                            <button type="submit" name="shieldAction" value="confirm" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                It's Spoiler-Free — Publish Anyway
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="f6-form-actions">
                         <button type="submit"
                                 id="f6SubmitBtn"
@@ -382,12 +402,15 @@
                 <div th:if="${!#lists.isEmpty(episodeReviews)}" class="f6-feed-list">
                     <article class="f6-review-card"
                              th:each="er : ${episodeReviews}"
+                             th:id="'ep-review-' + ${er.id}"
                              th:classappend="${er.userId == currentUser.id} ? ' is-own-review' : ''">
                         <div class="f6-review-card-head">
                             <div class="f6-author-block">
                                 <div class="f6-author-row">
                                     <strong class="f6-author-name" th:text="${er.authorName}">Reviewer</strong>
                                     <span class="cc-badge cc-badge-safe" th:if="${er.userId == currentUser.id}">You</span>
+                                    <span class="cc-badge f17-badge-warning" th:if="${er.containsSpoilers and !er.redactedByMod}">Spoilers</span>
+                                    <span class="cc-badge f17-badge-danger" th:if="${er.userId == currentUser.id and er.quarantined}">Shielded</span>
                                 </div>
                                 <span class="f6-review-date cc-mono"
                                       th:if="${er.watchedDate != null}"
@@ -411,10 +434,33 @@
                         </div>
 
                         <p class="f6-review-prose"
-                           th:if="${er.reviewText != null and !#strings.isEmpty(er.reviewText)}"
-                           th:text="${er.reviewText}">Review text</p>
+                           th:if="${er.textVisibleToViewer and er.visibleReviewText != null and !#strings.isEmpty(er.visibleReviewText)}"
+                           th:text="${er.visibleReviewText}">Review text</p>
+
+                        <div th:if="${er.spoilerMaskState == 'MOD_REDACTED'}" class="f17-review-shield">
+                            <span class="f17-review-shield-copy">
+                                Episode review prose removed by moderator for untagged spoilers &middot; 5-category rating preserved.
+                            </span>
+                        </div>
+
+                        <div th:if="${er.spoilerMaskState == 'SPOILER_SHIELDED' or er.spoilerMaskState == 'QUARANTINED'}"
+                             class="f17-review-shield"
+                             th:classappend="${er.spoilerMaskState == 'QUARANTINED'} ? ' is-quarantined' : ''">
+                            <span class="f17-review-shield-copy"
+                                  th:text="${er.spoilerMaskState == 'QUARANTINED' ? 'Quarantined by community spoiler reports.' : 'Contains episode spoilers (hidden until your Episode Tracker reaches this episode).'}">
+                                Contains spoilers
+                            </span>
+                            <form th:action="@{/reviews/media/{mid}/episodes/{eid}/reveal/{erid}(mid=${episodeSummary.seriesMediaId}, eid=${episodeSummary.episodeId}, erid=${er.id})}"
+                                  method="post"
+                                  class="f6-inline-form">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Reveal Notes</button>
+                            </form>
+                        </div>
 
                         <div class="f6-review-actions" th:if="${er.userId == currentUser.id}">
+                            <a th:if="${er.quarantined or er.reportCount > 0}"
+                               th:href="@{/spoiler-shield}"
+                               class="cc-btn cc-btn-primary cc-btn-sm">Quick-Fix Shield</a>
                             <form th:action="@{/reviews/episodes/{id}/delete(id=${er.id})}"
                                   method="post"
                                   class="f6-inline-form"
@@ -423,6 +469,35 @@
                                 <input type="hidden" name="episodeId" th:value="${episodeSummary.episodeId}">
                                 <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
                             </form>
+                        </div>
+
+                        <div class="f6-review-actions"
+                             th:if="${er.userId != currentUser.id and er.textVisibleToViewer and er.visibleReviewText != null and !#strings.isEmpty(er.visibleReviewText)}">
+                            <span th:if="${er.reportedByViewer}" class="cc-badge f17-badge-warning">Reported</span>
+                            <details th:unless="${er.reportedByViewer}" class="f17-report-inline">
+                                <summary class="f17-report-trigger">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                                        <line x1="4" y1="22" x2="4" y2="15"></line>
+                                    </svg>
+                                    <span>Report Spoiler</span>
+                                </summary>
+                                <form th:action="@{/spoiler-shield/report}" method="post" class="f17-report-bar">
+                                    <input type="hidden" name="targetType" value="EPISODE_REVIEW">
+                                    <input type="hidden" name="targetId" th:value="${er.id}">
+                                    <input type="hidden" name="returnTo" th:value="${'/reviews/media/' + episodeSummary.seriesMediaId + '/episodes/' + episodeSummary.episodeId + '#ep-review-' + er.id}">
+                                    <div class="f17-reason-chips">
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="ENDING_TWIST" checked><span>Ending / Twist</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CHARACTER_FATE"><span>Character Fate</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="WRONG_CHECKPOINT"><span>Future Episode</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="OTHER_SPOILER"><span>Untagged Spoiler</span></label>
+                                    </div>
+                                    <div class="f17-report-submit-row">
+                                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Submit Report</button>
+                                        <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f17-close-report>Cancel</button>
+                                    </div>
+                                </form>
+                            </details>
                         </div>
                     </article>
                 </div>

@@ -1,9 +1,12 @@
 package com.cinecircle.service;
 
 import com.cinecircle.model.MediaReviewSummary;
+import com.cinecircle.model.ModerationViewModels.PrePostEvaluation;
 import com.cinecircle.model.Review;
 import com.cinecircle.model.ReviewForm;
+import com.cinecircle.model.User;
 import com.cinecircle.repository.ReviewRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -11,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Business logic for Feature F6 (5-Category Breakdown Rating &amp; Review System).
@@ -48,9 +52,17 @@ public class ReviewService {
     }
 
     private final ReviewRepository reviewRepository;
+    private final SpoilerModerationService moderationService;
 
     public ReviewService(ReviewRepository reviewRepository) {
+        this(reviewRepository, null);
+    }
+
+    @Autowired
+    public ReviewService(ReviewRepository reviewRepository,
+                         SpoilerModerationService moderationService) {
         this.reviewRepository = reviewRepository;
+        this.moderationService = moderationService;
     }
 
     /**
@@ -204,7 +216,145 @@ public class ReviewService {
         form.setReviewText(target.getReviewText());
         form.setWatchedDate(target.getWatchedDate() != null ? target.getWatchedDate() : LocalDate.now());
         form.setLogAsRewatch(false);
+        form.setContainsSpoilers(target.isContainsSpoilers());
         return form;
+    }
+
+    /**
+     * Applies server-side F17 spoiler &amp; quarantine stripping to community reviews.
+     * Call strictly AFTER {@link #buildInitialForm} so authors always edit their own raw prose.
+     */
+    public void applyViewerSpoilerShield(List<Review> reviews,
+                                         Long viewerUserId,
+                                         boolean viewerWatchedTitle,
+                                         Set<Long> revealedReviewIds,
+                                         Long mediaId) {
+        if (reviews == null || reviews.isEmpty()) {
+            return;
+        }
+        Set<Long> reportedIds = (viewerUserId != null && mediaId != null && reviewRepository != null)
+                ? reviewRepository.findPendingReportedReviewIdsByUser(viewerUserId, mediaId)
+                : Set.of();
+
+        for (Review r : reviews) {
+            boolean isAuthor = viewerUserId != null && viewerUserId.equals(r.getUserId());
+            boolean revealed = revealedReviewIds != null && r.getId() != null && revealedReviewIds.contains(r.getId());
+            r.setReportedByViewer(r.getId() != null && reportedIds.contains(r.getId()));
+
+            if ("MOD_REDACTED".equalsIgnoreCase(r.getModerationStatus())) {
+                r.setSpoilerMaskState("MOD_REDACTED");
+                r.setVisibleReviewText(null);
+            } else if (r.getReviewText() == null || r.getReviewText().isBlank()) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(null);
+            } else if (isAuthor) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            } else if (r.isQuarantined()) {
+                if (revealed) {
+                    r.setSpoilerMaskState("REVEALED");
+                    r.setVisibleReviewText(r.getReviewText());
+                } else {
+                    r.setSpoilerMaskState("QUARANTINED");
+                    r.setVisibleReviewText(null);
+                }
+            } else if (r.isContainsSpoilers() && !viewerWatchedTitle) {
+                if (revealed) {
+                    r.setSpoilerMaskState("REVEALED");
+                    r.setVisibleReviewText(r.getReviewText());
+                } else {
+                    r.setSpoilerMaskState("SPOILER_SHIELDED");
+                    r.setVisibleReviewText(null);
+                }
+            } else {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            }
+        }
+    }
+
+    public boolean hasViewerWatchedTitle(Long viewerUserId, MediaReviewSummary summary, boolean isSeries) {
+        if (summary == null || viewerUserId == null) {
+            return false;
+        }
+        if (summary.isRatedByUser()) {
+            return true;
+        }
+        return isSeries && reviewRepository.hasUserCompletedSeries(viewerUserId, summary.getMediaId());
+    }
+
+    public record ReviewSaveOutcome(boolean saved, boolean needsRiskConfirmation, String message, PrePostEvaluation prePost) {
+    }
+
+    public ReviewSaveOutcome saveOrUpdateReviewWithShield(Long mediaId, User author, ReviewForm form) {
+        if (mediaId == null) {
+            throw new IllegalArgumentException("Media item ID is required.");
+        }
+        if (author == null || author.getId() == null) {
+            throw new IllegalArgumentException("Authenticated user is required.");
+        }
+        validateForm(form);
+
+        Optional<MediaReviewSummary> summaryOpt = reviewRepository.findMediaSummaryById(mediaId, author.getId());
+        if (summaryOpt.isEmpty()) {
+            throw new IllegalArgumentException("Media item not found.");
+        }
+
+        PrePostEvaluation eval = PrePostEvaluation.ALLOW;
+        if (moderationService != null && form.getReviewText() != null && !form.getReviewText().isBlank()) {
+            eval = moderationService.evaluatePrePostSubmission(
+                    author, mediaId, form.getReviewText(),
+                    form.isContainsSpoilers(), 0, 0, form.isAcknowledgeRiskWarning());
+            if (eval.requiresConfirmation()) {
+                return new ReviewSaveOutcome(false, true, eval.nudgeMessage(), eval);
+            }
+        }
+
+        double overallScore = calculateWeightedScore(
+                form.getStoryScore(), form.getActingScore(), form.getVisualsScore(),
+                form.getMusicScore(), form.getRewatchScore());
+
+        Review review = new Review();
+        review.setUserId(author.getId());
+        review.setMediaId(mediaId);
+        review.setStoryScore(form.getStoryScore());
+        review.setActingScore(form.getActingScore());
+        review.setVisualsScore(form.getVisualsScore());
+        review.setMusicScore(form.getMusicScore());
+        review.setRewatchScore(form.getRewatchScore());
+        review.setOverallScore(overallScore);
+        review.setReviewText(form.getReviewText());
+        review.setWatchedDate(form.getWatchedDate());
+        review.setContainsSpoilers(form.isContainsSpoilers());
+        review.setQuarantined(eval.autoPreShield());
+        review.setModerationStatus(eval.autoPreShield() ? "PRE_SHIELDED" : "CLEAN");
+        if (eval.risk() != null) {
+            review.setRiskScore(eval.risk().score());
+            review.setRiskClues(eval.risk().cluesCsv());
+        }
+
+        String msg;
+        if (form.getEditingReviewId() != null && !form.isLogAsRewatch()) {
+            review.setId(form.getEditingReviewId());
+            int updated = reviewRepository.updateReview(review);
+            if (updated == 0) {
+                throw new IllegalArgumentException("Review not found or you do not have permission to edit it.");
+            }
+            msg = eval.autoPreShield()
+                    ? "Review updated — text starts pre-shielded under your current Trust tier (tag as Spoiler to clear)."
+                    : "Your review has been updated!";
+        } else {
+            review.setRewatch(form.isLogAsRewatch());
+            reviewRepository.insertReview(review);
+            msg = eval.autoPreShield()
+                    ? "Review saved — text starts pre-shielded under your current Trust tier (Quick-Fix available on Spoiler Shield)."
+                    : (form.isLogAsRewatch() ? "Rewatch review logged!" : "Your 5-category review has been published!");
+        }
+
+        if (moderationService != null && form.isContainsSpoilers()) {
+            moderationService.maybeAwardCleanEtiquetteRecovery(author, mediaId, summaryOpt.get().getTitle(), true);
+        }
+        return new ReviewSaveOutcome(true, false, msg, eval);
     }
 
     /**
