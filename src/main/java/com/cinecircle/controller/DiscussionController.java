@@ -12,6 +12,7 @@ import com.cinecircle.service.EpisodeService;
 import com.cinecircle.service.EpisodeTmdbSyncService;
 import com.cinecircle.service.EpisodeTmdbSyncService.SyncResult;
 import com.cinecircle.service.SpoilerGuardService;
+import com.cinecircle.service.SpoilerGuardService.PostShieldOutcome;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -106,20 +107,45 @@ public class DiscussionController {
                              Principal principal,
                              HttpSession session,
                              RedirectAttributes redirectAttributes) {
+        return createPostWithShieldAction(mediaId, checkpointKey, content, autoUpdateProgress,
+                confirmWatchedEnding, returnRoom, null, principal, session, redirectAttributes);
+    }
+
+    @PostMapping(value = "/media/{mediaId}/posts", params = "shieldAction")
+    public String createPostWithShieldAction(@PathVariable Long mediaId,
+                                             @RequestParam String checkpointKey,
+                                             @RequestParam String content,
+                                             @RequestParam(defaultValue = "false") boolean autoUpdateProgress,
+                                             @RequestParam(defaultValue = "false") boolean confirmWatchedEnding,
+                                             @RequestParam(defaultValue = SpoilerGuardService.ROOM_SAFE) String returnRoom,
+                                             @RequestParam(required = false) String shieldAction,
+                                             Principal principal,
+                                             HttpSession session,
+                                             RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
         Set<Long> confirmedMovies = new LinkedHashSet<>(readBoundedSet(session, SESSION_CONFIRMED_MOVIES));
+        boolean acknowledge = "confirm".equalsIgnoreCase(shieldAction);
 
-        MutationResult result = spoilerGuardService.createPost(
-                currentUser.getId(),
+        PostShieldOutcome outcome = spoilerGuardService.createPostWithShield(
+                currentUser,
                 mediaId,
                 checkpointKey,
                 content,
                 autoUpdateProgress,
                 confirmWatchedEnding,
+                acknowledge,
                 confirmedMovies
         );
 
         writeBoundedSet(session, SESSION_CONFIRMED_MOVIES, confirmedMovies);
+        MutationResult result = outcome.result();
+
+        if (outcome.needsRiskConfirmation()) {
+            redirectAttributes.addFlashAttribute("riskNudgeMessage", outcome.nudgeMessage());
+            redirectAttributes.addFlashAttribute("draftContent", content);
+            redirectAttributes.addFlashAttribute("draftCheckpointKey", checkpointKey);
+            return buildThreadRedirect(mediaId, sanitizeRoomParam(returnRoom), null, "f16-composer");
+        }
 
         if (!result.success()) {
             redirectAttributes.addFlashAttribute("errorMessage", result.message());

@@ -9,7 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f6-reviews.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
     <script th:src="@{/js/f6-reviews.js}" defer></script>
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
@@ -373,6 +375,23 @@
                                   placeholder="Share thoughts on pacing, performances, cinematography, soundtrack, or rewatchability..."></textarea>
                     </div>
 
+                    <label class="f17-spoiler-toggle-row" for="f6ContainsSpoilers">
+                        <input id="f6ContainsSpoilers" type="checkbox" th:field="*{containsSpoilers}">
+                        <span>Contains plot twists or ending spoilers (hides prose for viewers who haven't watched yet; numeric scores stay visible)</span>
+                    </label>
+
+                    <div th:if="${riskNudgeMessage}" class="f17-nudge-bar" role="status">
+                        <p class="f17-nudge-text" th:text="${riskNudgeMessage}">Looks like plot details.</p>
+                        <div class="f17-nudge-actions">
+                            <button type="submit" name="shieldAction" value="wrap" class="cc-btn cc-btn-primary cc-btn-sm">
+                                Add Spoiler Shield &amp; Publish
+                            </button>
+                            <button type="submit" name="shieldAction" value="confirm" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                It's Spoiler-Free — Publish Anyway
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="f6-form-actions">
                         <button type="submit"
                                 id="f6SubmitBtn"
@@ -404,6 +423,7 @@
                 <div th:if="${!#lists.isEmpty(reviews)}" class="f6-feed-list">
                     <article class="f6-review-card"
                              th:each="r : ${reviews}"
+                             th:id="'review-' + ${r.id}"
                              th:classappend="${r.userId == currentUser.id} ? ' is-own-review' : ''">
                         <div class="f6-review-card-head">
                             <div class="f6-author-block">
@@ -411,6 +431,8 @@
                                     <strong class="f6-author-name" th:text="${r.authorName}">Reviewer</strong>
                                     <span class="cc-badge cc-badge-safe" th:if="${r.userId == currentUser.id}">You</span>
                                     <span class="cc-badge cc-badge-accent" th:if="${r.rewatch}">Rewatch</span>
+                                    <span class="cc-badge f17-badge-warning" th:if="${r.containsSpoilers and !r.redactedByMod}">Spoilers</span>
+                                    <span class="cc-badge f17-badge-danger" th:if="${r.userId == currentUser.id and r.quarantined}">Shielded</span>
                                 </div>
                                 <span class="f6-review-date cc-mono"
                                       th:if="${r.watchedDate != null}"
@@ -433,14 +455,40 @@
                             <span class="f6-mini-pill">Rewatch <strong class="cc-mono" th:text="${r.rewatchScore}">8</strong></span>
                         </div>
 
+                        <!-- Server-Stripped Review Prose States (Numeric Scores Always Visible Above) -->
                         <p class="f6-review-prose"
-                           th:if="${r.reviewText != null and !#strings.isEmpty(r.reviewText)}"
-                           th:text="${r.reviewText}">Review text</p>
+                           th:if="${r.textVisibleToViewer and r.visibleReviewText != null and !#strings.isEmpty(r.visibleReviewText)}"
+                           th:text="${r.visibleReviewText}">Review text</p>
+
+                        <div th:if="${r.spoilerMaskState == 'MOD_REDACTED'}" class="f17-review-shield">
+                            <span class="f17-review-shield-copy">
+                                Written review removed by moderator for untagged spoilers &middot; 5-category rating preserved.
+                            </span>
+                        </div>
+
+                        <div th:if="${r.spoilerMaskState == 'SPOILER_SHIELDED' or r.spoilerMaskState == 'QUARANTINED'}"
+                             class="f17-review-shield"
+                             th:classappend="${r.spoilerMaskState == 'QUARANTINED'} ? ' is-quarantined' : ''">
+                            <span class="f17-review-shield-copy"
+                                  th:text="${r.spoilerMaskState == 'QUARANTINED' ? 'Quarantined by community spoiler reports to protect unwatched viewers.' : 'Contains plot twists or ending spoilers (hidden until you log this title).'}">
+                                Contains spoilers
+                            </span>
+                            <form th:action="@{/reviews/media/{mid}/reveal/{rid}(mid=${summary.mediaId}, rid=${r.id})}"
+                                  method="post"
+                                  class="f6-inline-form">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Reveal Review Text</button>
+                            </form>
+                        </div>
 
                         <div class="f6-review-actions" th:if="${r.userId == currentUser.id}">
                             <a th:href="@{/reviews/media/{mid}(mid=${summary.mediaId}, editId=${r.id})}"
                                class="cc-btn cc-btn-ghost cc-btn-sm">
                                 Edit
+                            </a>
+                            <a th:if="${r.quarantined or r.reportCount > 0}"
+                               th:href="@{/spoiler-shield}"
+                               class="cc-btn cc-btn-primary cc-btn-sm">
+                                Quick-Fix Shield
                             </a>
                             <form th:action="@{/reviews/{id}/delete(id=${r.id})}"
                                   method="post"
@@ -449,6 +497,36 @@
                                 <input type="hidden" name="mediaId" th:value="${summary.mediaId}">
                                 <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
                             </form>
+                        </div>
+
+                        <!-- Inline 2-Click Report Spoiler Bar (Non-Owned Visible Reviews) -->
+                        <div class="f6-review-actions"
+                             th:if="${r.userId != currentUser.id and r.textVisibleToViewer and r.visibleReviewText != null and !#strings.isEmpty(r.visibleReviewText)}">
+                            <span th:if="${r.reportedByViewer}" class="cc-badge f17-badge-warning">Reported</span>
+                            <details th:unless="${r.reportedByViewer}" class="f17-report-inline">
+                                <summary class="f17-report-trigger">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                                        <line x1="4" y1="22" x2="4" y2="15"></line>
+                                    </svg>
+                                    <span>Report Spoiler</span>
+                                </summary>
+                                <form th:action="@{/spoiler-shield/report}" method="post" class="f17-report-bar">
+                                    <input type="hidden" name="targetType" value="MEDIA_REVIEW">
+                                    <input type="hidden" name="targetId" th:value="${r.id}">
+                                    <input type="hidden" name="returnTo" th:value="${'/reviews/media/' + summary.mediaId + '#review-' + r.id}">
+                                    <div class="f17-reason-chips">
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="ENDING_TWIST" checked><span>Ending / Twist</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CHARACTER_FATE"><span>Character Fate</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CULPRIT_REVEAL"><span>Culprit Reveal</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="OTHER_SPOILER"><span>Untagged Spoiler</span></label>
+                                    </div>
+                                    <div class="f17-report-submit-row">
+                                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Submit Report</button>
+                                        <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f17-close-report>Cancel</button>
+                                    </div>
+                                </form>
+                            </details>
                         </div>
                     </article>
                 </div>

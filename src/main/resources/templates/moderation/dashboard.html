@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moderation Triage — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page">
+        <header class="cc-page-header">
+            <div>
+                <h1>Moderation Triage</h1>
+                <p class="cc-page-subtitle">
+                    Resolve reported or pre-shielded spoilers across Discussions and Reviews in one click without losing watch logs.
+                </p>
+            </div>
+
+            <div class="f17-header-right">
+                <div class="cc-stat-strip" aria-label="Moderation queue counts">
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${desk.needsTriageCount}">0</span>
+                        <span class="cc-stat-label">Needs Triage</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${desk.quarantinedCount}">0</span>
+                        <span class="cc-stat-label">Quarantined</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${desk.preShieldedCount}">0</span>
+                        <span class="cc-stat-label">Pre-Shielded</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${desk.highAlertCount}">0</span>
+                        <span class="cc-stat-label">High-Alert</span>
+                    </div>
+                </div>
+                <a th:href="@{/spoiler-shield}" class="cc-btn cc-btn-ghost cc-btn-sm">My Trust Center &rarr;</a>
+            </div>
+        </header>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+
+        <!-- Unified Toolbar: 3 Consolidated Tabs + Source Filter & Search -->
+        <div class="cc-toolbar">
+            <nav class="f17-tabs" role="tablist" aria-label="Moderation views">
+                <a th:href="@{/moderation(tab='triage', source=${desk.sourceFilter}, q=${!#strings.isEmpty(desk.searchQuery) ? desk.searchQuery : null})}"
+                   class="f17-tab"
+                   th:classappend="${desk.activeTab == 'triage'} ? ' is-active' : ''">
+                    <span>Needs Triage</span>
+                    <span class="f17-tab-count cc-mono" th:text="${desk.needsTriageCount}">0</span>
+                </a>
+                <a th:href="@{/moderation(tab='resolved', source=${desk.sourceFilter}, q=${!#strings.isEmpty(desk.searchQuery) ? desk.searchQuery : null})}"
+                   class="f17-tab"
+                   th:classappend="${desk.activeTab == 'resolved'} ? ' is-active' : ''">
+                    <span>Resolved Log</span>
+                </a>
+                <a th:href="@{/moderation(tab='high-alert', q=${!#strings.isEmpty(desk.searchQuery) ? desk.searchQuery : null})}"
+                   class="f17-tab"
+                   th:classappend="${desk.activeTab == 'high-alert'} ? ' is-active' : ''">
+                    <span>High-Alert Pins</span>
+                    <span class="f17-tab-count cc-mono" th:text="${desk.highAlertCount}">0</span>
+                </a>
+            </nav>
+
+            <form th:action="@{/moderation}" method="get" class="f17-filter-form">
+                <input type="hidden" name="tab" th:value="${desk.activeTab}">
+                <select th:if="${desk.activeTab != 'high-alert'}" name="source" class="cc-select" aria-label="Filter source">
+                    <option value="ALL" th:selected="${desk.sourceFilter == 'ALL'}">All Sources</option>
+                    <option value="DISCUSSION_POST" th:selected="${desk.sourceFilter == 'DISCUSSION_POST'}">Discussions</option>
+                    <option value="MEDIA_REVIEW" th:selected="${desk.sourceFilter == 'MEDIA_REVIEW'}">Title Reviews</option>
+                    <option value="EPISODE_REVIEW" th:selected="${desk.sourceFilter == 'EPISODE_REVIEW'}">Episode Reviews</option>
+                </select>
+                <input type="search" name="q" class="cc-input"
+                       th:value="${desk.searchQuery}"
+                       placeholder="Filter by title or member..." aria-label="Filter queue">
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Apply</button>
+            </form>
+        </div>
+
+        <!-- TAB 1 & 2: Triage Queue & Resolved Audit Log -->
+        <section th:if="${desk.activeTab != 'high-alert'}" aria-label="Moderation cases">
+            <div th:if="${#lists.isEmpty(desk.cases)}" class="cc-empty-state">
+                <h3 th:text="${desk.activeTab == 'triage' ? 'Queue All Clear' : 'No Resolved Cases Match'}">Queue All Clear</h3>
+                <p th:text="${desk.activeTab == 'triage' ? 'No reported, quarantined, or pre-shielded spoilers are waiting for review right now.' : 'Try clearing your filter to view past moderation decisions.'}">
+                    No cases found.
+                </p>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(desk.cases)}" class="f17-case-stack">
+                <article class="f17-case-card"
+                         th:each="c : ${desk.cases}"
+                         th:classappend="${c.status.name() == 'QUARANTINED'} ? ' is-quarantined' : ''">
+                    <header class="f17-case-head">
+                        <div class="f17-case-title-wrap">
+                            <div class="cc-poster-frame f17-mini-poster">
+                                <img th:if="${c.resolvedPosterUrl != null}"
+                                     th:src="${c.resolvedPosterUrl}"
+                                     th:alt="${c.mediaTitle}"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                                <div class="cc-poster-fallback"
+                                     th:style="${c.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                    <span class="cc-poster-initials"
+                                          th:text="${#strings.isEmpty(c.mediaTitle) ? 'CC' : #strings.toUpperCase(#strings.substring(c.mediaTitle, 0, #strings.length(c.mediaTitle) >= 2 ? 2 : 1))}">CC</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div class="f17-row-title-line">
+                                    <a th:href="${c.detailUrl}" class="f17-row-link" th:text="${c.mediaTitle}">Title</a>
+                                    <span class="cc-badge" th:text="${c.targetType.label}">Discussion</span>
+                                    <span class="cc-badge" th:text="${c.currentLocationLabel}">Posted in Spoiler-Free</span>
+                                    <span th:if="${c.highAlertMedia}" class="cc-badge cc-badge-accent">High-Alert</span>
+                                </div>
+                                <span class="f17-row-sub"
+                                      th:text="'Author: ' + ${c.authorName} + ' (Trust ' + ${c.authorTrustScore} + ' · ' + ${c.authorTierLabel} + ') · ' + ${c.formattedTimestamp}">
+                                    Author: Amir
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="f17-case-badges">
+                            <span class="cc-badge"
+                                  th:classappend="${c.statusTone == 'danger' ? ' f17-badge-danger' : (c.statusTone == 'warning' ? ' f17-badge-warning' : ' f17-badge-safe')}"
+                                  th:text="${c.statusLabel}">Quarantined</span>
+                            <span th:if="${c.reportCount > 0}"
+                                  class="cc-badge cc-mono"
+                                  th:text="${c.reportCount} + ' reports · ' + ${#numbers.formatDecimal(c.reportWeightSum, 1, 1)} + ' wt'">3 reports</span>
+                            <span th:if="${c.riskLevel.name() != 'NONE'}"
+                                  class="cc-badge cc-mono"
+                                  th:classappend="${c.riskLevel.tone == 'danger' ? ' f17-badge-danger' : ' f17-badge-warning'}"
+                                  th:text="${c.riskLevel.label} + ' ' + ${c.riskScore}">High Risk 75</span>
+                        </div>
+                    </header>
+
+                    <!-- Flagged Text Evidence Box -->
+                    <div class="f17-evidence-box"
+                         th:if="${c.contentText != null and !#strings.isEmpty(c.contentText)}"
+                         th:text="${c.contentText}">Comment or review text</div>
+
+                    <details th:if="${c.archivedSpoilerText != null and !#strings.isEmpty(c.archivedSpoilerText)}">
+                        <summary class="f17-row-sub" style="cursor:pointer;">Show redacted review prose snapshot (audit only)</summary>
+                        <div class="f17-evidence-box" style="margin-top:0.45rem;" th:text="${c.archivedSpoilerText}">Archived text</div>
+                    </details>
+
+                    <!-- Reporter Reason Chips + Risk Radar Clues -->
+                    <div class="f17-clue-row" th:if="${!#lists.isEmpty(c.reasonSummaries) or !#lists.isEmpty(c.riskClues)}">
+                        <span class="cc-pill" th:each="rs : ${c.reasonSummaries}" th:text="${rs}">2x Ending / Twist</span>
+                        <span class="cc-pill" th:if="${c.suggestedCheckpointKey != null}"
+                              th:text="'Suggested: ' + ${c.suggestedCheckpointKey}">Suggested: S01E08</span>
+                        <span class="cc-badge f17-badge-warning" th:each="clue : ${c.riskClues}" th:text="${clue}">Character: Beck</span>
+                    </div>
+
+                    <!-- 1-Click Verdict Controls (Open Cases) -->
+                    <footer th:if="${c.openCase}" class="f17-verdict-bar">
+                        <div class="f17-verdict-group">
+                            <!-- Verdict 1: Move / Lock under Spoiler Shield (-5) -->
+                            <form th:action="@{/moderation/resolve}" method="post" class="f17-verdict-group">
+                                <input type="hidden" name="targetType" th:value="${c.targetType.name()}">
+                                <input type="hidden" name="targetId" th:value="${c.targetId}">
+                                <input type="hidden" name="verdict" value="MOD_RETAGGED">
+                                <input type="hidden" name="tab" th:value="${desk.activeTab}">
+                                <input type="hidden" name="source" th:value="${desk.sourceFilter}">
+                                <input type="hidden" name="q" th:value="${desk.searchQuery}">
+
+                                <select th:if="${c.targetType.name() == 'DISCUSSION_POST'}"
+                                        name="newCheckpointKey"
+                                        class="cc-select"
+                                        aria-label="Target spoiler room">
+                                    <option th:each="opt : ${c.checkpointOptions}"
+                                            th:value="${opt.key}"
+                                            th:selected="${opt.key == c.suggestedCheckpointKey}"
+                                            th:text="${opt.label}">S01E08</option>
+                                </select>
+
+                                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm"
+                                        th:text="${c.targetType.name() == 'DISCUSSION_POST' ? 'Move &amp; Shield (-5)' : 'Lock as Spoiler (-5)'}">
+                                    Move &amp; Shield (-5)
+                                </button>
+                            </form>
+
+                            <!-- Verdict 2: Hide / Redact Deliberate Spoiler (-20) -->
+                            <form th:action="@{/moderation/resolve}" method="post"
+                                  data-f17-confirm="Confirm deliberate spoiler (-20 author Trust)? Review numeric ratings stay preserved.">
+                                <input type="hidden" name="targetType" th:value="${c.targetType.name()}">
+                                <input type="hidden" name="targetId" th:value="${c.targetId}">
+                                <input type="hidden" name="verdict" value="MOD_REMOVED">
+                                <input type="hidden" name="tab" th:value="${desk.activeTab}">
+                                <input type="hidden" name="source" th:value="${desk.sourceFilter}">
+                                <input type="hidden" name="q" th:value="${desk.searchQuery}">
+                                <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm"
+                                        th:text="${c.targetType.name() == 'DISCUSSION_POST' ? 'Hide Post (-20)' : 'Redact Text (-20)'}">
+                                    Hide Post (-20)
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Verdict 3: Dismiss (0) or Flag Abusive (-5 reporter) -->
+                        <form th:action="@{/moderation/resolve}" method="post" class="f17-verdict-group">
+                            <input type="hidden" name="targetType" th:value="${c.targetType.name()}">
+                            <input type="hidden" name="targetId" th:value="${c.targetId}">
+                            <input type="hidden" name="verdict" value="MOD_DISMISSED">
+                            <input type="hidden" name="tab" th:value="${desk.activeTab}">
+                            <input type="hidden" name="source" th:value="${desk.sourceFilter}">
+                            <input type="hidden" name="q" th:value="${desk.searchQuery}">
+                            <label class="f17-abusive-check" th:if="${c.reportCount > 0}">
+                                <input type="checkbox" name="abusiveReport" value="true">
+                                <span>Flag abusive (-5 reporter)</span>
+                            </label>
+                            <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Dismiss &amp; Unblur</button>
+                        </form>
+                    </footer>
+
+                    <footer th:unless="${c.openCase}" class="f17-verdict-bar">
+                        <span class="f17-row-sub" th:text="${c.resolvedSummary != null ? c.resolvedSummary : c.statusLabel}">Resolved</span>
+                        <a th:href="${c.detailUrl}" class="cc-btn cc-btn-ghost cc-btn-sm">View Thread / Review &rarr;</a>
+                    </footer>
+                </article>
+            </div>
+        </section>
+
+        <!-- TAB 3: High-Alert Premiere Pin Manager -->
+        <section th:if="${desk.activeTab == 'high-alert'}" aria-label="Premiere High-Alert pin controls">
+            <div class="f17-pin-grid">
+                <div class="f17-alert-item" th:each="item : ${desk.pinCandidates}">
+                    <div class="cc-poster-frame f17-mini-poster">
+                        <img th:if="${item.resolvedPosterUrl != null}"
+                             th:src="${item.resolvedPosterUrl}"
+                             th:alt="${item.title}"
+                             loading="lazy"
+                             decoding="async"
+                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                        <div class="cc-poster-fallback"
+                             th:style="${item.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                            <span class="cc-poster-initials"
+                                  th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                        </div>
+                    </div>
+
+                    <div class="f17-alert-info">
+                        <a th:href="${item.discussionUrl}" class="f17-alert-title" th:text="${item.title}">Title</a>
+                        <div class="f17-alert-sub">
+                            <span class="cc-badge" th:text="${item.alertReasonLabel}">Standard</span>
+                        </div>
+                    </div>
+
+                    <form th:action="@{/moderation/high-alert/{id}(id=${item.mediaId})}" method="post" class="f17-verdict-group">
+                        <input type="hidden" name="returnTo" th:value="${'/moderation?tab=high-alert' + (!#strings.isEmpty(desk.searchQuery) ? '&q=' + desk.searchQuery : '')}">
+                        <input type="hidden" name="days" value="14">
+                        <button th:if="${item.alertMode.name() != 'FORCE_HIGH'}"
+                                type="submit" name="mode" value="FORCE_HIGH"
+                                class="cc-btn cc-btn-primary cc-btn-sm">Pin 14d</button>
+                        <button th:if="${item.alertMode.name() == 'FORCE_HIGH'}"
+                                type="submit" name="mode" value="AUTO"
+                                class="cc-btn cc-btn-ghost cc-btn-sm">Unpin</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

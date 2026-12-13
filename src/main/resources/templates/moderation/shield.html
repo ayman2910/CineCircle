@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spoiler Shield &amp; Trust Center — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page">
+        <header class="cc-page-header">
+            <div>
+                <h1>Spoiler Shield &amp; Trust</h1>
+                <p class="cc-page-subtitle">
+                    Your community trust standing, submitted spoiler reports, and active Premiere High-Alert protections.
+                </p>
+            </div>
+
+            <div class="f17-header-right">
+                <div class="cc-stat-strip" aria-label="Your shield summary">
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${hub.standing.score}">100</span>
+                        <span class="cc-stat-label" th:text="${hub.standing.tier.label}">Trusted Member</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${hub.standing.helpfulReportsCount}">0</span>
+                        <span class="cc-stat-label">Spoilers Caught</span>
+                    </div>
+                    <div class="cc-stat-tile">
+                        <span class="cc-stat-value cc-mono" th:text="${#lists.size(hub.highAlertTitles)}">0</span>
+                        <span class="cc-stat-label">High-Alert Titles</span>
+                    </div>
+                </div>
+
+                <a th:if="${hub.canModerate}"
+                   th:href="@{/moderation}"
+                   class="cc-btn cc-btn-primary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span th:text="${hub.pendingTriageCount > 0 ? 'Moderation Triage (' + hub.pendingTriageCount + ')' : 'Moderation Triage'}">Moderation Triage</span>
+                </a>
+            </div>
+        </header>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- Conditional Author Quick-Fix Inbox (Hidden cleanly when user has 0 flagged items) -->
+        <section th:if="${!#lists.isEmpty(hub.flaggedOwnItems)}"
+                 class="cc-panel f17-action-panel"
+                 aria-labelledby="f17-quickfix-heading">
+            <div class="f17-action-head">
+                <h2 id="f17-quickfix-heading" class="cc-section-title f17-action-title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                    <span>Action Needed: Quick-Fix Your Flagged Posts (0 Penalty)</span>
+                </h2>
+                <span class="cc-badge cc-badge-accent cc-mono"
+                      th:text="${#lists.size(hub.flaggedOwnItems)} + ' flagged'">1 flagged</span>
+            </div>
+
+            <div class="f17-fix-list">
+                <div class="f17-fix-row" th:each="item : ${hub.flaggedOwnItems}">
+                    <div class="f17-fix-copy">
+                        <div class="f17-fix-meta">
+                            <a th:href="${item.detailUrl}" class="f17-row-link" th:text="${item.mediaTitle}">Title</a>
+                            <span class="cc-badge" th:text="${item.targetType.label}">Discussion</span>
+                            <span class="cc-badge f17-badge-warning" th:text="${item.currentLocationLabel}">Spoiler-Free</span>
+                            <span th:if="${item.reportCount > 0}"
+                                  class="cc-badge f17-badge-danger cc-mono"
+                                  th:text="${item.reportCount} + ' reports'">2 reports</span>
+                        </div>
+                        <p class="f17-fix-excerpt" th:text="${item.contentExcerpt}">Excerpt</p>
+                    </div>
+
+                    <form th:action="@{/spoiler-shield/quick-fix}" method="post" class="f17-fix-form">
+                        <input type="hidden" name="targetType" th:value="${item.targetType.name()}">
+                        <input type="hidden" name="targetId" th:value="${item.targetId}">
+                        <input type="hidden" name="returnTo" value="/spoiler-shield">
+
+                        <select th:if="${item.targetType.name() == 'DISCUSSION_POST'}"
+                                name="newCheckpointKey"
+                                class="cc-select"
+                                aria-label="Move to spoiler checkpoint">
+                            <option th:each="opt : ${item.fixOptions}"
+                                    th:value="${opt.key}"
+                                    th:selected="${opt.key == item.suggestedCheckpointKey}"
+                                    th:text="${opt.label}">Ending</option>
+                        </select>
+
+                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm"
+                                th:text="${item.targetType.name() == 'DISCUSSION_POST' ? 'Move &amp; Clear (0 Penalty)' : 'Lock as Spoiler (0 Penalty)'}">
+                            Apply Quick-Fix
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Clean Two-Column Member Workspace -->
+        <div class="f17-hub-grid">
+            <!-- Left Main Column: 2-Tab Reports & Trust Ledger -->
+            <section class="cc-panel" aria-label="Your reports and trust history">
+                <div class="cc-toolbar">
+                    <nav class="f17-tabs" role="tablist" aria-label="Shield ledger view">
+                        <a th:href="@{/spoiler-shield(view='reports')}"
+                           class="f17-tab"
+                           th:classappend="${hub.activeView == 'reports'} ? ' is-active' : ''">
+                            <span>My Reports</span>
+                            <span class="f17-tab-count cc-mono" th:text="${#lists.size(hub.submittedReports)}">0</span>
+                        </a>
+                        <a th:href="@{/spoiler-shield(view='history')}"
+                           class="f17-tab"
+                           th:classappend="${hub.activeView == 'history'} ? ' is-active' : ''">
+                            <span>Trust History</span>
+                            <span class="f17-tab-count cc-mono" th:text="${#lists.size(hub.trustLedger)}">0</span>
+                        </a>
+                    </nav>
+
+                    <a th:href="@{/discussions}" class="cc-pill">Browse Discussions &rarr;</a>
+                </div>
+
+                <!-- Tab 1: My Submitted Reports -->
+                <div th:if="${hub.activeView == 'reports'}">
+                    <div th:if="${#lists.isEmpty(hub.submittedReports)}" class="cc-empty-state">
+                        <h3>No Spoiler Reports Filed Yet</h3>
+                        <p>Spot an untagged twist in Discussions or Written Reviews? Click Report Spoiler on any card to help protect the Circle.</p>
+                    </div>
+
+                    <div th:if="${!#lists.isEmpty(hub.submittedReports)}" class="f17-ledger-list">
+                        <div class="f17-ledger-row" th:each="rep : ${hub.submittedReports}">
+                            <div class="f17-row-main">
+                                <div class="f17-row-title-line">
+                                    <a th:href="${rep.detailUrl}" class="f17-row-link" th:text="${rep.mediaTitle}">Title</a>
+                                    <span class="cc-badge" th:text="${rep.targetType.label}">Review</span>
+                                </div>
+                                <span class="f17-row-sub" th:text="'Flagged for: ' + ${rep.reasonCategory.label}">Flagged for Ending / Twist</span>
+                            </div>
+
+                            <div class="f17-row-right">
+                                <span class="cc-badge"
+                                      th:classappend="${rep.statusTone == 'safe' ? ' f17-badge-safe' : (rep.statusTone == 'warning' ? ' f17-badge-warning' : (rep.statusTone == 'danger' ? ' f17-badge-danger' : ''))}"
+                                      th:text="${rep.statusLabel}">Under Review</span>
+                                <span class="f17-time cc-mono" th:text="${rep.formattedTime}">Dec 13</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Trust Score Ledger -->
+                <div th:if="${hub.activeView == 'history'}">
+                    <div th:if="${#lists.isEmpty(hub.trustLedger)}" class="cc-empty-state">
+                        <h3>Clean Slate — 100 Trust</h3>
+                        <p>Helpful confirmed spoiler reports (+3) and clean spoiler-tagged contributions grow your standing toward Spoiler Sentinel (115+).</p>
+                    </div>
+
+                    <div th:if="${!#lists.isEmpty(hub.trustLedger)}" class="f17-ledger-list">
+                        <div class="f17-ledger-row" th:each="ev : ${hub.trustLedger}">
+                            <div class="f17-row-main">
+                                <div class="f17-row-title-line">
+                                    <span class="f17-row-link" th:text="${ev.summary}">Summary</span>
+                                </div>
+                                <span class="f17-row-sub cc-mono" th:text="'Resulting Trust: ' + ${ev.resultingScore}">Resulting Trust: 103</span>
+                            </div>
+
+                            <div class="f17-row-right">
+                                <span class="cc-badge cc-mono"
+                                      th:classappend="${ev.delta > 0 ? ' f17-badge-safe' : (ev.delta < 0 ? ' f17-badge-danger' : '')}"
+                                      th:text="${ev.deltaLabel}">+3</span>
+                                <span class="f17-time cc-mono" th:text="${ev.formattedTime}">Dec 13</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Rail: Compact Trust Meter + Active Premiere High-Alert Shelf -->
+            <aside aria-label="Trust standing and High-Alert titles">
+                <section class="cc-panel">
+                    <div class="f17-standing-head">
+                        <h2 class="cc-section-title">Your Standing</h2>
+                        <div>
+                            <span class="f17-score-big cc-mono" th:text="${hub.standing.score}">100</span>
+                            <span class="f17-score-max cc-mono">/ 150</span>
+                        </div>
+                    </div>
+
+                    <div class="f17-meter-track" role="progressbar"
+                         th:attr="aria-valuenow=${hub.standing.score}, aria-valuemin=0, aria-valuemax=150">
+                        <div class="f17-meter-fill"
+                             th:classappend="${hub.standing.tier.tone == 'safe' ? ' is-safe' : (hub.standing.tier.tone == 'warning' ? ' is-warning' : (hub.standing.tier.tone == 'danger' ? ' is-danger' : ''))}"
+                             th:style="'width:' + ${hub.standing.progressPercent} + '%'"></div>
+                    </div>
+                    <div class="f17-meter-scale cc-mono">
+                        <span>0 Probation</span>
+                        <span>40 Watch</span>
+                        <span>70 Trusted</span>
+                        <span>115 Sentinel</span>
+                    </div>
+
+                    <p class="f17-standing-note" th:text="${hub.standing.tier.standingNote}">Standard 1.0x report weight.</p>
+                </section>
+
+                <section class="cc-panel">
+                    <div class="f17-standing-head">
+                        <h2 class="cc-section-title">Premiere High-Alert</h2>
+                        <span class="cc-badge cc-badge-accent cc-mono">2.0 wt Shield</span>
+                    </div>
+                    <p class="f17-standing-note">
+                        New releases, airing shows, and pinned titles auto-quarantine faster to protect opening week.
+                    </p>
+
+                    <div th:if="${#lists.isEmpty(hub.highAlertTitles)}" class="f17-standing-note" style="margin-top:0.75rem;">
+                        No titles are currently on Premiere High-Alert.
+                    </div>
+
+                    <div th:if="${!#lists.isEmpty(hub.highAlertTitles)}" class="f17-alert-list">
+                        <div class="f17-alert-item" th:each="item : ${hub.highAlertTitles}">
+                            <div class="cc-poster-frame f17-mini-poster">
+                                <img th:if="${item.resolvedPosterUrl != null}"
+                                     th:src="${item.resolvedPosterUrl}"
+                                     th:alt="${item.title}"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                                <div class="cc-poster-fallback"
+                                     th:style="${item.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                    <span class="cc-poster-initials"
+                                          th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                                </div>
+                            </div>
+
+                            <div class="f17-alert-info">
+                                <a th:href="${item.discussionUrl}" class="f17-alert-title" th:text="${item.title}">Title</a>
+                                <div class="f17-alert-sub">
+                                    <span class="cc-badge f17-badge-warning" th:text="${item.alertReasonLabel}">Airing Now</span>
+                                    <a th:href="${item.reviewsUrl}" class="f17-row-link">Reviews</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+        </div>
+    </main>
+</body>
+</html>

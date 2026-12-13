@@ -33,6 +33,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Controller
 @RequestMapping("/tmdb")
@@ -281,17 +284,19 @@ public class TmdbCatalogController {
     @PostMapping("/sync-metadata")
     public String syncMetadataPost(@RequestParam(required = false) String q,
                                    @RequestParam(defaultValue = "ALL") String type,
+                                   @RequestParam(defaultValue = "250") int limit,
                                    Principal principal,
                                    RedirectAttributes redirectAttributes) {
-        return runSyncMetadata(q, type, principal, redirectAttributes);
+        return runSyncMetadata(q, type, limit, principal, redirectAttributes);
     }
 
     @GetMapping("/sync-metadata")
     public String syncMetadataGet(@RequestParam(required = false) String q,
                                   @RequestParam(defaultValue = "ALL") String type,
+                                  @RequestParam(defaultValue = "250") int limit,
                                   Principal principal,
                                   RedirectAttributes redirectAttributes) {
-        return runSyncMetadata(q, type, principal, redirectAttributes);
+        return runSyncMetadata(q, type, limit, principal, redirectAttributes);
     }
 
     private String runBulkImport(Integer target,
@@ -423,6 +428,7 @@ public class TmdbCatalogController {
 
     private String runSyncMetadata(String q,
                                    String type,
+                                   int limit,
                                    Principal principal,
                                    RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
@@ -432,46 +438,90 @@ public class TmdbCatalogController {
             return redirectToSearch(q, type, redirectAttributes);
         }
 
-        List<CachedTmdbMedia> missing = tmdbCatalogRepository.findMediaMissingEnrichedMetadata();
-        if (missing.isEmpty()) {
+        List<CachedTmdbMedia> allMissing = tmdbCatalogRepository.findMediaMissingEnrichedMetadata();
+        if (allMissing.isEmpty()) {
             redirectAttributes.addFlashAttribute("infoMessage",
-                    "All cached catalog titles already have enriched genres, language, director, and poster metadata.");
+                    "All cached catalog titles already have full enriched metadata.");
             return redirectToSearch(q, type, redirectAttributes);
         }
 
-        List<EnrichedMediaPatch> patches = new ArrayList<>(missing.size());
+        int safeLimit = Math.max(10, Math.min(500, limit));
+        List<CachedTmdbMedia> batchTarget = allMissing.size() > safeLimit
+                ? allMissing.subList(0, safeLimit)
+                : allMissing;
+
+        final int chunkSize = 50;
+        int totalUpdated = 0;
         int failed = 0;
-        for (int i = 0; i < missing.size(); i++) {
-            CachedTmdbMedia cached = missing.get(i);
-            if (i > 0) {
-                TmdbService.pauseQuietly(TmdbService.BULK_REQUEST_DELAY_MS);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            for (int start = 0; start < batchTarget.size(); start += chunkSize) {
+                int end = Math.min(start + chunkSize, batchTarget.size());
+                List<CachedTmdbMedia> chunk = batchTarget.subList(start, end);
+                List<CompletableFuture<Optional<EnrichedMediaPatch>>> futures = new ArrayList<>(chunk.size());
+                for (int i = 0; i < chunk.size(); i++) {
+                    CachedTmdbMedia cached = chunk.get(i);
+                    boolean pace = i >= 4;
+                    futures.add(CompletableFuture.supplyAsync(() -> {
+                        if (pace) {
+                            TmdbService.pauseQuietly(70L);
+                        }
+                        return tmdbService.fetchFullMediaDetails(cached.tmdbId(), cached.mediaType())
+                                .map(item -> new EnrichedMediaPatch(
+                                        cached.mediaId(),
+                                        item.getGenre(),
+                                        item.getCountry(),
+                                        item.getOriginalLanguage(),
+                                        item.getDirector(),
+                                        item.getPosterPath(),
+                                        item.getReleaseDate(),
+                                        item.getLastAirDate(),
+                                        item.getTopCharacters(),
+                                        item.getTmdbRating(),
+                                        item.getTmdbVoteCount(),
+                                        item.getPopularity(),
+                                        item.getTopCast(),
+                                        item.getCertification(),
+                                        item.getKeywords(),
+                                        item.getBackdropPath(),
+                                        item.getTagline(),
+                                        item.getTrailerKey(),
+                                        item.getCollectionName(),
+                                        item.getSeriesStatus(),
+                                        item.getSeasonCount(),
+                                        item.getEpisodeCount()
+                                ));
+                    }, pool));
+                }
+
+                List<EnrichedMediaPatch> chunkPatches = new ArrayList<>(chunk.size());
+                for (CompletableFuture<Optional<EnrichedMediaPatch>> f : futures) {
+                    Optional<EnrichedMediaPatch> patchOpt = f.join();
+                    if (patchOpt.isPresent()) {
+                        chunkPatches.add(patchOpt.get());
+                    } else {
+                        failed++;
+                    }
+                }
+                if (!chunkPatches.isEmpty()) {
+                    totalUpdated += tmdbCatalogRepository.batchUpdateEnrichedMetadata(chunkPatches);
+                }
             }
-            Optional<MediaItem> detailOpt = tmdbService.fetchFullMediaDetails(cached.tmdbId(), cached.mediaType());
-            if (detailOpt.isPresent()) {
-                MediaItem item = detailOpt.get();
-                patches.add(new EnrichedMediaPatch(
-                        cached.mediaId(),
-                        item.getGenre(),
-                        item.getCountry(),
-                        item.getOriginalLanguage(),
-                        item.getDirector(),
-                        item.getPosterPath()
-                ));
-            } else {
-                failed++;
-            }
+        } finally {
+            pool.shutdownNow();
         }
 
-        if (patches.isEmpty()) {
+        if (totalUpdated == 0) {
             redirectAttributes.addFlashAttribute("errorMessage",
                     "Could not fetch TMDB metadata (" + failed + " failed lookups). Verify tmdb.api.key and network connectivity.");
             return redirectToSearch(q, type, redirectAttributes);
         }
 
-        int updated = tmdbCatalogRepository.batchUpdateEnrichedMetadata(patches);
+        int remaining = Math.max(0, allMissing.size() - batchTarget.size());
         String failNote = failed > 0 ? " (" + failed + " skipped)" : "";
+        String remNote = remaining > 0 ? " — " + remaining + " remaining, click Sync Enriched Metadata again to finish." : ".";
         redirectAttributes.addFlashAttribute("successMessage",
-                "Enriched genres, language, director & posters for " + updated + "/" + missing.size() + " titles" + failNote + ".");
+                "Enriched TMDB metadata for " + totalUpdated + "/" + batchTarget.size() + " titles" + failNote + remNote);
         return redirectToSearch(q, type, redirectAttributes);
     }
 

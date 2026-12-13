@@ -102,6 +102,7 @@ public class DiscussionRepository {
                 + "    JOIN media_items m_inner ON m_inner.id = dp.media_id "
                 + "    LEFT JOIN user_ep uep_inner ON uep_inner.series_media_id = dp.media_id "
                 + "    LEFT JOIN user_rev urev_inner ON urev_inner.media_id = dp.media_id "
+                + "    WHERE COALESCE(dp.moderation_status, 'CLEAN') <> 'MOD_HIDDEN' "
                 + "    GROUP BY dp.media_id"
                 + ") "
                 + "SELECT m.id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
@@ -200,17 +201,28 @@ public class DiscussionRepository {
      * ordered chronologically within each checkpoint.
      */
     public List<DiscussionAuthorPost> findPostsWithAuthorsByMediaId(Long mediaId) {
+        return findPostsWithAuthorsByMediaId(mediaId, null);
+    }
+
+    public List<DiscussionAuthorPost> findPostsWithAuthorsByMediaId(Long mediaId, Long viewerUserId) {
         if (mediaId == null) {
             return List.of();
         }
+        if (jdbcTemplate == null) {
+            return findPostsWithAuthorsByMediaId(mediaId);
+        }
         String sql = "SELECT dp.id, dp.author_id, u.name AS author_name, u.role AS author_role, "
                 + "    dp.media_id, dp.checkpoint_season, dp.checkpoint_episode, "
-                + "    dp.content, dp.report_count, dp.is_quarantined, dp.created_at "
+                + "    dp.content, dp.report_count, dp.is_quarantined, dp.created_at, "
+                + "    CASE WHEN ? IS NULL THEN FALSE ELSE EXISTS ("
+                + "        SELECT 1 FROM spoiler_reports sr "
+                + "        WHERE sr.post_id = dp.id AND sr.reporter_id = ? AND sr.resolution_status = 'PENDING'"
+                + "    ) END AS reported_by_viewer "
                 + "FROM discussion_posts dp "
                 + "JOIN users u ON u.id = dp.author_id "
-                + "WHERE dp.media_id = ? "
+                + "WHERE dp.media_id = ? AND COALESCE(dp.moderation_status, 'CLEAN') <> 'MOD_HIDDEN' "
                 + "ORDER BY dp.checkpoint_season ASC, dp.checkpoint_episode ASC, dp.created_at ASC, dp.id ASC";
-        return jdbcTemplate.query(sql, AUTHOR_POST_MAPPER, mediaId);
+        return jdbcTemplate.query(sql, AUTHOR_POST_MAPPER, viewerUserId, viewerUserId, mediaId);
     }
 
     public Optional<DiscussionAuthorPost> findPostByIdAndMediaId(Long postId, Long mediaId) {
@@ -219,10 +231,11 @@ public class DiscussionRepository {
         }
         String sql = "SELECT dp.id, dp.author_id, u.name AS author_name, u.role AS author_role, "
                 + "    dp.media_id, dp.checkpoint_season, dp.checkpoint_episode, "
-                + "    dp.content, dp.report_count, dp.is_quarantined, dp.created_at "
+                + "    dp.content, dp.report_count, dp.is_quarantined, dp.created_at, "
+                + "    FALSE AS reported_by_viewer "
                 + "FROM discussion_posts dp "
                 + "JOIN users u ON u.id = dp.author_id "
-                + "WHERE dp.id = ? AND dp.media_id = ?";
+                + "WHERE dp.id = ? AND dp.media_id = ? AND COALESCE(dp.moderation_status, 'CLEAN') <> 'MOD_HIDDEN'";
         List<DiscussionAuthorPost> list = jdbcTemplate.query(sql, AUTHOR_POST_MAPPER, postId, mediaId);
         return list.stream().findFirst();
     }
@@ -232,9 +245,26 @@ public class DiscussionRepository {
                            int checkpointSeason,
                            int checkpointEpisode,
                            String content) {
+        return insertPostWithShield(authorId, mediaId, checkpointSeason, checkpointEpisode, content, false, "CLEAN", 0, null);
+    }
+
+    public Long insertPostWithShield(Long authorId,
+                                     Long mediaId,
+                                     int checkpointSeason,
+                                     int checkpointEpisode,
+                                     String content,
+                                     boolean preShielded,
+                                     String moderationStatus,
+                                     int riskScore,
+                                     String riskClues) {
+        if (jdbcTemplate == null) {
+            return insertPost(authorId, mediaId, checkpointSeason, checkpointEpisode, content);
+        }
+        String safeStatus = (moderationStatus == null || moderationStatus.isBlank()) ? "CLEAN" : moderationStatus;
         String sql = "INSERT INTO discussion_posts "
-                + "(author_id, media_id, checkpoint_season, checkpoint_episode, content) "
-                + "VALUES (?, ?, ?, ?, ?) RETURNING id";
+                + "(author_id, media_id, checkpoint_season, checkpoint_episode, content, "
+                + "is_quarantined, moderation_status, risk_score, risk_clues) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
         return jdbcTemplate.queryForObject(
                 sql,
                 Long.class,
@@ -242,7 +272,11 @@ public class DiscussionRepository {
                 mediaId,
                 checkpointSeason,
                 checkpointEpisode,
-                content
+                content,
+                preShielded,
+                safeStatus,
+                riskScore,
+                riskClues
         );
     }
 
@@ -255,8 +289,10 @@ public class DiscussionRepository {
         if (postId == null || authorId == null || mediaId == null) {
             return 0;
         }
+        // Preserve is_quarantined on plain edits; authors clear flags via Quick-Fix forward tag move.
         String sql = "UPDATE discussion_posts "
-                + "SET checkpoint_season = ?, checkpoint_episode = ?, content = ? "
+                + "SET checkpoint_season = ?, checkpoint_episode = ?, content = ?, "
+                + "    content_updated_at = CURRENT_TIMESTAMP "
                 + "WHERE id = ? AND author_id = ? AND media_id = ?";
         return jdbcTemplate.update(sql, checkpointSeason, checkpointEpisode, content, postId, authorId, mediaId);
     }
@@ -324,7 +360,8 @@ public class DiscussionRepository {
                 rs.getString("content"),
                 rs.getInt("report_count"),
                 rs.getBoolean("is_quarantined"),
-                createdAt
+                createdAt,
+                rs.getBoolean("reported_by_viewer")
         );
     }
 

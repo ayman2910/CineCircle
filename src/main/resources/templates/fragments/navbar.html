@@ -182,6 +182,18 @@
                             <span class="cc-sidebar-pill">Live</span>
                         </a>
                     </li>
+                    <li>
+                        <a th:href="@{/spoiler-shield}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Spoiler Shield &amp; Trust</span>
+                            <span class="cc-sidebar-pill">Live</span>
+                        </a>
+                    </li>
+                    <li sec:authorize="hasAnyRole('MODERATOR', 'ADMIN')">
+                        <a th:href="@{/moderation}" class="cc-sidebar-link">
+                            <span class="cc-sidebar-link-label">Moderation Triage</span>
+                            <span class="cc-sidebar-pill">Mod</span>
+                        </a>
+                    </li>
                     <li><a th:href="@{/clubs}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Movie Clubs</span></a></li>
                     <li><a th:href="@{/brackets}" class="cc-sidebar-link"><span class="cc-sidebar-link-label">Showdown Brackets</span></a></li>
                     <li>

@@ -11,6 +11,8 @@ import com.cinecircle.service.EpisodeReviewService;
 import com.cinecircle.service.ReviewService;
 import com.cinecircle.service.ReviewService.CatalogPageResult;
 import com.cinecircle.service.ReviewService.MyReviewStats;
+import com.cinecircle.service.ReviewService.ReviewSaveOutcome;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,9 +24,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.security.Principal;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Spring MVC controller for Feature F6 (5-Category Breakdown Rating &amp; Review System).
@@ -32,6 +38,10 @@ import java.util.Optional;
 @Controller
 @RequestMapping("/reviews")
 public class ReviewController {
+
+    private static final String SESSION_REVEALED_REVIEWS = "cc_f17_revealed_reviews";
+    private static final String SESSION_REVEALED_EP_REVIEWS = "cc_f17_revealed_ep_reviews";
+    private static final int MAX_REVEALED_SESSION_IDS = 100;
 
     private final ReviewService reviewService;
     private final EpisodeReviewService episodeReviewService;
@@ -96,6 +106,7 @@ public class ReviewController {
     public String showMediaReviewDetail(@PathVariable Long mediaId,
                                         @RequestParam(required = false) Long editId,
                                         Principal principal,
+                                        HttpSession session,
                                         Model model,
                                         RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
@@ -109,7 +120,9 @@ public class ReviewController {
         List<Review> reviews = reviewService.getMediaReviews(mediaId);
         int userReviewCount = reviewService.countUserReviews(reviews, currentUser.getId());
         boolean hasExistingUserReview = userReviewCount > 0;
-        ReviewForm reviewForm = reviewService.buildInitialForm(reviews, currentUser.getId(), editId);
+        ReviewForm reviewForm = model.containsAttribute("draftReviewForm")
+                ? (ReviewForm) model.getAttribute("draftReviewForm")
+                : reviewService.buildInitialForm(reviews, currentUser.getId(), editId);
         double previewOverallScore = reviewService.calculateWeightedScore(
                 reviewForm.getStoryScore(),
                 reviewForm.getActingScore(),
@@ -118,7 +131,11 @@ public class ReviewController {
                 reviewForm.getRewatchScore()
         );
 
-        boolean isSeries = episodeReviewService.isSeries(summary.getMediaType());
+        boolean isSeries = episodeReviewService != null && episodeReviewService.isSeries(summary.getMediaType());
+        boolean viewerWatched = reviewService.hasViewerWatchedTitle(currentUser.getId(), summary, isSeries);
+        reviewService.applyViewerSpoilerShield(
+                reviews, currentUser.getId(), viewerWatched, readSessionIds(session, SESSION_REVEALED_REVIEWS), mediaId);
+
         model.addAttribute("isSeries", isSeries);
         if (isSeries) {
             Map<Integer, List<EpisodeReviewSummary>> episodesBySeason =
@@ -142,6 +159,16 @@ public class ReviewController {
         return "reviews/detail";
     }
 
+    @PostMapping("/media/{mediaId}/reveal/{reviewId}")
+    public String revealSpoilerReview(@PathVariable Long mediaId,
+                                      @PathVariable Long reviewId,
+                                      Principal principal,
+                                      HttpSession session) {
+        resolveCurrentUser(principal);
+        addSessionId(session, SESSION_REVEALED_REVIEWS, reviewId);
+        return "redirect:/reviews/media/" + mediaId + "#review-" + reviewId;
+    }
+
     @PostMapping("/media/{mediaId}/sync-episodes")
     public String syncEpisodes(@PathVariable Long mediaId,
                                Principal principal,
@@ -160,6 +187,7 @@ public class ReviewController {
     public String showEpisodeReviewDetail(@PathVariable Long mediaId,
                                           @PathVariable Long episodeId,
                                           Principal principal,
+                                          HttpSession session,
                                           Model model,
                                           RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
@@ -171,10 +199,16 @@ public class ReviewController {
         }
 
         List<EpisodeReview> episodeReviews = episodeReviewService.getEpisodeReviews(episodeId);
-        ReviewForm episodeReviewForm =
-                episodeReviewService.buildInitialEpisodeForm(episodeReviews, currentUser.getId());
+        ReviewForm episodeReviewForm = model.containsAttribute("draftReviewForm")
+                ? (ReviewForm) model.getAttribute("draftReviewForm")
+                : episodeReviewService.buildInitialEpisodeForm(episodeReviews, currentUser.getId());
         double previewOverallScore = episodeReviewService.calculatePreviewScore(episodeReviewForm);
         EpisodeReviewSummary episodeSummary = episodeSummaryOpt.get();
+
+        boolean viewerReached = episodeReviewService.hasViewerReachedEpisode(currentUser.getId(), episodeSummary);
+        episodeReviewService.applyViewerEpisodeSpoilerShield(
+                episodeReviews, currentUser.getId(), viewerReached,
+                readSessionIds(session, SESSION_REVEALED_EP_REVIEWS), episodeId);
 
         model.addAttribute("currentUser", currentUser);
         model.addAttribute("episodeSummary", episodeSummary);
@@ -185,17 +219,41 @@ public class ReviewController {
         return "reviews/episode-detail";
     }
 
+    @PostMapping("/media/{mediaId}/episodes/{episodeId}/reveal/{episodeReviewId}")
+    public String revealEpisodeSpoilerReview(@PathVariable Long mediaId,
+                                             @PathVariable Long episodeId,
+                                             @PathVariable Long episodeReviewId,
+                                             Principal principal,
+                                             HttpSession session) {
+        resolveCurrentUser(principal);
+        addSessionId(session, SESSION_REVEALED_EP_REVIEWS, episodeReviewId);
+        return "redirect:/reviews/media/" + mediaId + "/episodes/" + episodeId + "#ep-review-" + episodeReviewId;
+    }
+
     @PostMapping("/media/{mediaId}/episodes/{episodeId}")
     public String submitOrUpdateEpisodeReview(@PathVariable Long mediaId,
                                               @PathVariable Long episodeId,
                                               @ModelAttribute("episodeReviewForm") ReviewForm episodeReviewForm,
+                                              @RequestParam(required = false) String shieldAction,
                                               Principal principal,
                                               RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
+        if ("wrap".equalsIgnoreCase(shieldAction)) {
+            episodeReviewForm.setContainsSpoilers(true);
+        } else if ("confirm".equalsIgnoreCase(shieldAction)) {
+            episodeReviewForm.setAcknowledgeRiskWarning(true);
+        }
         try {
-            String message = episodeReviewService.saveOrUpdateEpisodeReview(
-                    mediaId, episodeId, currentUser.getId(), episodeReviewForm);
-            redirectAttributes.addFlashAttribute("successMessage", message);
+            ReviewSaveOutcome outcome = episodeReviewService.saveOrUpdateEpisodeReviewWithShield(
+                    mediaId, episodeId, currentUser, episodeReviewForm);
+            if (outcome.needsRiskConfirmation()) {
+                redirectAttributes.addFlashAttribute("riskNudgeMessage", outcome.message());
+                redirectAttributes.addFlashAttribute("draftReviewForm", episodeReviewForm);
+            } else {
+                redirectAttributes.addFlashAttribute(
+                        outcome.prePost() != null && outcome.prePost().autoPreShield() ? "warningMessage" : "successMessage",
+                        outcome.message());
+            }
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
@@ -229,12 +287,25 @@ public class ReviewController {
     @PostMapping("/media/{mediaId}")
     public String submitOrUpdateReview(@PathVariable Long mediaId,
                                        @ModelAttribute ReviewForm reviewForm,
+                                       @RequestParam(required = false) String shieldAction,
                                        Principal principal,
                                        RedirectAttributes redirectAttributes) {
         User currentUser = resolveCurrentUser(principal);
+        if ("wrap".equalsIgnoreCase(shieldAction)) {
+            reviewForm.setContainsSpoilers(true);
+        } else if ("confirm".equalsIgnoreCase(shieldAction)) {
+            reviewForm.setAcknowledgeRiskWarning(true);
+        }
         try {
-            String message = reviewService.saveOrUpdateReview(mediaId, currentUser.getId(), reviewForm);
-            redirectAttributes.addFlashAttribute("successMessage", message);
+            ReviewSaveOutcome outcome = reviewService.saveOrUpdateReviewWithShield(mediaId, currentUser, reviewForm);
+            if (outcome.needsRiskConfirmation()) {
+                redirectAttributes.addFlashAttribute("riskNudgeMessage", outcome.message());
+                redirectAttributes.addFlashAttribute("draftReviewForm", reviewForm);
+            } else {
+                redirectAttributes.addFlashAttribute(
+                        outcome.prePost() != null && outcome.prePost().autoPreShield() ? "warningMessage" : "successMessage",
+                        outcome.message());
+            }
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
         }
@@ -263,6 +334,28 @@ public class ReviewController {
             return "redirect:/reviews/media/" + mediaId;
         }
         return "redirect:/reviews";
+    }
+
+    private static Set<Long> readSessionIds(HttpSession session, String key) {
+        if (session == null) return Collections.emptySet();
+        Object raw = session.getAttribute(key);
+        if (!(raw instanceof Set<?> set) || set.isEmpty()) return Collections.emptySet();
+        Set<Long> out = new LinkedHashSet<>();
+        for (Object item : set) {
+            if (item instanceof Long id) out.add(id);
+        }
+        return out;
+    }
+
+    private static void addSessionId(HttpSession session, String key, Long id) {
+        if (session == null || id == null) return;
+        LinkedHashSet<Long> updated = new LinkedHashSet<>(readSessionIds(session, key));
+        updated.add(id);
+        while (updated.size() > MAX_REVEALED_SESSION_IDS) {
+            Iterator<Long> it = updated.iterator();
+            if (it.hasNext()) { it.next(); it.remove(); }
+        }
+        session.setAttribute(key, updated);
     }
 
     private User resolveCurrentUser(Principal principal) {

@@ -15,9 +15,12 @@ import com.cinecircle.model.DiscussionViewModels.UserTitleContext;
 import com.cinecircle.model.Episode;
 import com.cinecircle.model.EpisodeProgress;
 import com.cinecircle.model.MediaItem;
+import com.cinecircle.model.ModerationViewModels.PrePostEvaluation;
+import com.cinecircle.model.User;
 import com.cinecircle.repository.DiscussionRepository;
 import com.cinecircle.repository.EpisodeRepository;
 import com.cinecircle.repository.MediaItemRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -67,15 +70,26 @@ public class SpoilerGuardService {
     private final MediaItemRepository mediaItemRepository;
     private final EpisodeRepository episodeRepository;
     private final EpisodeTmdbSyncService episodeTmdbSyncService;
+    private final SpoilerModerationService spoilerModerationService;
 
     public SpoilerGuardService(DiscussionRepository discussionRepository,
                                MediaItemRepository mediaItemRepository,
                                EpisodeRepository episodeRepository,
                                EpisodeTmdbSyncService episodeTmdbSyncService) {
+        this(discussionRepository, mediaItemRepository, episodeRepository, episodeTmdbSyncService, null);
+    }
+
+    @Autowired
+    public SpoilerGuardService(DiscussionRepository discussionRepository,
+                               MediaItemRepository mediaItemRepository,
+                               EpisodeRepository episodeRepository,
+                               EpisodeTmdbSyncService episodeTmdbSyncService,
+                               SpoilerModerationService spoilerModerationService) {
         this.discussionRepository = discussionRepository;
         this.mediaItemRepository = mediaItemRepository;
         this.episodeRepository = episodeRepository;
         this.episodeTmdbSyncService = episodeTmdbSyncService;
+        this.spoilerModerationService = spoilerModerationService;
     }
 
     public boolean isSeriesMedia(MediaItem media) {
@@ -230,7 +244,8 @@ public class SpoilerGuardService {
                 post.quarantined(),
                 post.createdAt(),
                 formatTimestamp(post.createdAt()),
-                isEditing
+                isEditing,
+                post.reportedByViewer()
         );
     }
 
@@ -349,7 +364,7 @@ public class SpoilerGuardService {
         MediaItem media = mediaOpt.get();
         boolean isSeries = isSeriesMedia(media);
         UserTitleContext context = discussionRepository.findUserTitleContext(userId, mediaId);
-        List<DiscussionAuthorPost> rawPosts = discussionRepository.findPostsWithAuthorsByMediaId(mediaId);
+        List<DiscussionAuthorPost> rawPosts = discussionRepository.findPostsWithAuthorsByMediaId(mediaId, userId);
         boolean movieConfirmedInSession = !isSeries
                 && confirmedMovieIds != null
                 && confirmedMovieIds.contains(mediaId);
@@ -543,6 +558,105 @@ public class SpoilerGuardService {
                 unlockedPostCount,
                 lockedPostCount
         ));
+    }
+
+    public record PostShieldOutcome(MutationResult result, boolean needsRiskConfirmation, String nudgeMessage) {
+    }
+
+    public PostShieldOutcome createPostWithShield(User author,
+                                                  Long mediaId,
+                                                  String rawCheckpointKey,
+                                                  String rawContent,
+                                                  boolean autoUpdateProgress,
+                                                  boolean confirmWatchedEnding,
+                                                  boolean acknowledgeRiskWarning,
+                                                  Set<Long> confirmedMovieIdsOut) {
+        if (author == null || author.getId() == null || mediaId == null) {
+            return new PostShieldOutcome(new MutationResult(false, "Invalid user or media item.", ROOM_SAFE, null), false, null);
+        }
+        Optional<MediaItem> mediaOpt = mediaItemRepository.findById(mediaId);
+        if (mediaOpt.isEmpty()) {
+            return new PostShieldOutcome(new MutationResult(false, "Title not found.", ROOM_SAFE, null), false, null);
+        }
+        String content = sanitizeContent(rawContent);
+        if (content == null) {
+            return new PostShieldOutcome(
+                    new MutationResult(false, "Please enter a comment between 1 and " + MAX_POST_LENGTH + " characters.", ROOM_SAFE, null),
+                    false, null);
+        }
+
+        MediaItem media = mediaOpt.get();
+        boolean isSeries = isSeriesMedia(media);
+        UserTitleContext context = discussionRepository.findUserTitleContext(author.getId(), mediaId);
+        List<Episode> episodes = isSeries ? episodeRepository.findEpisodesBySeriesId(mediaId) : List.of();
+
+        Optional<CheckpointCoord> coordOpt = parseAndValidateCheckpoint(rawCheckpointKey, isSeries, episodes);
+        if (coordOpt.isEmpty()) {
+            String msg = (isSeries && episodes.isEmpty())
+                    ? "Load episodes from TMDB first before tagging a specific episode, or post in Spoiler-Free General."
+                    : "Invalid spoiler checkpoint selected.";
+            return new PostShieldOutcome(new MutationResult(false, msg, ROOM_SPOILER_FREE, null), false, null);
+        }
+
+        CheckpointCoord coord = coordOpt.get();
+        String targetRoom = toRoomKey(coord, isSeries);
+        boolean isProtectedRoom = coord.season() > 0 && coord.episode() > 0;
+
+        if (!isSeries && coord.season() > 0) {
+            boolean alreadyConfirmed = confirmedMovieIdsOut != null && confirmedMovieIdsOut.contains(mediaId);
+            if (!context.movieReviewed() && !alreadyConfirmed && !confirmWatchedEnding) {
+                return new PostShieldOutcome(new MutationResult(
+                        false,
+                        "Tick \"I confirm I've watched the ending\" (or rate/review the movie) before posting in Ending & Plot Twists.",
+                        ROOM_MOVIE_ENDING,
+                        null), false, null);
+            }
+            if (confirmWatchedEnding && confirmedMovieIdsOut != null) {
+                confirmedMovieIdsOut.add(mediaId);
+            }
+        }
+
+        PrePostEvaluation eval = PrePostEvaluation.ALLOW;
+        if (spoilerModerationService != null) {
+            // Check Spoiler-Free rooms (0,0) AND earlier TV episode rooms for forward-episode mentions
+            boolean checkRisk = !isProtectedRoom || isSeries;
+            if (checkRisk) {
+                eval = spoilerModerationService.evaluatePrePostSubmission(
+                        author, mediaId, content, isProtectedRoom && !isSeries,
+                        coord.season(), coord.episode(), acknowledgeRiskWarning);
+                if (eval.requiresConfirmation()) {
+                    return new PostShieldOutcome(
+                            new MutationResult(false, eval.nudgeMessage(), targetRoom, null),
+                            true, eval.nudgeMessage());
+                }
+            }
+        }
+
+        boolean preShield = eval.autoPreShield() && !isProtectedRoom;
+        Long postId = discussionRepository.insertPostWithShield(
+                author.getId(), mediaId, coord.season(), coord.episode(), content,
+                preShield,
+                preShield ? "PRE_SHIELDED" : "CLEAN",
+                eval.risk() != null ? eval.risk().score() : 0,
+                eval.risk() != null ? eval.risk().cluesCsv() : null
+        );
+
+        String progressSuffix = "";
+        if (isSeries && coord.season() > 0 && autoUpdateProgress) {
+            boolean advanced = advanceSeriesProgressIfBehind(
+                    author.getId(), mediaId, episodes, context.episodeProgress(), coord.season(), coord.episode());
+            if (advanced) {
+                progressSuffix = " (Episode Tracker caught up to " + targetRoom + ")";
+            }
+        }
+        if (spoilerModerationService != null && isProtectedRoom) {
+            spoilerModerationService.maybeAwardCleanEtiquetteRecovery(author, mediaId, media.getTitle(), true);
+        }
+
+        String msg = preShield
+                ? "Comment saved in " + describeRoom(targetRoom, isSeries) + " (pre-shielded under your current Trust tier — Quick-Fix available on Spoiler Shield)."
+                : "Comment posted in " + describeRoom(targetRoom, isSeries) + progressSuffix + ".";
+        return new PostShieldOutcome(new MutationResult(true, msg, targetRoom, postId), false, null);
     }
 
     public MutationResult createPost(Long userId,

@@ -14,6 +14,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -451,10 +453,13 @@ public class TmdbService {
                                                                        String dbTmdbId,
                                                                        String dbMediaType) {
         try {
+            String appendValue = "tv".equals(mediaSegment)
+                    ? "watch/providers,credits,content_ratings,keywords,videos"
+                    : "watch/providers,credits,release_dates,keywords,videos";
             URI detailUri = UriComponentsBuilder.fromUriString(normalizedBaseUrl())
                     .pathSegment(mediaSegment, rawTmdbId)
                     .queryParam("api_key", "{apiKey}")
-                    .queryParam("append_to_response", "watch/providers,credits")
+                    .queryParam("append_to_response", appendValue)
                     .encode()
                     .buildAndExpand(Map.of("apiKey", apiKey.trim()))
                     .toUri();
@@ -813,7 +818,213 @@ public class TmdbService {
         item.setFamilySafe(isFamilySafe);
         item.setOriginalLanguage(truncate(originalLanguage, 16));
         item.setDirector(truncate(director, 150));
+        item.setReleaseDate(extractLocalDate(isTv ? detail.get("first_air_date") : detail.get("release_date")));
+        item.setLastAirDate(isTv ? extractLocalDate(detail.get("last_air_date")) : null);
+        item.setTopCharacters(truncate(extractTopCharacters(detail), 300));
+        item.setTmdbRating(extractDoubleValue(detail.get("vote_average")));
+        item.setTmdbVoteCount(extractNullableIntValue(detail.get("vote_count")));
+        item.setPopularity(extractDoubleValue(detail.get("popularity")));
+        item.setTopCast(truncate(extractTopCast(detail), 255));
+        item.setCertification(truncate(extractCertification(detail, isTv), 20));
+        item.setKeywords(truncate(extractKeywords(detail, isTv), 255));
+        item.setBackdropPath(truncate(extractNormalizedPath(detail.get("backdrop_path")), 255));
+        item.setTagline(truncate(firstNonBlankString(detail.get("tagline")), 255));
+        item.setTrailerKey(truncate(extractOfficialTrailerKey(detail), 32));
+        item.setCollectionName(truncate(extractCollectionName(detail, isTv), 150));
+        item.setSeriesStatus(isTv ? truncate(firstNonBlankString(detail.get("status")), 30) : null);
+        item.setSeasonCount(isTv ? extractNullableIntValue(detail.get("number_of_seasons")) : null);
+        item.setEpisodeCount(isTv ? extractNullableIntValue(detail.get("number_of_episodes")) : null);
         return item;
+    }
+
+    public static LocalDate extractLocalDate(Object dateObj) {
+        if (!(dateObj instanceof String raw) || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() < 10) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(trimmed.substring(0, 10));
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    public static String extractTopCharacters(Map<String, Object> detail) {
+        if (detail == null || !(detail.get("credits") instanceof Map<?, ?> credits)) {
+            return null;
+        }
+        if (!(credits.get("cast") instanceof List<?> castList) || castList.isEmpty()) {
+            return null;
+        }
+        LinkedHashSet<String> characters = new LinkedHashSet<>();
+        for (Object entry : castList) {
+            if (!(entry instanceof Map<?, ?> member)) {
+                continue;
+            }
+            if (!(member.get("character") instanceof String raw) || raw.isBlank()) {
+                continue;
+            }
+            String cleaned = raw.replaceAll("\\s*\\([^)]*\\)", " ").trim();
+            for (String part : cleaned.split("/")) {
+                String candidate = part.trim().replaceAll("\\s+", " ");
+                String lower = candidate.toLowerCase(Locale.ROOT);
+                if (candidate.length() < 3
+                        || "self".equals(lower)
+                        || "himself".equals(lower)
+                        || "herself".equals(lower)
+                        || "narrator".equals(lower)
+                        || "uncredited".equals(lower)) {
+                    continue;
+                }
+                characters.add(candidate);
+                if (characters.size() >= 6) {
+                    return String.join(", ", characters);
+                }
+            }
+        }
+        return characters.isEmpty() ? null : String.join(", ", characters);
+    }
+
+    public static String extractTopCast(Map<String, Object> detail) {
+        if (detail == null || !(detail.get("credits") instanceof Map<?, ?> credits)) {
+            return null;
+        }
+        if (!(credits.get("cast") instanceof List<?> castList) || castList.isEmpty()) {
+            return null;
+        }
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        for (Object entry : castList) {
+            if (entry instanceof Map<?, ?> member && member.get("name") instanceof String name && !name.isBlank()) {
+                names.add(name.trim());
+                if (names.size() >= 4) {
+                    break;
+                }
+            }
+        }
+        return names.isEmpty() ? null : String.join(", ", names);
+    }
+
+    public static String extractKeywords(Map<String, Object> detail, boolean isTv) {
+        if (detail == null || !(detail.get("keywords") instanceof Map<?, ?> kwMap)) {
+            return null;
+        }
+        Object listObj = isTv ? kwMap.get("results") : kwMap.get("keywords");
+        if (!(listObj instanceof List<?> kwList) || kwList.isEmpty()) {
+            return null;
+        }
+        LinkedHashSet<String> words = new LinkedHashSet<>();
+        for (Object entry : kwList) {
+            if (entry instanceof Map<?, ?> item && item.get("name") instanceof String name && !name.isBlank()) {
+                words.add(name.trim().toLowerCase(Locale.ROOT));
+                if (words.size() >= 8) {
+                    break;
+                }
+            }
+        }
+        return words.isEmpty() ? null : String.join(", ", words);
+    }
+
+    public static String extractCertification(Map<String, Object> detail, boolean isTv) {
+        if (detail == null) {
+            return null;
+        }
+        List<String> regions = List.of("US", "IN", "GB");
+        if (isTv) {
+            if (!(detail.get("content_ratings") instanceof Map<?, ?> wrapper)
+                    || !(wrapper.get("results") instanceof List<?> results)) {
+                return null;
+            }
+            for (String iso : regions) {
+                for (Object entry : results) {
+                    if (entry instanceof Map<?, ?> row
+                            && iso.equalsIgnoreCase(String.valueOf(row.get("iso_3166_1")))
+                            && row.get("rating") instanceof String rating && !rating.isBlank()) {
+                        return rating.trim();
+                    }
+                }
+            }
+            return null;
+        }
+        if (!(detail.get("release_dates") instanceof Map<?, ?> wrapper)
+                || !(wrapper.get("results") instanceof List<?> results)) {
+            return null;
+        }
+        for (String iso : regions) {
+            for (Object entry : results) {
+                if (entry instanceof Map<?, ?> row
+                        && iso.equalsIgnoreCase(String.valueOf(row.get("iso_3166_1")))
+                        && row.get("release_dates") instanceof List<?> dates) {
+                    for (Object d : dates) {
+                        if (d instanceof Map<?, ?> dm && dm.get("certification") instanceof String cert && !cert.isBlank()) {
+                            return cert.trim();
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    public static String extractOfficialTrailerKey(Map<String, Object> detail) {
+        if (detail == null || !(detail.get("videos") instanceof Map<?, ?> videos)
+                || !(videos.get("results") instanceof List<?> results)) {
+            return null;
+        }
+        String fallbackKey = null;
+        for (Object entry : results) {
+            if (!(entry instanceof Map<?, ?> vid)) {
+                continue;
+            }
+            String site = vid.get("site") instanceof String s ? s.trim() : "";
+            String type = vid.get("type") instanceof String t ? t.trim() : "";
+            String key = vid.get("key") instanceof String k ? k.trim() : "";
+            if (!"YouTube".equalsIgnoreCase(site) || !"Trailer".equalsIgnoreCase(type) || key.isEmpty()) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(vid.get("official"))) {
+                return key;
+            }
+            if (fallbackKey == null) {
+                fallbackKey = key;
+            }
+        }
+        return fallbackKey;
+    }
+
+    private static String extractCollectionName(Map<String, Object> detail, boolean isTv) {
+        if (isTv || detail == null || !(detail.get("belongs_to_collection") instanceof Map<?, ?> col)) {
+            return null;
+        }
+        return col.get("name") instanceof String name && !name.isBlank() ? name.trim() : null;
+    }
+
+    private static Double extractDoubleValue(Object value) {
+        if (value instanceof Number num) {
+            double d = num.doubleValue();
+            return Double.isFinite(d) ? d : null;
+        }
+        return null;
+    }
+
+    private static Integer extractNullableIntValue(Object value) {
+        if (value instanceof Number num) {
+            return num.intValue();
+        }
+        return null;
+    }
+
+    private static String extractNormalizedPath(Object pathObj) {
+        if (pathObj instanceof String s && !s.isBlank()) {
+            String trimmed = s.trim();
+            if (!trimmed.startsWith("/") && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+                return "/" + trimmed;
+            }
+            return trimmed;
+        }
+        return null;
     }
 
     private String extractIdString(Object idObj) {
