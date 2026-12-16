@@ -1,16 +1,22 @@
 package com.cinecircle.service;
 
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
+import com.cinecircle.model.MediaItem;
 import com.cinecircle.model.MediaReviewSummary;
+import com.cinecircle.model.MediaReviewSummary.JoinedChallengeChip;
 import com.cinecircle.model.ModerationViewModels.PrePostEvaluation;
 import com.cinecircle.model.Review;
 import com.cinecircle.model.ReviewForm;
 import com.cinecircle.model.User;
 import com.cinecircle.repository.ReviewRepository;
+import com.cinecircle.repository.ReviewRepository.JoinedChallengeCriterionRow;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -32,6 +38,7 @@ public class ReviewService {
     public static final int MAX_SCORE = 10;
     public static final int MAX_REVIEW_TEXT_LENGTH = 2000;
     public static final int CATALOG_PAGE_SIZE = 25;
+    private static final int MAX_JOINED_CHALLENGE_CHIPS = 4;
 
     public record MyReviewStats(int totalReviews, Double averageOverallScore, int rewatchCount) {
     }
@@ -165,9 +172,65 @@ public class ReviewService {
 
     public Optional<MediaReviewSummary> getMediaSummary(Long mediaId, Long currentUserId) {
         Optional<MediaReviewSummary> summaryOpt = reviewRepository.findMediaSummaryById(mediaId, currentUserId);
-        summaryOpt.ifPresent(summary ->
-                summary.setInWatchlist(reviewRepository.isMediaInActiveWatchlist(currentUserId, mediaId)));
+        summaryOpt.ifPresent(summary -> {
+            summary.setInWatchlist(reviewRepository.isMediaInActiveWatchlist(currentUserId, mediaId));
+            summary.setMatchingJoinedChallenges(findMatchingJoinedChallenges(currentUserId, summary));
+        });
         return summaryOpt;
+    }
+
+    public List<JoinedChallengeChip> findMatchingJoinedChallenges(Long userId, MediaReviewSummary summary) {
+        if (userId == null || summary == null || summary.getMediaId() == null || reviewRepository == null) {
+            return List.of();
+        }
+        List<JoinedChallengeCriterionRow> rows =
+                reviewRepository.findJoinedActiveChallengeCriteria(userId, summary.getMediaId());
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+
+        MediaItem media = new MediaItem();
+        media.setId(summary.getMediaId());
+        media.setTitle(summary.getTitle());
+        media.setMediaType(summary.getMediaType());
+        media.setGenre(summary.getGenre());
+        media.setCountry(summary.getCountry());
+        media.setReleaseYear(summary.getReleaseYear());
+        media.setRuntimeMinutes(summary.getRuntimeMinutes());
+        media.setVibeTags(summary.getVibeTags());
+        media.setFamilySafe(summary.isFamilySafe());
+        media.setOriginalLanguage(summary.getOriginalLanguage());
+        media.setDirector(summary.getDirector());
+
+        List<JoinedChallengeChip> chips = new ArrayList<>();
+        Set<Long> seenChallengeIds = new LinkedHashSet<>();
+        for (JoinedChallengeCriterionRow row : rows) {
+            if (row == null || row.criterion() == null || seenChallengeIds.contains(row.challengeId())) {
+                continue;
+            }
+            CriterionRow cr = row.criterion();
+            if (cr.ownedPlatformOnly() && !row.onOwnedPlatform()) {
+                continue;
+            }
+            if (cr.metric() == ChallengeMetric.SERIES_FINISHED) {
+                if (!summary.isSeries()) {
+                    continue;
+                }
+            } else {
+                List<String> failures = new ArrayList<>(1);
+                Set<Long> poolIds = row.inPool() ? Set.of(summary.getMediaId()) : Set.of();
+                ChallengeService.checkMediaMetadataConstraints(media, cr, poolIds, failures);
+                if (!failures.isEmpty()) {
+                    continue;
+                }
+            }
+            seenChallengeIds.add(row.challengeId());
+            chips.add(new JoinedChallengeChip(row.challengeId(), row.challengeTitle(), "/challenges/" + row.challengeId()));
+            if (chips.size() >= MAX_JOINED_CHALLENGE_CHIPS) {
+                break;
+            }
+        }
+        return List.copyOf(chips);
     }
 
     public List<Review> getMediaReviews(Long mediaId) {

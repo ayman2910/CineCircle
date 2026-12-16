@@ -1,10 +1,16 @@
 package com.cinecircle;
 
 import com.cinecircle.controller.ReviewController;
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
+import com.cinecircle.model.ChallengeViewModels.RewatchPolicy;
 import com.cinecircle.model.MediaReviewSummary;
+import com.cinecircle.model.MediaReviewSummary.JoinedChallengeChip;
 import com.cinecircle.model.Review;
+import com.cinecircle.model.ReviewForm;
 import com.cinecircle.model.User;
 import com.cinecircle.repository.ReviewRepository;
+import com.cinecircle.repository.ReviewRepository.JoinedChallengeCriterionRow;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.ReviewService;
 import com.cinecircle.service.ReviewService.CatalogPageResult;
@@ -15,12 +21,31 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.ui.ConcurrentModel;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.context.support.StaticWebApplicationContext;
+import org.springframework.web.servlet.support.RequestContext;
+import org.thymeleaf.IEngineConfiguration;
+import org.thymeleaf.context.WebContext;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.spring6.context.webmvc.SpringWebMvcThymeleafRequestContext;
+import org.thymeleaf.spring6.naming.SpringContextVariableNames;
+import org.thymeleaf.templatemode.TemplateMode;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
+import org.thymeleaf.templateresolver.ITemplateResolver;
+import org.thymeleaf.templateresolver.TemplateResolution;
+import org.thymeleaf.templateresource.StringTemplateResource;
+import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -279,6 +304,182 @@ class ReviewServiceTest {
 
         assertFalse(repository.isMediaInActiveWatchlist(null, 3L));
         assertFalse(repository.isMediaInActiveWatchlist(1L, null));
+    }
+
+    @Test
+    void hubSearchMatchesDirectorAndTopCastAndProjectsEnrichedColumns() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(
+                anyString(),
+                ArgumentMatchers.<RowMapper<MediaReviewSummary>>any(),
+                any(Object[].class)
+        )).thenReturn(List.of());
+
+        ReviewRepository repository = new ReviewRepository(jdbcTemplate);
+        repository.findHubCatalogSummaries(1L, "Nolan", "MOVIE", "highest");
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).query(
+                sqlCaptor.capture(),
+                ArgumentMatchers.<RowMapper<?>>any(),
+                any(Object[].class)
+        );
+        String sql = sqlCaptor.getValue().replaceAll("\\s+", " ").toUpperCase();
+        assertTrue(sql.contains("M.DIRECTOR ILIKE ?"), "Expected hub search to include director");
+        assertTrue(sql.contains("M.TOP_CAST ILIKE ?"), "Expected hub search to include top_cast");
+        assertTrue(sql.contains("M.ORIGINAL_LANGUAGE") && sql.contains("M.TAGLINE")
+                        && sql.contains("M.CERTIFICATION") && sql.contains("M.TRAILER_KEY")
+                        && sql.contains("M.BACKDROP_PATH"),
+                "Expected summary SELECT to project all 7 enriched metadata columns");
+    }
+
+    @Test
+    void mediaSummaryHelpersAndJoinedChallengeChipsMatchF20RulesCleanly() {
+        MediaReviewSummary interstellar = summary(10L, "Interstellar", "MOVIE", "Epic,Smart Plot");
+        interstellar.setGenre("Sci-Fi, Drama");
+        interstellar.setCountry("USA");
+        interstellar.setReleaseYear(2014);
+        interstellar.setRuntimeMinutes(169);
+        interstellar.setOriginalLanguage("en");
+        interstellar.setDirector("Christopher Nolan");
+        interstellar.setTopCast("Matthew McConaughey, Anne Hathaway");
+        interstellar.setTagline("Mankind was born on Earth. It was never meant to die here.");
+        interstellar.setCertification("PG-13");
+        interstellar.setTrailerKey("zSWdZVtXT7E");
+        interstellar.setBackdropPath("/interstellar_bg.jpg");
+
+        assertEquals("https://image.tmdb.org/t/p/w1280/interstellar_bg.jpg", interstellar.getResolvedBackdropUrl());
+        assertEquals("https://www.youtube.com/watch?v=zSWdZVtXT7E", interstellar.getTrailerUrl());
+        assertEquals("English", interstellar.getLanguageLabel());
+        assertEquals("Director", interstellar.getDirectorLabel());
+
+        CriterionRow sciFiRule = new CriterionRow(1L, 101L, 0, "Sci-Fi", ChallengeMetric.TITLES,
+                "Sci-Fi", null, null, null, null, "MOVIE", 2010, 2020, null, null, null,
+                false, false, false, RewatchPolicy.ALLOW, null, 3);
+        CriterionRow duplicateSciFiSquare = new CriterionRow(2L, 101L, 1, "Nolan", ChallengeMetric.TITLES,
+                null, null, null, null, "Nolan", "MOVIE", null, null, null, null, null,
+                false, false, false, RewatchPolicy.ALLOW, null, 1);
+        CriterionRow nonMatchingBanglaRule = new CriterionRow(3L, 102L, 0, "Bangla", ChallengeMetric.TITLES,
+                null, "Bangladesh", null, "bn", null, "MOVIE", null, null, null, null, null,
+                false, false, false, RewatchPolicy.ALLOW, null, 3);
+        CriterionRow ownedPlanRequiredRule = new CriterionRow(4L, 103L, 0, "Owned Plan", ChallengeMetric.TITLES,
+                "Sci-Fi", null, null, null, null, null, null, null, null, null, null,
+                false, true, false, RewatchPolicy.ALLOW, null, 2);
+
+        ReviewRepository stubRepo = new ReviewRepository(null) {
+            @Override
+            public Optional<MediaReviewSummary> findMediaSummaryById(Long mediaId, Long currentUserId) {
+                return Optional.of(interstellar);
+            }
+
+            @Override
+            public boolean isMediaInActiveWatchlist(Long userId, Long mediaId) {
+                return false;
+            }
+
+            @Override
+            public List<JoinedChallengeCriterionRow> findJoinedActiveChallengeCriteria(Long userId, Long mediaId) {
+                return List.of(
+                        new JoinedChallengeCriterionRow(101L, "Sci-Fi Odyssey", sciFiRule, false, false),
+                        new JoinedChallengeCriterionRow(101L, "Sci-Fi Odyssey", duplicateSciFiSquare, false, false),
+                        new JoinedChallengeCriterionRow(102L, "Bangla Classics", nonMatchingBanglaRule, false, false),
+                        new JoinedChallengeCriterionRow(103L, "Stream Owned Only", ownedPlanRequiredRule, false, false)
+                );
+            }
+        };
+
+        ReviewService service = new ReviewService(stubRepo);
+        MediaReviewSummary detail = service.getMediaSummary(10L, 1L).orElseThrow();
+        assertEquals(1, detail.getMatchingJoinedChallenges().size(),
+                "Expected 1 deduplicated chip (Sci-Fi Odyssey only; Bangla & unowned-plan excluded)");
+        assertEquals("Sci-Fi Odyssey", detail.getMatchingJoinedChallenges().get(0).title());
+        assertEquals("/challenges/101", detail.getMatchingJoinedChallenges().get(0).url());
+        assertTrue(service.findMatchingJoinedChallenges(null, detail).isEmpty());
+    }
+
+    @Test
+    void detailTemplateRendersBackdropCreditsTrailerAndJoinedChallengeChips() {
+        SpringTemplateEngine engine = new SpringTemplateEngine();
+        ITemplateResolver navbarStub = new ITemplateResolver() {
+            @Override public String getName() { return "navbarStub"; }
+            @Override public Integer getOrder() { return 1; }
+            @Override
+            public TemplateResolution resolveTemplate(IEngineConfiguration cfg, String owner, String template, Map<String, Object> attrs) {
+                if ("fragments/navbar".equals(template)) {
+                    return new TemplateResolution(
+                            new StringTemplateResource("<nav th:fragment=\"navbar\">Navbar</nav>"),
+                            TemplateMode.HTML,
+                            org.thymeleaf.cache.NonCacheableCacheEntryValidity.INSTANCE
+                    );
+                }
+                return null;
+            }
+        };
+        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+        resolver.setOrder(2);
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setTemplateMode(TemplateMode.HTML);
+        resolver.setCharacterEncoding("UTF-8");
+        engine.addTemplateResolver(navbarStub);
+        engine.addTemplateResolver(resolver);
+
+        MediaReviewSummary s = summary(10L, "Interstellar", "MOVIE", "Epic");
+        s.setReleaseYear(2014);
+        s.setGenre("Sci-Fi");
+        s.setCountry("USA");
+        s.setOriginalLanguage("en");
+        s.setDirector("Christopher Nolan");
+        s.setTopCast("Matthew McConaughey, Anne Hathaway");
+        s.setTagline("Mankind was born on Earth.");
+        s.setCertification("PG-13");
+        s.setTrailerKey("zSWdZVtXT7E");
+        s.setBackdropPath("/hero.jpg");
+        s.setMatchingJoinedChallenges(List.of(new JoinedChallengeChip(101L, "Sci-Fi Odyssey", "/challenges/101")));
+
+        User viewer = new User();
+        viewer.setId(1L);
+        viewer.setName("Suhaila Obdhi");
+        viewer.setEmail("obdhi@cinecircle.com");
+
+        MockServletContext servletContext = new MockServletContext();
+        StaticWebApplicationContext wac = new StaticWebApplicationContext();
+        wac.setServletContext(servletContext);
+        wac.refresh();
+        servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, wac);
+        MockHttpServletRequest request = new MockHttpServletRequest(servletContext);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Map<String, Object> modelMap = new java.util.LinkedHashMap<>();
+        modelMap.put("currentUser", viewer);
+        modelMap.put("summary", s);
+        modelMap.put("reviews", List.of());
+        modelMap.put("reviewForm", new ReviewForm());
+        modelMap.put("hasExistingUserReview", false);
+        modelMap.put("userReviewCount", 0);
+        modelMap.put("previewOverallScore", 7.0);
+        modelMap.put("isSeries", false);
+        modelMap.put("episodesBySeason", Map.of());
+        modelMap.put("totalEpisodeCount", 0);
+        modelMap.put("ratedEpisodeCount", 0);
+
+        JakartaServletWebApplication webApp = JakartaServletWebApplication.buildApplication(servletContext);
+        var exchange = webApp.buildExchange(request, response);
+        WebContext ctx = new WebContext(exchange, Locale.ENGLISH);
+        ctx.setVariables(modelMap);
+        RequestContext springRequestContext = new RequestContext(request, response, servletContext, modelMap);
+        ctx.setVariable(SpringContextVariableNames.SPRING_REQUEST_CONTEXT, springRequestContext);
+        ctx.setVariable(SpringContextVariableNames.THYMELEAF_REQUEST_CONTEXT,
+                new SpringWebMvcThymeleafRequestContext(springRequestContext, request));
+
+        String html = engine.process("reviews/detail", ctx);
+        assertTrue(html.contains("https://image.tmdb.org/t/p/w1280/hero.jpg"));
+        assertTrue(html.contains("Mankind was born on Earth."));
+        assertTrue(html.contains("PG-13"));
+        assertTrue(html.contains("Christopher Nolan"));
+        assertTrue(html.contains("Matthew McConaughey"));
+        assertTrue(html.contains("Watch Trailer"));
+        assertTrue(html.contains("Counts toward:"));
+        assertTrue(html.contains("Sci-Fi Odyssey"));
     }
 
     private static MediaReviewSummary summary(long mediaId, String title, String mediaType, String vibeTags) {

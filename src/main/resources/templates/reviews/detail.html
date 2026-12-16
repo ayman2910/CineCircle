@@ -27,6 +27,15 @@
 
         <!-- Hero & Community 5-Category Breakdown Panel -->
         <section class="cc-panel f6-hero-panel" aria-label="Title summary and community 5-category breakdown">
+            <img th:if="${summary.resolvedBackdropUrl != null}"
+                 th:src="${summary.resolvedBackdropUrl}"
+                 th:alt="${summary.title} + ' backdrop'"
+                 class="f6-hero-backdrop"
+                 loading="lazy"
+                 decoding="async"
+                 onerror="this.style.display='none';"/>
+            <div class="f6-hero-scrim" aria-hidden="true"></div>
+
             <div class="cc-poster-frame f6-hero-poster">
                 <img th:if="${summary.resolvedPosterUrl != null}"
                      th:src="${summary.resolvedPosterUrl}"
@@ -55,10 +64,20 @@
             <div class="f6-hero-info">
                 <h1 class="f6-detail-title" th:text="${summary.title}">Title</h1>
 
+                <p class="f6-hero-tagline"
+                   th:if="${summary.tagline != null and !#strings.isEmpty(summary.tagline)}"
+                   th:text="${summary.tagline}">Tagline</p>
+
                 <p class="f6-detail-meta">
+                    <span class="cc-badge cc-mono f6-cert-badge"
+                          th:if="${summary.certification != null and !#strings.isEmpty(summary.certification)}"
+                          th:text="${summary.certification}">PG-13</span>
                     <span class="cc-mono" th:if="${summary.releaseYear != null}" th:text="${summary.releaseYear}">2020</span>
                     <span th:if="${summary.releaseYear != null}"> &bull; </span>
                     <span class="cc-mono" th:text="${summary.runtimeMinutes} + ' min'">120 min</span>
+                    <span th:if="${summary.languageLabel != null}">
+                        &bull; <span th:text="${summary.languageLabel}">English</span>
+                    </span>
                     <span th:if="${summary.genre != null and !#strings.isEmpty(summary.genre)}">
                         &bull; <span th:text="${summary.genre}">Genre</span>
                     </span>
@@ -70,6 +89,18 @@
                     </span>
                 </p>
 
+                <div class="f6-hero-credits"
+                     th:if="${(summary.director != null and !#strings.isEmpty(summary.director)) or (summary.topCast != null and !#strings.isEmpty(summary.topCast))}">
+                    <span th:if="${summary.director != null and !#strings.isEmpty(summary.director)}">
+                        <strong th:text="${summary.directorLabel} + ':'">Director:</strong>
+                        <span th:text="${summary.director}">Christopher Nolan</span>
+                    </span>
+                    <span th:if="${summary.topCast != null and !#strings.isEmpty(summary.topCast)}">
+                        <strong>Starring:</strong>
+                        <span th:text="${summary.topCast}">Matthew McConaughey, Anne Hathaway</span>
+                    </span>
+                </div>
+
                 <div class="f6-vibe-list"
                      th:if="${!#lists.isEmpty(summary.vibeTagList)}"
                      aria-label="Mood tags">
@@ -78,11 +109,31 @@
                           th:text="${tag}">Feel-Good</span>
                 </div>
 
+                <div class="f6-challenge-strip"
+                     th:if="${!#lists.isEmpty(summary.matchingJoinedChallenges)}"
+                     aria-label="Joined challenges this title counts toward">
+                    <span class="f6-challenge-label">Counts toward:</span>
+                    <a class="f6-challenge-chip"
+                       th:each="ch : ${summary.matchingJoinedChallenges}"
+                       th:href="@{${ch.url}}"
+                       th:text="${ch.title}">World Cinema 2026</a>
+                </div>
+
                 <p class="f6-hero-overview"
                    th:if="${summary.overview != null and !#strings.isEmpty(summary.overview)}"
                    th:text="${summary.overview}">Overview</p>
 
                 <div class="f6-cross-links" aria-label="Related title actions">
+                    <a th:if="${summary.trailerUrl != null}"
+                       th:href="${summary.trailerUrl}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="cc-btn cc-btn-primary cc-btn-sm f6-trailer-btn">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        <span>Watch Trailer</span>
+                    </a>
                     <a th:if="${summary.platformDetailUrl != null}"
                        th:href="${summary.platformDetailUrl}"
                        class="cc-btn cc-btn-ghost cc-btn-sm">
