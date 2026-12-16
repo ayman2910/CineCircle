@@ -1,5 +1,8 @@
 package com.cinecircle.repository;
 
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
+import com.cinecircle.model.ChallengeViewModels.RewatchPolicy;
 import com.cinecircle.model.MediaReviewSummary;
 import com.cinecircle.model.Review;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +28,15 @@ import java.util.Set;
  */
 @Repository
 public class ReviewRepository {
+
+    public record JoinedChallengeCriterionRow(
+            long challengeId,
+            String challengeTitle,
+            CriterionRow criterion,
+            boolean inPool,
+            boolean onOwnedPlatform
+    ) {
+    }
 
     private static final String WEIGHTED_OVERALL_SQL =
             "ROUND((r.story_score * 0.30 + r.acting_score * 0.20 + r.visuals_score * 0.20 "
@@ -71,8 +83,10 @@ public class ReviewRepository {
 
         StringBuilder whereClause = new StringBuilder("WHERE 1=1");
         if (search != null && !search.isBlank()) {
-            whereClause.append(" AND (m.title ILIKE ? OR m.genre ILIKE ?)");
+            whereClause.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR m.director ILIKE ? OR m.top_cast ILIKE ?)");
             String pattern = "%" + search.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
         }
@@ -305,6 +319,108 @@ public class ReviewRepository {
     }
 
     /**
+     * Loads criteria strictly for the viewer's joined, active, live-season F20 challenges in 1 query.
+     */
+    public List<JoinedChallengeCriterionRow> findJoinedActiveChallengeCriteria(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null || jdbcTemplate == null) {
+            return List.of();
+        }
+        String sql = "SELECT "
+                + "    wc.id AS challenge_id, "
+                + "    wc.title AS challenge_title, "
+                + "    wc.required_genre AS legacy_genre, "
+                + "    wc.max_runtime_rule AS legacy_max_runtime, "
+                + "    cc.id AS criterion_id, "
+                + "    cc.position, "
+                + "    cc.label, "
+                + "    cc.metric, "
+                + "    cc.genre, "
+                + "    cc.country, "
+                + "    cc.region, "
+                + "    cc.original_language, "
+                + "    cc.director, "
+                + "    cc.media_type, "
+                + "    cc.min_year, "
+                + "    cc.max_year, "
+                + "    cc.min_runtime, "
+                + "    cc.max_runtime, "
+                + "    cc.vibe_tag, "
+                + "    COALESCE(cc.family_safe_only, FALSE) AS family_safe_only, "
+                + "    COALESCE(cc.owned_platform_only, FALSE) AS owned_platform_only, "
+                + "    COALESCE(cc.pool_only, FALSE) AS pool_only, "
+                + "    cc.rewatch_policy, "
+                + "    cc.min_review_chars, "
+                + "    COALESCE(cc.required_count, 1) AS required_count, "
+                + "    EXISTS ( "
+                + "        SELECT 1 FROM challenge_pool_items cpi "
+                + "        WHERE cpi.challenge_id = wc.id AND cpi.media_id = ? "
+                + "    ) AS in_pool, "
+                + "    EXISTS ( "
+                + "        SELECT 1 FROM streaming_availability sa "
+                + "        JOIN user_subscriptions us "
+                + "          ON LOWER(TRIM(us.platform_name)) = LOWER(TRIM(sa.platform_name)) "
+                + "        WHERE us.user_id = ? "
+                + "          AND sa.media_id = ? "
+                + "          AND UPPER(TRIM(sa.access_type)) IN ('SUBSCRIPTION', 'FREE') "
+                + "    ) AS on_owned_platform "
+                + "FROM user_challenges uc "
+                + "JOIN watch_challenges wc ON wc.id = uc.challenge_id "
+                + "LEFT JOIN challenge_criteria cc ON cc.challenge_id = wc.id "
+                + "WHERE uc.user_id = ? "
+                + "  AND uc.is_active = TRUE "
+                + "  AND wc.is_published = TRUE "
+                + "  AND (wc.start_date IS NULL OR wc.start_date <= CURRENT_DATE) "
+                + "  AND (wc.end_date IS NULL OR wc.end_date >= CURRENT_DATE) "
+                + "ORDER BY wc.id ASC, cc.position ASC NULLS LAST";
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            long challengeId = rs.getLong("challenge_id");
+            String challengeTitle = rs.getString("challenge_title");
+            CriterionRow criterion;
+            if (rs.getObject("criterion_id") == null) {
+                criterion = new CriterionRow(
+                        0L, challengeId, 0, challengeTitle, ChallengeMetric.TITLES,
+                        rs.getString("legacy_genre"), null, null, null, null, null,
+                        null, null, null, (Integer) rs.getObject("legacy_max_runtime"),
+                        null, false, false, false, RewatchPolicy.ALLOW, null, 1
+                );
+            } else {
+                criterion = new CriterionRow(
+                        rs.getLong("criterion_id"),
+                        challengeId,
+                        rs.getInt("position"),
+                        rs.getString("label"),
+                        ChallengeMetric.fromDb(rs.getString("metric")),
+                        rs.getString("genre"),
+                        rs.getString("country"),
+                        rs.getString("region"),
+                        rs.getString("original_language"),
+                        rs.getString("director"),
+                        rs.getString("media_type"),
+                        (Integer) rs.getObject("min_year"),
+                        (Integer) rs.getObject("max_year"),
+                        (Integer) rs.getObject("min_runtime"),
+                        (Integer) rs.getObject("max_runtime"),
+                        rs.getString("vibe_tag"),
+                        rs.getBoolean("family_safe_only"),
+                        rs.getBoolean("owned_platform_only"),
+                        rs.getBoolean("pool_only"),
+                        RewatchPolicy.fromDb(rs.getString("rewatch_policy")),
+                        (Integer) rs.getObject("min_review_chars"),
+                        rs.getInt("required_count")
+                );
+            }
+            return new JoinedChallengeCriterionRow(
+                    challengeId,
+                    challengeTitle,
+                    criterion,
+                    rs.getBoolean("in_pool"),
+                    rs.getBoolean("on_owned_platform")
+            );
+        }, mediaId, userId, mediaId, userId);
+    }
+
+    /**
      * Backward-compatible alias for {@link #findReviewsByMediaId(Long)}.
      */
     public List<Review> findByMediaId(Long mediaId) {
@@ -361,6 +477,7 @@ public class ReviewRepository {
                 + ") "
                 + "SELECT m.id AS media_id, m.title, m.media_type, m.genre, m.country, "
                 + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                + "    m.director, m.top_cast, m.original_language, m.tagline, m.certification, m.trailer_key, m.backdrop_path, "
                 + "    COALESCE(cs.reviewer_count, 0) AS reviewer_count, "
                 + "    COALESCE(tc.total_review_count, 0) AS total_review_count, "
                 + "    cs.avg_overall, cs.avg_story, cs.avg_acting, "
@@ -426,6 +543,13 @@ public class ReviewRepository {
         summary.setPosterPath(rs.getString("poster_path"));
         summary.setOverview(rs.getString("overview"));
         summary.setFamilySafe(rs.getBoolean("is_family_safe"));
+        summary.setDirector(rs.getString("director"));
+        summary.setTopCast(rs.getString("top_cast"));
+        summary.setOriginalLanguage(rs.getString("original_language"));
+        summary.setTagline(rs.getString("tagline"));
+        summary.setCertification(rs.getString("certification"));
+        summary.setTrailerKey(rs.getString("trailer_key"));
+        summary.setBackdropPath(rs.getString("backdrop_path"));
         summary.setReviewerCount(rs.getInt("reviewer_count"));
         summary.setTotalReviewCount(rs.getInt("total_review_count"));
         summary.setAvgOverall(getNullableDouble(rs, "avg_overall"));

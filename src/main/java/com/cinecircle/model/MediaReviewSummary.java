@@ -1,5 +1,7 @@
 package com.cinecircle.model;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +13,11 @@ import java.util.Map;
  * review averages and the logged-in user's latest overall rating for Feature F6.
  */
 public class MediaReviewSummary {
+
+    private static final String TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
+
+    public record JoinedChallengeChip(long challengeId, String title, String url) {
+    }
 
     private Long mediaId;
     private String title;
@@ -35,6 +42,15 @@ public class MediaReviewSummary {
     private Double userOverallScore;
     private boolean inWatchlist;
     private boolean familySafe;
+
+    private String director;
+    private String topCast;
+    private String originalLanguage;
+    private String tagline;
+    private String certification;
+    private String trailerKey;
+    private String backdropPath;
+    private List<JoinedChallengeChip> matchingJoinedChallenges = List.of();
 
     public MediaReviewSummary() {
     }
@@ -205,6 +221,115 @@ public class MediaReviewSummary {
 
     public void setFamilySafe(boolean familySafe) {
         this.familySafe = familySafe;
+    }
+
+    public String getDirector() {
+        return director;
+    }
+
+    public void setDirector(String director) {
+        this.director = director;
+    }
+
+    public String getTopCast() {
+        return topCast;
+    }
+
+    public void setTopCast(String topCast) {
+        this.topCast = topCast;
+    }
+
+    public String getOriginalLanguage() {
+        return originalLanguage;
+    }
+
+    public void setOriginalLanguage(String originalLanguage) {
+        this.originalLanguage = originalLanguage;
+    }
+
+    public String getTagline() {
+        return tagline;
+    }
+
+    public void setTagline(String tagline) {
+        this.tagline = tagline;
+    }
+
+    public String getCertification() {
+        return certification;
+    }
+
+    public void setCertification(String certification) {
+        this.certification = certification;
+    }
+
+    public String getTrailerKey() {
+        return trailerKey;
+    }
+
+    public void setTrailerKey(String trailerKey) {
+        this.trailerKey = trailerKey;
+    }
+
+    public String getBackdropPath() {
+        return backdropPath;
+    }
+
+    public void setBackdropPath(String backdropPath) {
+        this.backdropPath = backdropPath;
+    }
+
+    public List<JoinedChallengeChip> getMatchingJoinedChallenges() {
+        return matchingJoinedChallenges;
+    }
+
+    public void setMatchingJoinedChallenges(List<JoinedChallengeChip> matchingJoinedChallenges) {
+        this.matchingJoinedChallenges = matchingJoinedChallenges != null ? matchingJoinedChallenges : List.of();
+    }
+
+    public String getDirectorLabel() {
+        return isSeries() ? "Creator" : "Director";
+    }
+
+    public String getResolvedBackdropUrl() {
+        if (backdropPath == null || backdropPath.isBlank()) {
+            return null;
+        }
+        String trimmed = backdropPath.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed;
+        }
+        return TMDB_BACKDROP_BASE + (trimmed.startsWith("/") ? trimmed : "/" + trimmed);
+    }
+
+    public String getTrailerUrl() {
+        if (trailerKey == null || trailerKey.isBlank()) {
+            return null;
+        }
+        return "https://www.youtube.com/watch?v=" + URLEncoder.encode(trailerKey.trim(), StandardCharsets.UTF_8);
+    }
+
+    public String getLanguageLabel() {
+        if (originalLanguage == null || originalLanguage.isBlank()) {
+            return null;
+        }
+        return switch (originalLanguage.trim().toLowerCase(Locale.ROOT)) {
+            case "bn" -> "Bangla";
+            case "en" -> "English";
+            case "hi" -> "Hindi";
+            case "ja" -> "Japanese";
+            case "ko" -> "Korean";
+            case "fr" -> "French";
+            case "es" -> "Spanish";
+            case "fa" -> "Persian";
+            case "ta" -> "Tamil";
+            case "te" -> "Telugu";
+            case "zh" -> "Chinese";
+            case "de" -> "German";
+            case "it" -> "Italian";
+            case "ml" -> "Malayalam";
+            default -> originalLanguage.trim().toUpperCase(Locale.ROOT);
+        };
     }
 
     public String getAdvisoryDetailUrl() {
