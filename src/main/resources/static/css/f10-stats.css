@@ -1227,14 +1227,200 @@
     color: var(--cc-text-secondary);
 }
 
-/* F07 TV Series Progress Companion */
-.f10-series-panel {
+/* Cinema DNA & World Cinema Mix */
+.f10-dna-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.f10-dna-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.f10-talent-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.f10-talent-card {
+    padding: 0.8rem 0.92rem;
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-subtle);
+    border: 1px solid var(--cc-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+}
+
+.f10-talent-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cc-text-muted);
+}
+
+.f10-talent-name {
+    font-family: var(--cc-font-display);
+    font-size: 1.04rem;
+    font-weight: 700;
+    color: var(--cc-text);
+    text-decoration: none;
+    line-height: 1.25;
+}
+
+.f10-talent-name:hover {
+    color: var(--cc-accent-text);
+}
+
+.f10-talent-count {
+    font-size: 0.74rem;
+    color: var(--cc-text-secondary);
+}
+
+.f10-lang-mix {
+    padding: 0.8rem 0.95rem;
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-subtle);
+    border: 1px solid var(--cc-border);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.55rem;
+}
+
+.f10-lang-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.f10-lang-sub {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--cc-accent-text);
+}
+
+.f10-lang-bar {
+    display: flex;
+    width: 100%;
+    height: 9px;
+    border-radius: var(--cc-radius-pill);
+    overflow: hidden;
+    background: var(--cc-bg);
+    border: 1px solid var(--cc-border);
+    gap: 2px;
+}
+
+.f10-lang-seg {
+    height: 100%;
+    min-width: 4px;
+}
+
+.f10-lang-seg.is-slot-0,
+.f10-lang-swatch.is-slot-0 { background: var(--cc-accent); }
+.f10-lang-seg.is-slot-1,
+.f10-lang-swatch.is-slot-1 { background: var(--cc-safe); }
+.f10-lang-seg.is-slot-2,
+.f10-lang-swatch.is-slot-2 { background: var(--cc-info); }
+.f10-lang-seg.is-slot-3,
+.f10-lang-swatch.is-slot-3 { background: var(--cc-text-secondary); }
+.f10-lang-seg.is-slot-4,
+.f10-lang-swatch.is-slot-4 { background: var(--cc-text-muted); }
+
+.f10-lang-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+}
+
+.f10-lang-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    padding: 0.2rem 0.54rem;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-bg-elevated);
+    border: 1px solid var(--cc-border);
+    font-size: 0.74rem;
+    color: var(--cc-text);
+}
+
+.f10-lang-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.f10-lang-pct {
+    font-size: 0.71rem;
+    color: var(--cc-text-secondary);
+}
+
+/* F07 TV Series Progress Companion & Current Standing Strip */
+.f10-series-panel,
+.f10-standing-panel {
     padding: 1.15rem 1.35rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+}
+
+.f10-standing-panel {
+    margin-top: 1rem;
+}
+
+.f10-standing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.f10-trust-pill {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    margin-top: 0.1rem;
+    padding: 0.1rem 0.46rem;
+    border-radius: var(--cc-radius-pill);
+    font-size: 0.68rem;
+    font-weight: 700;
+    border: 1px solid var(--cc-border);
+    background: var(--cc-bg-elevated);
+    color: var(--cc-text-secondary);
+}
+
+.f10-trust-pill.is-safe {
+    background: var(--cc-safe-soft);
+    border-color: var(--cc-safe-border);
+    color: var(--cc-safe);
+}
+
+.f10-trust-pill.is-accent {
+    background: var(--cc-accent-soft);
+    border-color: var(--cc-accent-border);
+    color: var(--cc-accent-text);
+}
+
+.f10-trust-pill.is-warning {
+    background: var(--cc-warning-soft);
+    border-color: var(--cc-warning-border);
+    color: var(--cc-warning);
+}
+
+.f10-trust-pill.is-danger {
+    background: var(--cc-danger-soft);
+    border-color: var(--cc-danger-border);
+    color: var(--cc-danger);
 }
 
 .f10-series-copy {
@@ -1327,7 +1513,8 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .f10-grid-2col {
+    .f10-grid-2col,
+    .f10-dna-grid {
         grid-template-columns: 1fr;
     }
 
@@ -1357,7 +1544,8 @@
         grid-template-columns: 1fr;
     }
 
-    .f10-habit-strip {
+    .f10-habit-strip,
+    .f10-talent-grid {
         grid-template-columns: 1fr;
     }
 
