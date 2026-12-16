@@ -69,6 +69,8 @@ public class PlatformRepository {
     private static final String BASE_MEDIA_AVAILABILITY_SELECT =
             "SELECT m.id AS media_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
                     + "m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                    + "m.original_language, m.director, m.release_date, m.tmdb_rating, m.tmdb_vote_count, "
+                    + "m.top_cast, m.certification, m.backdrop_path, m.tagline, m.trailer_key, "
                     + "sa.sa_id, sa.platform_name, sa.access_type, sa.price "
                     + "FROM media_items m "
                     + "LEFT JOIN deduped_availability sa ON sa.media_id = m.id ";
@@ -128,8 +130,10 @@ public class PlatformRepository {
         List<Object> params = new ArrayList<>();
 
         if (searchQuery != null && !searchQuery.isBlank()) {
-            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ?)");
+            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR m.director ILIKE ? OR m.top_cast ILIKE ?)");
             String pattern = "%" + searchQuery.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
         }
@@ -298,6 +302,22 @@ public class PlatformRepository {
         media.setPosterPath(rs.getString("poster_path"));
         media.setOverview(rs.getString("overview"));
         media.setFamilySafe(rs.getBoolean("is_family_safe"));
+        media.setOriginalLanguage(rs.getString("original_language"));
+        media.setDirector(rs.getString("director"));
+        java.sql.Date releaseDate = rs.getDate("release_date");
+        if (releaseDate != null) {
+            media.setReleaseDate(releaseDate.toLocalDate());
+        }
+        Object tmdbRatingObj = rs.getObject("tmdb_rating");
+        if (tmdbRatingObj instanceof Number num) {
+            media.setTmdbRating(num.doubleValue());
+        }
+        media.setTmdbVoteCount((Integer) rs.getObject("tmdb_vote_count"));
+        media.setTopCast(rs.getString("top_cast"));
+        media.setCertification(rs.getString("certification"));
+        media.setBackdropPath(rs.getString("backdrop_path"));
+        media.setTagline(rs.getString("tagline"));
+        media.setTrailerKey(rs.getString("trailer_key"));
         return media;
     }
 

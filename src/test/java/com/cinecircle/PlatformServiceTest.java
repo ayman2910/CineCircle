@@ -4,8 +4,10 @@ import com.cinecircle.model.MediaItem;
 import com.cinecircle.model.MediaPlatformSummary;
 import com.cinecircle.model.StreamingAvailability;
 import com.cinecircle.repository.PlatformRepository;
+import com.cinecircle.repository.PlatformRepository.CatalogPlatformRow;
 import com.cinecircle.service.PlatformService;
 import com.cinecircle.service.PlatformService.CatalogPageResult;
+import com.cinecircle.service.PlatformService.SubscriptionCoverage;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -327,6 +330,205 @@ class PlatformServiceTest {
 
         assertEquals(new BigDecimal("2.99"), detail.getCheapestPaidPrice());
         assertEquals("From $2.99 (Apple TV+)", detail.getBestWayLabel());
+    }
+
+    @Test
+    void searchQueryMatchesDirectorAndTopCastInSql() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        when(jdbcTemplate.query(
+                anyString(),
+                ArgumentMatchers.<ResultSetExtractor<List<MediaPlatformSummary>>>any(),
+                any(Object[].class)
+        )).thenReturn(List.of());
+
+        PlatformRepository repository = new PlatformRepository(jdbcTemplate);
+        repository.findAllMediaWithAvailability("Nolan", "MOVIE");
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).query(
+                sqlCaptor.capture(),
+                ArgumentMatchers.<ResultSetExtractor<List<MediaPlatformSummary>>>any(),
+                any(Object[].class)
+        );
+        String sql = sqlCaptor.getValue().replaceAll("\\s+", " ").toUpperCase();
+        assertTrue(sql.contains("M.DIRECTOR ILIKE ?"), "Expected SQL search to include director");
+        assertTrue(sql.contains("M.TOP_CAST ILIKE ?"), "Expected SQL search to include top_cast");
+        assertTrue(sql.contains("M.ORIGINAL_LANGUAGE") && sql.contains("M.TRAILER_KEY") && sql.contains("M.BACKDROP_PATH"),
+                "Expected SQL SELECT to project enriched TMDB metadata columns");
+    }
+
+    @Test
+    void languageFilterMatchesOriginalLanguageCaseInsensitively() {
+        MediaItem bangla = media(50L, "Hawa", "MOVIE", "Drama", 2022, "Atmospheric");
+        bangla.setOriginalLanguage("bn");
+        MediaItem anime = media(51L, "Spirited Away", "MOVIE", "Anime", 2001, "Cozy");
+        anime.setOriginalLanguage("ja");
+
+        PlatformRepository stubRepo = new PlatformRepository(null) {
+            @Override
+            public List<MediaPlatformSummary> findAllMediaWithAvailability(String searchQuery, String mediaType) {
+                return List.of(
+                        new MediaPlatformSummary(bangla, null, new ArrayList<>()),
+                        new MediaPlatformSummary(anime, null, new ArrayList<>())
+                );
+            }
+        };
+
+        PlatformService service = new PlatformService(stubRepo, null, null);
+        CatalogPageResult bnPage = service.getFilteredCatalogPage(
+                List.of(), null, null, "BN", null, null, null, false, false, "title", 1);
+        assertEquals(1, bnPage.items().size());
+        assertEquals("Hawa", bnPage.items().get(0).getMedia().getTitle());
+        assertEquals("Bangla", bnPage.items().get(0).getLanguageLabel());
+
+        CatalogPageResult allPage = service.getFilteredCatalogPage(
+                List.of(), null, null, "", null, null, null, false, false, "title", 1);
+        assertEquals(2, allPage.items().size());
+    }
+
+    @Test
+    void tmdbRatingAndExactReleaseDateSortsOrderAccurately() {
+        MediaItem early2025 = media(60L, "Early Release", "MOVIE", "Drama", 2025, "");
+        early2025.setReleaseDate(LocalDate.of(2025, 2, 10));
+        early2025.setTmdbRating(8.4);
+        early2025.setTmdbVoteCount(500);
+
+        MediaItem late2025 = media(61L, "Late Release", "MOVIE", "Drama", 2025, "");
+        late2025.setReleaseDate(LocalDate.of(2025, 11, 20));
+        late2025.setTmdbRating(8.4);
+        late2025.setTmdbVoteCount(2000);
+
+        MediaItem yearOnly = media(62L, "Year Only Classic", "MOVIE", "Drama", 2020, "");
+        yearOnly.setTmdbRating(9.1);
+        yearOnly.setTmdbVoteCount(1200);
+
+        PlatformRepository stubRepo = new PlatformRepository(null) {
+            @Override
+            public List<MediaPlatformSummary> findAllMediaWithAvailability(String searchQuery, String mediaType) {
+                return List.of(
+                        new MediaPlatformSummary(early2025, null, new ArrayList<>()),
+                        new MediaPlatformSummary(yearOnly, null, new ArrayList<>()),
+                        new MediaPlatformSummary(late2025, null, new ArrayList<>())
+                );
+            }
+        };
+
+        PlatformService service = new PlatformService(stubRepo, null, null);
+
+        CatalogPageResult byRating = service.getFilteredCatalogPage(
+                List.of(), null, null, null, null, null, null, false, false, "tmdb_rating", 1);
+        assertEquals(List.of("Year Only Classic", "Late Release", "Early Release"),
+                byRating.items().stream().map(s -> s.getMedia().getTitle()).toList());
+
+        CatalogPageResult byNewest = service.getFilteredCatalogPage(
+                List.of(), null, null, null, null, null, null, false, false, "newest", 1);
+        assertEquals(List.of("Late Release", "Early Release", "Year Only Classic"),
+                byNewest.items().stream().map(s -> s.getMedia().getTitle()).toList());
+    }
+
+    @Test
+    void optionALinkBuildersGenerateSafeWatchUrlsForAllPlatformsAndTmdbHub() {
+        MediaItem movie = media(70L, "Spider-Man: No Way Home", "MOVIE", "Action", 2021, "");
+        movie.setTmdbId("634649");
+        MediaItem series = media(71L, "Breaking Bad", "SERIES", "Drama", 2008, "");
+        series.setTmdbId("tv-1396");
+
+        assertEquals("https://www.netflix.com/search?q=Spider-Man%3A+No+Way+Home",
+                PlatformService.buildPlatformWatchUrl("Netflix", movie));
+        assertEquals("https://www.chorki.com/search?q=Spider-Man%3A+No+Way+Home",
+                PlatformService.buildPlatformWatchUrl("Chorki", movie));
+        assertEquals("https://www.primevideo.com/search/ref=atv_nb_sr?phrase=Breaking+Bad",
+                PlatformService.buildPlatformWatchUrl("Prime Video", series));
+        assertEquals("https://www.youtube.com/results?search_query=Breaking+Bad+2008+series",
+                PlatformService.buildPlatformWatchUrl("YouTube", series));
+        assertTrue(PlatformService.buildPlatformWatchUrl("Local Indie Stream", movie)
+                .startsWith("https://www.google.com/search?q="));
+
+        assertEquals("https://www.themoviedb.org/movie/634649/watch",
+                PlatformService.buildTmdbWatchUrl(movie));
+        assertEquals("https://www.themoviedb.org/tv/1396/watch",
+                PlatformService.buildTmdbWatchUrl(series));
+    }
+
+    @Test
+    void curatedSubscriptionPricesPopulateUnownedPlansMonthlySpendAndBestNextAdd() {
+        MediaItem film = media(80L, "Dune", "MOVIE", "Sci-Fi", 2021, "Epic");
+        film.setTmdbId("438631");
+        List<StreamingAvailability> listings = List.of(
+                new StreamingAvailability(1L, 80L, "Netflix", "SUBSCRIPTION", BigDecimal.ZERO),
+                new StreamingAvailability(2L, 80L, "Max", "SUBSCRIPTION", BigDecimal.ZERO),
+                new StreamingAvailability(3L, 80L, "YouTube", "FREE", BigDecimal.ZERO),
+                new StreamingAvailability(4L, 80L, "Apple TV+", "RENT", null)
+        );
+
+        PlatformRepository stubRepo = new PlatformRepository(null) {
+            @Override
+            public Optional<MediaPlatformSummary> findMediaWithAvailabilityById(Long mediaId) {
+                return Optional.of(new MediaPlatformSummary(film, null, new ArrayList<>(listings)));
+            }
+
+            @Override
+            public boolean isMediaInActiveWatchlist(Long userId, Long mediaId) {
+                return false;
+            }
+
+            @Override
+            public List<CatalogPlatformRow> findGlobalPlatformCoverage() {
+                return List.of(
+                        new CatalogPlatformRow(80L, "Netflix", "SUBSCRIPTION"),
+                        new CatalogPlatformRow(81L, "Chorki", "SUBSCRIPTION"),
+                        new CatalogPlatformRow(82L, "Prime Video", "SUBSCRIPTION"),
+                        new CatalogPlatformRow(83L, "Prime Video", "SUBSCRIPTION")
+                );
+            }
+        };
+
+        PlatformService service = new PlatformService(stubRepo, null, null);
+        MediaPlatformSummary detail = service.getMediaDetail(80L, 1L, List.of("Netflix")).orElseThrow();
+
+        StreamingAvailability ownedSub = findListing(detail, "Netflix", "SUBSCRIPTION");
+        StreamingAvailability unownedSub = findListing(detail, "Max", "SUBSCRIPTION");
+        StreamingAvailability freeListing = findListing(detail, "YouTube", "FREE");
+        StreamingAvailability unpricedRent = findListing(detail, "Apple TV+", "RENT");
+
+        assertEquals("Included", ownedSub.getTablePriceLabel());
+        assertEquals("From $10.99/mo", unownedSub.getTablePriceLabel());
+        assertEquals("From $10.99/mo", unownedSub.getCardPriceLabel());
+        assertTrue(unownedSub.isPlanEstimatePrice());
+        assertEquals("$0.00", freeListing.getTablePriceLabel());
+        assertEquals("Check price", unpricedRent.getTablePriceLabel());
+        assertTrue(unpricedRent.isUnpricedPaidListing());
+        assertNull(detail.getCheapestPaidPrice(), "Subscription plan prices must never pollute cheapestPaidPrice");
+
+        SubscriptionCoverage coverage = service.getSubscriptionCoverage(List.of("Netflix", "Chorki"));
+        assertEquals(new BigDecimal("10.28"), coverage.estimatedMonthlySpend());
+        assertNotNull(coverage.bestNextPlatform());
+        assertEquals("Prime Video", coverage.bestNextPlatform().platformName());
+        assertEquals(new BigDecimal("8.99"), coverage.bestNextPlatform().startingMonthlyPrice());
+    }
+
+    @Test
+    void detailSummaryPopulatesBackdropTrailerNewReleaseAndCredits() {
+        MediaItem series = media(90L, "Fresh Series", "SERIES", "Thriller", LocalDate.now().getYear(), "Tense");
+        series.setTmdbId("tv-9999");
+        series.setBackdropPath("/hero.jpg");
+        series.setTrailerKey("dQw4w9WgXcQ");
+        series.setReleaseDate(LocalDate.now().minusDays(15));
+        series.setTmdbRating(8.64);
+        series.setOriginalLanguage("ko");
+        series.setDirector("Hwang Dong-hyuk");
+        series.setTopCast("Lee Jung-jae, Park Hae-soo");
+
+        PlatformService service = new PlatformService(stubRepoFor(series, List.of()), null, null);
+        MediaPlatformSummary detail = service.getMediaDetail(90L, 1L, List.of()).orElseThrow();
+
+        assertEquals("https://image.tmdb.org/t/p/w1280/hero.jpg", detail.getResolvedBackdropUrl());
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", detail.getTrailerUrl());
+        assertEquals("https://www.themoviedb.org/tv/9999/watch", detail.getTmdbWatchUrl());
+        assertTrue(detail.isNewRelease());
+        assertEquals("8.6", detail.getFormattedTmdbRating());
+        assertEquals("Korean", detail.getLanguageLabel());
+        assertEquals("Creator", detail.getDirectorLabel());
     }
 
     private static StreamingAvailability findListing(MediaPlatformSummary summary, String platform, String accessType) {

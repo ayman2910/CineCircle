@@ -17,6 +17,8 @@ public class StreamingAvailability {
     private BigDecimal price;
 
     private boolean ownedByUser;
+    private BigDecimal planStartingPrice;
+    private String watchUrl;
 
     public StreamingAvailability() {
     }
@@ -91,6 +93,46 @@ public class StreamingAvailability {
         this.ownedByUser = ownedByUser;
     }
 
+    public BigDecimal getPlanStartingPrice() {
+        return planStartingPrice;
+    }
+
+    public void setPlanStartingPrice(BigDecimal planStartingPrice) {
+        this.planStartingPrice = planStartingPrice;
+    }
+
+    public String getWatchUrl() {
+        return watchUrl;
+    }
+
+    public void setWatchUrl(String watchUrl) {
+        this.watchUrl = watchUrl;
+    }
+
+    public String getWatchCtaLabel() {
+        return switch (normalizedAccessType()) {
+            case "SUBSCRIPTION" -> "Stream";
+            case "FREE" -> "Watch Free";
+            case "RENT" -> "Rent";
+            case "BUY" -> "Buy";
+            default -> "Open";
+        };
+    }
+
+    public boolean isUnpricedPaidListing() {
+        String access = normalizedAccessType();
+        return ("RENT".equals(access) || "BUY".equals(access))
+                && (price == null || price.signum() <= 0);
+    }
+
+    public boolean isPlanEstimatePrice() {
+        return "SUBSCRIPTION".equals(normalizedAccessType())
+                && !ownedByUser
+                && (price == null || price.signum() <= 0)
+                && planStartingPrice != null
+                && planStartingPrice.signum() > 0;
+    }
+
     /**
      * Returns {@code true} only when the user owns this platform AND watching is included
      * without an extra pay-per-title charge ({@code SUBSCRIPTION} or {@code FREE}).
@@ -114,7 +156,12 @@ public class StreamingAvailability {
             return "$" + formatPrice(price);
         }
         if ("SUBSCRIPTION".equals(normalizedAccess)) {
-            return ownedByUser ? "Included" : null;
+            if (ownedByUser) {
+                return "Included";
+            }
+            return (planStartingPrice != null && planStartingPrice.signum() > 0)
+                    ? "From $" + formatPrice(planStartingPrice) + "/mo"
+                    : null;
         }
         if ("FREE".equals(normalizedAccess)) {
             return null;
@@ -134,13 +181,25 @@ public class StreamingAvailability {
             return "$0.00";
         }
         if ("SUBSCRIPTION".equals(normalizedAccess)) {
-            return ownedByUser ? "Included" : "\u2014";
+            if (ownedByUser) {
+                return "Included";
+            }
+            return (planStartingPrice != null && planStartingPrice.signum() > 0)
+                    ? "From $" + formatPrice(planStartingPrice) + "/mo"
+                    : "\u2014";
+        }
+        if (("RENT".equals(normalizedAccess) || "BUY".equals(normalizedAccess))
+                && price == null
+                && watchUrl != null
+                && !watchUrl.isBlank()) {
+            return "Check price";
         }
         return price != null ? "$" + formatPrice(price) : "\u2014";
     }
 
     public boolean isMutedTablePrice() {
-        return "\u2014".equals(getTablePriceLabel());
+        String label = getTablePriceLabel();
+        return "\u2014".equals(label) || "Check price".equals(label);
     }
 
     private String normalizedAccessType() {

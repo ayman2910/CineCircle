@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -59,13 +62,31 @@ public class PlatformService {
 
     public static final int PAGE_SIZE = 25;
 
+    public record LanguageOption(String code, String label) {
+    }
+
+    public static final List<LanguageOption> LANGUAGE_OPTIONS = List.of(
+            new LanguageOption("bn", "Bangla"),
+            new LanguageOption("en", "English"),
+            new LanguageOption("hi", "Hindi"),
+            new LanguageOption("ja", "Japanese"),
+            new LanguageOption("ko", "Korean"),
+            new LanguageOption("fr", "French"),
+            new LanguageOption("es", "Spanish")
+    );
+
     public record CatalogStats(int totalResults, int ownedMatchesCount, int freeToWatchCount) {
     }
 
-    public record PlatformCountOption(String platformName, int streamableCount, boolean owned) {
+    public record PlatformCountOption(String platformName,
+                                      int streamableCount,
+                                      boolean owned,
+                                      BigDecimal startingMonthlyPrice) {
     }
 
-    public record NextPlanRecommendation(String platformName, int unlockedCount) {
+    public record NextPlanRecommendation(String platformName,
+                                         int unlockedCount,
+                                         BigDecimal startingMonthlyPrice) {
     }
 
     public record SubscriptionCoverage(
@@ -74,7 +95,8 @@ public class PlatformService {
             int coveredStreamableCount,
             int totalStreamableCount,
             int coveragePercent,
-            NextPlanRecommendation bestNextPlatform
+            NextPlanRecommendation bestNextPlatform,
+            BigDecimal estimatedMonthlySpend
     ) {
     }
 
@@ -94,7 +116,30 @@ public class PlatformService {
     }
 
     private static final String TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
+    private static final String TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
     private static final int MAX_PLATFORM_NAME_LENGTH = 50;
+    private static final int NEW_RELEASE_DAYS = 60;
+
+    // shortcut: curated USD entry-tier plan estimates; upgrade to a DB table or regional API if live multi-currency billing is needed.
+    private static final Map<String, BigDecimal> PLATFORM_MIN_MONTHLY_PRICE = Map.ofEntries(
+            Map.entry("netflix", new BigDecimal("8.99")),
+            Map.entry("prime video", new BigDecimal("8.99")),
+            Map.entry("chorki", new BigDecimal("1.29")),
+            Map.entry("hoichoi", new BigDecimal("1.99")),
+            Map.entry("disney+", new BigDecimal("12.49")),
+            Map.entry("apple tv+", new BigDecimal("14.99")),
+            Map.entry("bongo", new BigDecimal("0.99")),
+            Map.entry("youtube", new BigDecimal("8.99")),
+            Map.entry("max", new BigDecimal("10.99")),
+            Map.entry("crunchyroll", new BigDecimal("9.99")),
+            Map.entry("hulu", new BigDecimal("11.99")),
+            Map.entry("paramount+", new BigDecimal("8.99")),
+            Map.entry("mubi", new BigDecimal("14.99")),
+            Map.entry("zee5", new BigDecimal("4.99")),
+            Map.entry("sonyliv", new BigDecimal("7.99")),
+            Map.entry("jiocinema", new BigDecimal("0.99")),
+            Map.entry("peacock", new BigDecimal("8.99"))
+    );
 
     private static final Map<String, String> CANONICAL_PLATFORM_MAP = buildCanonicalPlatformMap();
     private static final Set<String> VALID_ACCESS_TYPES = Set.copyOf(ACCESS_TYPES);
@@ -188,12 +233,17 @@ public class PlatformService {
         List<PlatformCountOption> subscriptionOptions = new ArrayList<>(SUPPORTED_PLATFORMS.size());
         NextPlanRecommendation bestNext = null;
         int bestTotalForPlatform = -1;
+        BigDecimal estimatedMonthlySpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         for (String platform : SUPPORTED_PLATFORMS) {
             String lower = platform.toLowerCase(Locale.ROOT);
             Set<Long> platformMediaIds = streamableMediaByPlatformLower.getOrDefault(lower, Set.of());
             boolean isOwned = ownedLower.contains(lower);
-            subscriptionOptions.add(new PlatformCountOption(platform, platformMediaIds.size(), isOwned));
+            BigDecimal startingPrice = getStartingMonthlyPrice(platform);
+            subscriptionOptions.add(new PlatformCountOption(platform, platformMediaIds.size(), isOwned, startingPrice));
+            if (isOwned && startingPrice != null) {
+                estimatedMonthlySpend = estimatedMonthlySpend.add(startingPrice);
+            }
 
             if (!isOwned && !platformMediaIds.isEmpty()) {
                 int unlocked = 0;
@@ -206,7 +256,7 @@ public class PlatformService {
                     if (bestNext == null
                             || unlocked > bestNext.unlockedCount()
                             || (unlocked == bestNext.unlockedCount() && platformMediaIds.size() > bestTotalForPlatform)) {
-                        bestNext = new NextPlanRecommendation(platform, unlocked);
+                        bestNext = new NextPlanRecommendation(platform, unlocked, startingPrice);
                         bestTotalForPlatform = platformMediaIds.size();
                     }
                 }
@@ -219,7 +269,8 @@ public class PlatformService {
                 coveredCount,
                 totalStreamable,
                 coveragePercent,
-                bestNext
+                bestNext,
+                estimatedMonthlySpend
         );
     }
 
@@ -233,9 +284,36 @@ public class PlatformService {
                                                     boolean freeOnly,
                                                     String sortBy,
                                                     int page) {
+        return getFilteredCatalogPage(
+                userSubscriptions,
+                searchQuery,
+                mediaType,
+                null,
+                platformFilter,
+                accessTypeFilter,
+                maxPrice,
+                onlyOwned,
+                freeOnly,
+                sortBy,
+                page
+        );
+    }
+
+    public CatalogPageResult getFilteredCatalogPage(List<String> userSubscriptions,
+                                                    String searchQuery,
+                                                    String mediaType,
+                                                    String languageFilter,
+                                                    String platformFilter,
+                                                    String accessTypeFilter,
+                                                    BigDecimal maxPrice,
+                                                    boolean onlyOwned,
+                                                    boolean freeOnly,
+                                                    String sortBy,
+                                                    int page) {
         List<MediaPlatformSummary> allSummaries = platformRepository.findAllMediaWithAvailability(searchQuery, mediaType);
         Set<String> ownedLower = toLowerSet(userSubscriptions);
 
+        String trimmedLanguage = trimToNull(languageFilter);
         String trimmedPlatform = trimToNull(platformFilter);
         String trimmedAccessType = trimToNull(accessTypeFilter);
         boolean filterMaxPrice = maxPrice != null && maxPrice.compareTo(BigDecimal.ZERO) >= 0;
@@ -243,7 +321,7 @@ public class PlatformService {
         List<MediaPlatformSummary> filtered = new ArrayList<>();
         for (MediaPlatformSummary summary : allSummaries) {
             enrichSummary(summary, ownedLower);
-            if (matchesFilters(summary, trimmedPlatform, trimmedAccessType, maxPrice, filterMaxPrice,
+            if (matchesFilters(summary, trimmedLanguage, trimmedPlatform, trimmedAccessType, maxPrice, filterMaxPrice,
                     onlyOwned, freeOnly)) {
                 if (trimmedPlatform != null) {
                     prioritizeFilteredPlatform(summary, trimmedPlatform);
@@ -379,11 +457,110 @@ public class PlatformService {
         );
     }
 
+    public static BigDecimal getStartingMonthlyPrice(String platformName) {
+        if (platformName == null || platformName.isBlank()) {
+            return null;
+        }
+        return PLATFORM_MIN_MONTHLY_PRICE.get(platformName.trim().toLowerCase(Locale.ROOT));
+    }
+
+    // shortcut: title-search URLs since TMDB omits per-provider deep links; upgrade to Watchmode/Movie of the Night if exact playback URLs are needed.
+    public static String buildPlatformWatchUrl(String platformName, MediaItem media) {
+        if (platformName == null || platformName.isBlank() || media == null
+                || media.getTitle() == null || media.getTitle().isBlank()) {
+            return null;
+        }
+        String rawTitle = media.getTitle().trim();
+        String q = URLEncoder.encode(rawTitle, StandardCharsets.UTF_8);
+        String key = platformName.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "netflix" -> "https://www.netflix.com/search?q=" + q;
+            case "prime video" -> "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=" + q;
+            case "chorki" -> "https://www.chorki.com/search?q=" + q;
+            case "hoichoi" -> "https://www.hoichoi.tv/search?q=" + q;
+            case "disney+" -> "https://www.disneyplus.com/search?q=" + q;
+            case "apple tv+" -> "https://tv.apple.com/search?term=" + q;
+            case "bongo" -> "https://bongobd.com/search?q=" + q;
+            case "youtube" -> "https://www.youtube.com/results?search_query=" + encodeYoutubeQuery(media);
+            case "max" -> "https://play.max.com/search?q=" + q;
+            case "crunchyroll" -> "https://www.crunchyroll.com/search?q=" + q;
+            case "hulu" -> "https://www.hulu.com/search?q=" + q;
+            case "paramount+" -> "https://www.paramountplus.com/search/?q=" + q;
+            case "mubi" -> "https://mubi.com/en/search/films?query=" + q;
+            case "zee5" -> "https://www.zee5.com/search?q=" + q;
+            case "sonyliv" -> "https://www.sonyliv.com/search?q=" + q;
+            case "jiocinema" -> "https://www.jiocinema.com/search?q=" + q;
+            case "google play", "google play movies" -> "https://play.google.com/store/search?q=" + q + "&c=movies";
+            case "peacock" -> "https://www.peacocktv.com/search?q=" + q;
+            case "tubi", "tubi tv" -> "https://tubitv.com/search/" + q.replace("+", "%20");
+            case "pluto tv" -> "https://pluto.tv/search?q=" + q;
+            case "kanopy" -> "https://www.kanopy.com/en/search?q=" + q;
+            case "vudu", "fandango at home" -> "https://www.vudu.com/content/movies/search?searchString=" + q;
+            case "rakuten tv" -> "https://www.rakuten.tv/search?q=" + q;
+            case "microsoft store" -> "https://www.microsoft.com/en-us/search/shop/movies?q=" + q;
+            default -> "https://www.google.com/search?q="
+                    + URLEncoder.encode("watch " + rawTitle + " on " + platformName.trim(), StandardCharsets.UTF_8);
+        };
+    }
+
+    public static String buildTmdbWatchUrl(MediaItem media) {
+        if (media == null || media.getTmdbId() == null || media.getTmdbId().isBlank()) {
+            return null;
+        }
+        String cleanId = media.getTmdbId().trim();
+        if (cleanId.startsWith("tv-")) {
+            cleanId = cleanId.substring(3);
+        } else if (cleanId.startsWith("movie-")) {
+            cleanId = cleanId.substring(6);
+        }
+        if (!cleanId.matches("\\d+")) {
+            return null;
+        }
+        String segment = isSeriesTypeStatic(media.getMediaType()) ? "tv" : "movie";
+        return "https://www.themoviedb.org/" + segment + "/" + cleanId + "/watch";
+    }
+
+    public static String buildTrailerUrl(String trailerKey) {
+        if (trailerKey == null || trailerKey.isBlank()) {
+            return null;
+        }
+        return "https://www.youtube.com/watch?v=" + URLEncoder.encode(trailerKey.trim(), StandardCharsets.UTF_8);
+    }
+
+    public static String formatLanguageLabel(String isoCode) {
+        if (isoCode == null || isoCode.isBlank()) {
+            return null;
+        }
+        return switch (isoCode.trim().toLowerCase(Locale.ROOT)) {
+            case "bn" -> "Bangla";
+            case "en" -> "English";
+            case "hi" -> "Hindi";
+            case "ja" -> "Japanese";
+            case "ko" -> "Korean";
+            case "fr" -> "French";
+            case "es" -> "Spanish";
+            case "fa" -> "Persian";
+            case "ta" -> "Tamil";
+            case "te" -> "Telugu";
+            case "zh" -> "Chinese";
+            default -> isoCode.trim().toUpperCase(Locale.ROOT);
+        };
+    }
+
     private void enrichSummary(MediaPlatformSummary summary, Set<String> ownedLower) {
         MediaItem media = summary.getMedia();
-        summary.setResolvedPosterUrl(media != null ? resolvePosterUrl(media.getPosterPath()) : null);
+        summary.setResolvedPosterUrl(media != null ? resolveImageUrl(media.getPosterPath(), TMDB_IMAGE_BASE) : null);
+        summary.setResolvedBackdropUrl(media != null ? resolveImageUrl(media.getBackdropPath(), TMDB_BACKDROP_BASE) : null);
         summary.setSeries(media != null && isSeriesType(media.getMediaType()));
         summary.setVibeTagList(media != null ? parseVibeTags(media.getVibeTags()) : List.of());
+        summary.setTrailerUrl(media != null ? buildTrailerUrl(media.getTrailerKey()) : null);
+        summary.setTmdbWatchUrl(buildTmdbWatchUrl(media));
+        summary.setLanguageLabel(media != null ? formatLanguageLabel(media.getOriginalLanguage()) : null);
+        summary.setNewRelease(media != null && media.getReleaseDate() != null
+                && !media.getReleaseDate().isBefore(LocalDate.now().minusDays(NEW_RELEASE_DAYS)));
+        summary.setFormattedTmdbRating(media != null && media.getTmdbRating() != null && media.getTmdbRating() > 0.0
+                ? String.format(Locale.US, "%.1f", media.getTmdbRating())
+                : null);
 
         List<StreamingAvailability> dedupedAvailabilities = deduplicateAvailabilities(summary.getAvailabilities());
         summary.setAvailabilities(dedupedAvailabilities);
@@ -398,8 +575,12 @@ public class PlatformService {
             boolean owned = platform != null && !platform.isBlank()
                     && ownedLower.contains(platform.trim().toLowerCase(Locale.ROOT));
             sa.setOwnedByUser(owned);
+            sa.setWatchUrl(buildPlatformWatchUrl(platform, media));
 
             String access = normalizeAccessType(sa.getAccessType());
+            if ("SUBSCRIPTION".equals(access)) {
+                sa.setPlanStartingPrice(getStartingMonthlyPrice(platform));
+            }
             if ("FREE".equals(access)) {
                 freeToWatch = true;
             }
@@ -457,7 +638,10 @@ public class PlatformService {
             bestWayLabel = "Rent / Buy on " + bestPaidPlatform;
         } else if (bestSubPlatform != null) {
             bestWayTone = "SUB";
-            bestWayLabel = "Stream on " + bestSubPlatform;
+            BigDecimal subStart = getStartingMonthlyPrice(bestSubPlatform);
+            bestWayLabel = subStart != null
+                    ? "Stream on " + bestSubPlatform + " (from $" + formatPrice(subStart) + "/mo)"
+                    : "Stream on " + bestSubPlatform;
         } else {
             bestWayTone = "MUTED";
             bestWayLabel = "Not listed yet";
@@ -578,6 +762,7 @@ public class PlatformService {
     }
 
     private boolean matchesFilters(MediaPlatformSummary summary,
+                                   String languageFilter,
                                    String platformFilter,
                                    String accessTypeFilter,
                                    BigDecimal maxPrice,
@@ -589,6 +774,12 @@ public class PlatformService {
         }
         if (freeOnly && !summary.isFreeToWatch()) {
             return false;
+        }
+        if (languageFilter != null) {
+            String mediaLang = summary.getMedia() != null ? summary.getMedia().getOriginalLanguage() : null;
+            if (mediaLang == null || !mediaLang.trim().equalsIgnoreCase(languageFilter)) {
+                return false;
+            }
         }
         if (platformFilter != null && !hasPlatform(summary, platformFilter)) {
             return false;
@@ -649,10 +840,20 @@ public class PlatformService {
                     .reversed()
                     .thenComparing(MediaPlatformSummary::isMatchesUserSubscription, Comparator.reverseOrder())
                     .thenComparing(titleOrder);
-            case "newest" -> Comparator.comparing(
+            case "tmdb_rating" -> Comparator.comparing(
+                    (MediaPlatformSummary summary) -> {
+                        Double rating = summary.getMedia() != null ? summary.getMedia().getTmdbRating() : null;
+                        return (rating != null && rating > 0.0) ? rating : null;
+                    },
+                    Comparator.nullsLast(Comparator.reverseOrder())
+            ).thenComparing(
                     (MediaPlatformSummary summary) -> summary.getMedia() != null
-                            ? summary.getMedia().getReleaseYear()
+                            ? summary.getMedia().getTmdbVoteCount()
                             : null,
+                    Comparator.nullsLast(Comparator.reverseOrder())
+            ).thenComparing(titleOrder);
+            case "newest" -> Comparator.comparing(
+                    (MediaPlatformSummary summary) -> effectiveReleaseDate(summary.getMedia()),
                     Comparator.nullsLast(Comparator.reverseOrder())
             ).thenComparing(titleOrder);
             case "owned_first" -> Comparator.comparing(
@@ -669,7 +870,30 @@ public class PlatformService {
         };
     }
 
+    private LocalDate effectiveReleaseDate(MediaItem media) {
+        if (media == null) {
+            return null;
+        }
+        if (media.getReleaseDate() != null) {
+            return media.getReleaseDate();
+        }
+        return media.getReleaseYear() != null ? LocalDate.of(media.getReleaseYear(), 1, 1) : null;
+    }
+
+    private static String encodeYoutubeQuery(MediaItem media) {
+        StringBuilder sb = new StringBuilder(media.getTitle().trim());
+        if (media.getReleaseYear() != null) {
+            sb.append(' ').append(media.getReleaseYear());
+        }
+        sb.append(isSeriesTypeStatic(media.getMediaType()) ? " series" : " movie");
+        return URLEncoder.encode(sb.toString(), StandardCharsets.UTF_8);
+    }
+
     private boolean isSeriesType(String mediaType) {
+        return isSeriesTypeStatic(mediaType);
+    }
+
+    private static boolean isSeriesTypeStatic(String mediaType) {
         if (mediaType == null || mediaType.isBlank()) {
             return false;
         }
@@ -700,18 +924,18 @@ public class PlatformService {
         return price.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
-    private String resolvePosterUrl(String posterPath) {
-        if (posterPath == null || posterPath.isBlank()) {
+    private String resolveImageUrl(String path, String baseUrl) {
+        if (path == null || path.isBlank()) {
             return null;
         }
-        String trimmed = posterPath.trim();
+        String trimmed = path.trim();
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             return trimmed;
         }
         if (trimmed.startsWith("/")) {
-            return TMDB_IMAGE_BASE + trimmed;
+            return baseUrl + trimmed;
         }
-        return TMDB_IMAGE_BASE + "/" + trimmed;
+        return baseUrl + "/" + trimmed;
     }
 
     private Set<String> toLowerSet(List<String> platforms) {

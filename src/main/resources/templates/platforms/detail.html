@@ -23,6 +23,95 @@
         <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
+        <!-- Editorial Dark-Scrim Backdrop Hero Banner (Detail Page Only) -->
+        <section class="cc-panel f2-detail-hero" aria-label="Title overview banner">
+            <img th:if="${summary.resolvedBackdropUrl != null}"
+                 th:src="${summary.resolvedBackdropUrl}"
+                 th:alt="${summary.media.title} + ' backdrop'"
+                 class="f2-detail-hero-backdrop"
+                 loading="lazy"
+                 decoding="async"
+                 onerror="this.style.display='none';"/>
+            <div class="f2-detail-hero-scrim" aria-hidden="true"></div>
+
+            <div class="f2-detail-hero-content">
+                <div class="f2-hero-badges">
+                    <span class="cc-badge" th:text="${summary.series ? 'SERIES' : summary.media.mediaType}">MOVIE</span>
+                    <span class="cc-badge f2-new-badge" th:if="${summary.newRelease}">New Release</span>
+                    <span class="cc-badge cc-mono"
+                          th:if="${summary.media.certification != null and !#strings.isEmpty(summary.media.certification)}"
+                          th:text="${summary.media.certification}">PG-13</span>
+                    <span class="cc-badge f2-tmdb-badge cc-mono"
+                          th:if="${summary.formattedTmdbRating != null}">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                        <span th:text="'TMDB ' + ${summary.formattedTmdbRating}">TMDB 8.4</span>
+                    </span>
+                    <span class="cc-badge cc-badge-safe" th:if="${summary.media.familySafe}">Family-Safe</span>
+                </div>
+
+                <h1 class="f2-hero-title" th:text="${summary.media.title}">Title</h1>
+
+                <p class="f2-hero-tagline"
+                   th:if="${summary.media.tagline != null and !#strings.isEmpty(summary.media.tagline)}"
+                   th:text="${summary.media.tagline}">Tagline</p>
+
+                <p class="cc-poster-meta f2-hero-meta">
+                    <span th:if="${summary.media.releaseYear != null}" th:text="${summary.media.releaseYear}">2020</span>
+                    <span th:if="${summary.media.releaseYear != null}"> &bull; </span>
+                    <span th:text="${summary.media.runtimeMinutes} + ' min'">120 min</span>
+                    <span th:if="${summary.languageLabel != null}">
+                        &bull; <span th:text="${summary.languageLabel}">English</span>
+                    </span>
+                    <span th:if="${summary.media.genre != null and !#strings.isEmpty(summary.media.genre)}">
+                        &bull; <span th:text="${summary.media.genre}">Genre</span>
+                    </span>
+                    <span th:if="${summary.media.country != null and !#strings.isEmpty(summary.media.country)}">
+                        &bull; <span th:text="${summary.media.country}">USA</span>
+                    </span>
+                </p>
+
+                <div class="f2-hero-credits"
+                     th:if="${(summary.media.director != null and !#strings.isEmpty(summary.media.director)) or (summary.media.topCast != null and !#strings.isEmpty(summary.media.topCast))}">
+                    <span th:if="${summary.media.director != null and !#strings.isEmpty(summary.media.director)}">
+                        <strong th:text="${summary.directorLabel} + ':'">Director:</strong>
+                        <span th:text="${summary.media.director}">Christopher Nolan</span>
+                    </span>
+                    <span th:if="${summary.media.topCast != null and !#strings.isEmpty(summary.media.topCast)}">
+                        <strong>Starring:</strong>
+                        <span th:text="${summary.media.topCast}">Matthew McConaughey, Anne Hathaway</span>
+                    </span>
+                </div>
+
+                <div class="f2-hero-actions"
+                     th:if="${summary.trailerUrl != null or summary.tmdbWatchUrl != null}">
+                    <a th:if="${summary.trailerUrl != null}"
+                       th:href="${summary.trailerUrl}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="cc-btn cc-btn-primary cc-btn-sm">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        <span>Watch Trailer</span>
+                    </a>
+                    <a th:if="${summary.tmdbWatchUrl != null}"
+                       th:href="${summary.tmdbWatchUrl}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        <span>All Stores &amp; Live Prices</span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                            <polyline points="15 3 21 3 21 9"></polyline>
+                            <line x1="10" y1="14" x2="21" y2="3"></line>
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        </section>
+
         <!-- Editorial 2-Column Split Layout -->
         <div class="f2-detail-layout">
             <!-- Left Column: Poster, Metadata & Best-Deal Highlight -->
@@ -52,23 +141,6 @@
                 </div>
 
                 <div class="f2-sidebar-meta">
-                    <h1 class="f2-hero-title" th:text="${summary.media.title}">Title</h1>
-
-                    <p class="cc-poster-meta f2-card-meta">
-                        <span th:if="${summary.media.releaseYear != null}" th:text="${summary.media.releaseYear}">2020</span>
-                        <span th:if="${summary.media.releaseYear != null}"> &bull; </span>
-                        <span th:text="${summary.media.runtimeMinutes} + ' min'">120 min</span>
-                        <span th:if="${summary.media.genre != null and !#strings.isEmpty(summary.media.genre)}">
-                            &bull; <span th:text="${summary.media.genre}">Genre</span>
-                        </span>
-                        <span th:if="${summary.media.country != null and !#strings.isEmpty(summary.media.country)}">
-                            &bull; <span th:text="${summary.media.country}">USA</span>
-                        </span>
-                        <span th:if="${summary.media.familySafe}">
-                            &bull; <span class="cc-badge cc-badge-safe">Family-Safe</span>
-                        </span>
-                    </p>
-
                     <div class="f2-vibe-list"
                          th:if="${!#lists.isEmpty(summary.vibeTagList)}"
                          aria-label="Mood tags">
@@ -92,8 +164,25 @@
                         <div class="f2-cheapest-pill">
                             <span class="f2-summary-label">Cheapest Rent / Buy</span>
                             <strong class="f2-summary-value cc-mono"
-                                    th:text="${summary.cheapestPaidPrice != null ? '$' + #numbers.formatDecimal(summary.cheapestPaidPrice, 1, 2) : 'No priced listings'}">
+                                    th:if="${summary.cheapestPaidPrice != null}"
+                                    th:text="'$' + ${#numbers.formatDecimal(summary.cheapestPaidPrice, 1, 2)}">
                                 $3.99
+                            </strong>
+                            <a class="f2-pill-link"
+                               th:if="${summary.cheapestPaidPrice == null and summary.tmdbWatchUrl != null}"
+                               th:href="${summary.tmdbWatchUrl}"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                Check on TMDB / JustWatch
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                    <polyline points="15 3 21 3 21 9"></polyline>
+                                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                                </svg>
+                            </a>
+                            <strong class="f2-summary-value cc-mono"
+                                    th:if="${summary.cheapestPaidPrice == null and summary.tmdbWatchUrl == null}">
+                                No priced listings
                             </strong>
                         </div>
                     </div>
@@ -162,8 +251,9 @@
                                 <tr>
                                     <th>Platform</th>
                                     <th>Access Type</th>
-                                    <th>Price</th>
+                                    <th>Price / Plan</th>
                                     <th>Plan Status</th>
+                                    <th>Watch</th>
                                     <th class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">Action</th>
                                 </tr>
                             </thead>
@@ -182,8 +272,22 @@
                                               th:text="${sa.accessType}">SUBSCRIPTION</span>
                                     </td>
                                     <td>
-                                        <span class="f2-price-tag"
-                                              th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : (sa.mutedTablePrice ? ' is-muted' : '')}"
+                                        <a th:if="${sa.unpricedPaidListing and sa.watchUrl != null}"
+                                           th:href="${sa.watchUrl}"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="f2-price-check-link">
+                                            <span>Check price</span>
+                                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                                <polyline points="15 3 21 3 21 9"></polyline>
+                                                <line x1="10" y1="14" x2="21" y2="3"></line>
+                                            </svg>
+                                        </a>
+                                        <span th:unless="${sa.unpricedPaidListing and sa.watchUrl != null}"
+                                              class="f2-price-tag"
+                                              th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : (sa.planEstimatePrice ? ' is-estimate' : (sa.mutedTablePrice ? ' is-muted' : ''))}"
+                                              th:title="${sa.planEstimatePrice ? 'Estimated entry-level monthly subscription' : null}"
                                               th:text="${sa.tablePriceLabel}">
                                             Included
                                         </span>
@@ -195,6 +299,20 @@
                                             Included on your plan
                                         </span>
                                     </td>
+                                    <td>
+                                        <a th:if="${sa.watchUrl != null}"
+                                           th:href="${sa.watchUrl}"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="cc-btn cc-btn-ghost cc-btn-sm f2-watch-btn">
+                                            <span th:text="${sa.watchCtaLabel}">Stream</span>
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                                <polyline points="15 3 21 3 21 9"></polyline>
+                                                <line x1="10" y1="14" x2="21" y2="3"></line>
+                                            </svg>
+                                        </a>
+                                    </td>
                                     <td class="f2-col-action" sec:authorize="hasAnyRole('ADMIN', 'MODERATOR')">
                                         <form th:action="@{/platforms/media/{mid}/availability/{aid}/delete(mid=${summary.media.id}, aid=${sa.id})}"
                                               method="post"
@@ -205,6 +323,9 @@
                                 </tr>
                             </tbody>
                         </table>
+                        <p class="f2-attribution-note">
+                            Availability powered by TMDB / JustWatch. Monthly subscription prices are entry-level USD estimates and may vary by region.
+                        </p>
                     </div>
                 </section>
 
