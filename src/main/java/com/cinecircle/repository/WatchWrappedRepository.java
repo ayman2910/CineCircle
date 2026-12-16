@@ -5,6 +5,7 @@ import com.cinecircle.model.WatchWrappedViewModels.CadenceRawRow;
 import com.cinecircle.model.WatchWrappedViewModels.CoreMetricsRow;
 import com.cinecircle.model.WatchWrappedViewModels.GenreStatRow;
 import com.cinecircle.model.WatchWrappedViewModels.HighlightRawRow;
+import com.cinecircle.model.WatchWrappedViewModels.LifetimeStandingRow;
 import com.cinecircle.model.WatchWrappedViewModels.SeriesProgressSummary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -83,6 +84,15 @@ public class WatchWrappedRepository {
                         totalHours
                 );
             };
+
+    private static final RowMapper<LifetimeStandingRow> LIFETIME_STANDING_MAPPER =
+            (rs, rowNum) -> new LifetimeStandingRow(
+                    rs.getInt("trust_score"),
+                    rs.getInt("active_challenges_count"),
+                    rs.getInt("challenge_badges_earned"),
+                    rs.getInt("gold_challenges_count"),
+                    rs.getInt("milestones_earned")
+            );
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -349,7 +359,7 @@ public class WatchWrappedRepository {
                 + "        " + WEIGHTED_OVERALL_SQL + " AS overall_score, "
                 + "        m.title, m.media_type, m.genre, m.country, m.release_year, "
                 + "        GREATEST(COALESCE(m.runtime_minutes, 0), 0)::int AS runtime_minutes, "
-                + "        m.vibe_tags, m.poster_path "
+                + "        m.vibe_tags, m.poster_path, m.director, m.top_cast, m.original_language "
                 + "    FROM reviews r "
                 + "    JOIN media_items m ON m.id = r.media_id "
                 + "    " + periodWhere
@@ -459,7 +469,36 @@ public class WatchWrappedRepository {
                 + " FROM user_period_logs upl "
                 + " WHERE upl.release_year IS NOT NULL AND upl.release_year >= 1900 "
                 + " GROUP BY ((upl.release_year / 10) * 10) "
-                + " ORDER BY COUNT(*) DESC, ((upl.release_year / 10) * 10) DESC LIMIT 1)";
+                + " ORDER BY COUNT(*) DESC, ((upl.release_year / 10) * 10) DESC LIMIT 1) "
+                + "UNION ALL "
+                + "(SELECT 'TOP_DIRECTOR'::text AS row_type, "
+                + "    NULL::bigint, NULL::text, NULL::text, NULL::text, NULL::int, 0::int, NULL::text, "
+                + "    NULL::double precision, NULL::double precision, COUNT(DISTINCT upl.media_id)::int AS item_count, "
+                + "    NULL::date, MIN(TRIM(tok))::text AS label_value "
+                + " FROM user_period_logs upl "
+                + " CROSS JOIN LATERAL unnest(string_to_array(COALESCE(upl.director, ''), ',')) AS tok "
+                + " WHERE TRIM(tok) <> '' "
+                + " GROUP BY LOWER(TRIM(tok)) "
+                + " ORDER BY COUNT(DISTINCT upl.media_id) DESC, COUNT(*) DESC, MIN(TRIM(tok)) ASC LIMIT 1) "
+                + "UNION ALL "
+                + "(SELECT 'TOP_ACTOR'::text AS row_type, "
+                + "    NULL::bigint, NULL::text, NULL::text, NULL::text, NULL::int, 0::int, NULL::text, "
+                + "    NULL::double precision, NULL::double precision, COUNT(DISTINCT upl.media_id)::int AS item_count, "
+                + "    NULL::date, MIN(TRIM(tok))::text AS label_value "
+                + " FROM user_period_logs upl "
+                + " CROSS JOIN LATERAL unnest(string_to_array(COALESCE(upl.top_cast, ''), ',')) AS tok "
+                + " WHERE TRIM(tok) <> '' "
+                + " GROUP BY LOWER(TRIM(tok)) "
+                + " ORDER BY COUNT(DISTINCT upl.media_id) DESC, COUNT(*) DESC, MIN(TRIM(tok)) ASC LIMIT 1) "
+                + "UNION ALL "
+                + "(SELECT 'TOP_LANGUAGE'::text AS row_type, "
+                + "    NULL::bigint, NULL::text, NULL::text, NULL::text, NULL::int, 0::int, NULL::text, "
+                + "    NULL::double precision, NULL::double precision, COUNT(*)::int AS item_count, "
+                + "    NULL::date, LOWER(TRIM(upl.original_language))::text AS label_value "
+                + " FROM user_period_logs upl "
+                + " WHERE TRIM(COALESCE(upl.original_language, '')) <> '' "
+                + " GROUP BY LOWER(TRIM(upl.original_language)) "
+                + " ORDER BY COUNT(*) DESC, LOWER(TRIM(upl.original_language)) ASC LIMIT 8)";
 
         return jdbcTemplate.query(sql, HIGHLIGHT_ROW_MAPPER, params.toArray());
     }
@@ -504,6 +543,30 @@ public class WatchWrappedRepository {
 
         List<SeriesProgressSummary> results = jdbcTemplate.query(sql, SERIES_PROGRESS_MAPPER, userId);
         return results.isEmpty() ? SeriesProgressSummary.empty() : results.get(0);
+    }
+
+    /**
+     * Read-only current standing &amp; lifetime trophy snapshot across {@code users.trust_score},
+     * {@code user_challenges}, and {@code user_milestones} (independent of dated review windows).
+     */
+    public LifetimeStandingRow findLifetimeStanding(Long userId) {
+        if (userId == null) {
+            return LifetimeStandingRow.empty();
+        }
+        String sql = "SELECT "
+                + "    COALESCE((SELECT u.trust_score FROM users u WHERE u.id = ?), 100)::int AS trust_score, "
+                + "    (SELECT COUNT(*)::int FROM user_challenges uc "
+                + "     WHERE uc.user_id = ? AND uc.is_active = TRUE) AS active_challenges_count, "
+                + "    (SELECT COUNT(*)::int FROM user_challenges uc "
+                + "     WHERE uc.user_id = ? "
+                + "       AND (uc.current_tier IN ('BRONZE', 'SILVER', 'GOLD') OR uc.badge_unlocked = TRUE)) AS challenge_badges_earned, "
+                + "    (SELECT COUNT(*)::int FROM user_challenges uc "
+                + "     WHERE uc.user_id = ? AND uc.current_tier = 'GOLD') AS gold_challenges_count, "
+                + "    (SELECT COUNT(*)::int FROM user_milestones um "
+                + "     WHERE um.user_id = ?) AS milestones_earned";
+        List<LifetimeStandingRow> results = jdbcTemplate.query(
+                sql, LIFETIME_STANDING_MAPPER, userId, userId, userId, userId, userId);
+        return results.isEmpty() ? LifetimeStandingRow.empty() : results.get(0);
     }
 
     private static void appendDateFilter(StringBuilder whereClause,

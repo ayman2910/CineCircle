@@ -276,6 +276,40 @@ public final class WatchWrappedViewModels {
     ) {
     }
 
+    public record LanguageStat(
+            String code,
+            String label,
+            int watchCount,
+            int sharePercent
+    ) {
+    }
+
+    public record LifetimeStandingRow(
+            int trustScore,
+            int activeChallengesCount,
+            int challengeBadgesEarned,
+            int goldChallengesCount,
+            int milestonesEarned
+    ) {
+        public static LifetimeStandingRow empty() {
+            return new LifetimeStandingRow(100, 0, 0, 0, 0);
+        }
+    }
+
+    public record LifetimeStandingSummary(
+            int trustScore,
+            String trustTierLabel,
+            String trustToneClass,
+            int activeChallengesCount,
+            int challengeBadgesEarned,
+            int goldChallengesCount,
+            int milestonesEarned
+    ) {
+        public static LifetimeStandingSummary empty() {
+            return new LifetimeStandingSummary(100, "Trusted Member", "is-accent", 0, 0, 0, 0);
+        }
+    }
+
     public record CinemaNightHabit(
             String peakDayName,
             int peakDayCount,
@@ -308,8 +342,18 @@ public final class WatchWrappedViewModels {
             String topCountry,
             int topCountryCount,
             String topDecade,
-            int topDecadeCount
+            int topDecadeCount,
+            String topDirector,
+            int topDirectorCount,
+            String topActor,
+            int topActorCount,
+            List<LanguageStat> languagesWatched,
+            int distinctLanguageCount
     ) {
+        public boolean hasCinemaDna() {
+            return topDirector != null || topActor != null
+                    || (languagesWatched != null && !languagesWatched.isEmpty());
+        }
     }
 
     public record CriticPersona(
@@ -371,7 +415,8 @@ public final class WatchWrappedViewModels {
             CadenceSeries cadence,
             HabitHighlights highlights,
             TicketReceipt ticketReceipt,
-            SeriesProgressSummary seriesProgress
+            SeriesProgressSummary seriesProgress,
+            LifetimeStandingSummary lifetimeStanding
     ) {
     }
 }

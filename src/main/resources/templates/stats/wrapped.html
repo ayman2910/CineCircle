@@ -600,6 +600,73 @@
                 </section>
             </div>
 
+            <!-- ROW 2.5: Cinema DNA & World Cinema Mix -->
+            <section class="cc-panel f10-panel f10-dna-panel"
+                     th:if="${dashboard.highlights.hasCinemaDna()}"
+                     aria-labelledby="f10DnaHeading">
+                <div class="f10-panel-head">
+                    <h2 id="f10DnaHeading" class="cc-section-title">Cinema DNA &amp; World Cinema Mix</h2>
+                    <span class="cc-badge cc-mono"
+                          th:if="${dashboard.highlights.distinctLanguageCount > 0}"
+                          th:text="${dashboard.highlights.distinctLanguageCount == 1 ? '1 language' : dashboard.highlights.distinctLanguageCount + ' languages watched'}">
+                        3 languages watched
+                    </span>
+                </div>
+
+                <div class="f10-dna-grid">
+                    <div class="f10-talent-grid"
+                         th:if="${dashboard.highlights.topDirector != null or dashboard.highlights.topActor != null}">
+                        <div class="f10-talent-card" th:if="${dashboard.highlights.topDirector != null}">
+                            <span class="f10-talent-label">Top Director</span>
+                            <a class="f10-talent-name"
+                               th:href="@{/platforms(search=${dashboard.highlights.topDirector})}"
+                               th:text="${dashboard.highlights.topDirector}">Christopher Nolan</a>
+                            <span class="f10-talent-count cc-mono"
+                                  th:text="${dashboard.highlights.topDirectorCount == 1 ? '1 title' : dashboard.highlights.topDirectorCount + ' titles'}">
+                                2 titles
+                            </span>
+                        </div>
+
+                        <div class="f10-talent-card" th:if="${dashboard.highlights.topActor != null}">
+                            <span class="f10-talent-label">Top Actor</span>
+                            <a class="f10-talent-name"
+                               th:href="@{/platforms(search=${dashboard.highlights.topActor})}"
+                               th:text="${dashboard.highlights.topActor}">Matthew McConaughey</a>
+                            <span class="f10-talent-count cc-mono"
+                                  th:text="${dashboard.highlights.topActorCount == 1 ? '1 title' : dashboard.highlights.topActorCount + ' titles'}">
+                                2 titles
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="f10-lang-mix" th:if="${!#lists.isEmpty(dashboard.highlights.languagesWatched)}">
+                        <div class="f10-lang-head">
+                            <span class="f10-talent-label">Languages Watched</span>
+                            <span class="f10-lang-sub"
+                                  th:text="${dashboard.highlights.distinctLanguageCount >= 3 ? 'World Cinema Mix' : 'Original Language Share'}">
+                                World Cinema Mix
+                            </span>
+                        </div>
+
+                        <div class="f10-lang-bar" role="img" aria-label="Original language share of watched titles">
+                            <div th:each="lang, iter : ${dashboard.highlights.languagesWatched}"
+                                 class="f10-lang-seg"
+                                 th:classappend="' is-slot-' + ${iter.index}"
+                                 th:style="'width:' + ${lang.sharePercent} + '%;'"
+                                 th:title="${lang.label + ' (' + lang.sharePercent + '%)'}"></div>
+                        </div>
+
+                        <div class="f10-lang-legend">
+                            <span class="f10-lang-chip" th:each="lang, iter : ${dashboard.highlights.languagesWatched}">
+                                <span class="f10-lang-swatch" th:classappend="' is-slot-' + ${iter.index}" aria-hidden="true"></span>
+                                <span th:text="${lang.label}">Bangla</span>
+                                <span class="cc-mono f10-lang-pct" th:text="${lang.sharePercent + '%'}">40%</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- ROW 3: Personal Hall of Fame & Your Spicy Take -->
             <section class="f10-hall-section" aria-labelledby="f10HallHeading">
                 <div class="f10-hall-head">
@@ -757,6 +824,49 @@
 
             <div class="f10-series-actions">
                 <a th:href="@{/episodes}" class="cc-btn cc-btn-ghost cc-btn-sm">Open Episode Tracker &rarr;</a>
+            </div>
+        </section>
+
+        <!-- ROW 5: Read-Only Current Standing & Lifetime Trophies Strip -->
+        <section class="cc-panel f10-standing-panel" aria-labelledby="f10StandingHeading">
+            <div class="f10-series-copy">
+                <h2 id="f10StandingHeading" class="cc-section-title">Current Standing &amp; Lifetime Trophies</h2>
+                <p class="f10-series-sub">
+                    Current account standing &amp; all-time earned trophies (independent of Year / 30-Day period filters).
+                </p>
+            </div>
+
+            <div class="f10-series-metrics">
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono"
+                          th:text="${dashboard.lifetimeStanding.trustScore + ' / 150'}">100 / 150</span>
+                    <span class="f10-trust-pill"
+                          th:classappend="' ' + ${dashboard.lifetimeStanding.trustToneClass}"
+                          th:text="${dashboard.lifetimeStanding.trustTierLabel}">Trusted Member</span>
+                </div>
+                <div class="f10-mini-stat f10-mini-stat-gold">
+                    <span class="f10-mini-value cc-mono"
+                          th:text="${dashboard.lifetimeStanding.challengeBadgesEarned}">0</span>
+                    <span class="f10-mini-label"
+                          th:text="${dashboard.lifetimeStanding.goldChallengesCount > 0 ? 'Challenge Badges (' + dashboard.lifetimeStanding.goldChallengesCount + ' Gold)' : 'Challenge Badges'}">
+                        Challenge Badges
+                    </span>
+                </div>
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono"
+                          th:text="${dashboard.lifetimeStanding.activeChallengesCount}">0</span>
+                    <span class="f10-mini-label">Active Challenges</span>
+                </div>
+                <div class="f10-mini-stat">
+                    <span class="f10-mini-value cc-mono"
+                          th:text="${dashboard.lifetimeStanding.milestonesEarned}">0</span>
+                    <span class="f10-mini-label">Lifetime Milestones</span>
+                </div>
+            </div>
+
+            <div class="f10-standing-actions">
+                <a th:href="@{/challenges/badges}" class="cc-btn cc-btn-ghost cc-btn-sm">Challenges &amp; Badges &rarr;</a>
+                <a th:href="@{/spoiler-shield}" class="cc-btn cc-btn-ghost cc-btn-sm">Trust Center &rarr;</a>
             </div>
         </section>
     </main>

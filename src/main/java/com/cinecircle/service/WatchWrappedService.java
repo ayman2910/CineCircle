@@ -12,6 +12,9 @@ import com.cinecircle.model.WatchWrappedViewModels.GenreStatRow;
 import com.cinecircle.model.WatchWrappedViewModels.GenreStatView;
 import com.cinecircle.model.WatchWrappedViewModels.HabitHighlights;
 import com.cinecircle.model.WatchWrappedViewModels.HighlightRawRow;
+import com.cinecircle.model.WatchWrappedViewModels.LanguageStat;
+import com.cinecircle.model.WatchWrappedViewModels.LifetimeStandingRow;
+import com.cinecircle.model.WatchWrappedViewModels.LifetimeStandingSummary;
 import com.cinecircle.model.WatchWrappedViewModels.PeriodSelection;
 import com.cinecircle.model.WatchWrappedViewModels.RadarChartData;
 import com.cinecircle.model.WatchWrappedViewModels.RadarVertex;
@@ -48,6 +51,7 @@ public class WatchWrappedService {
 
     public static final int TOP_GENRE_PODIUM_LIMIT = 3;
     public static final int GENRE_DISTRIBUTION_LIMIT = 6;
+    public static final int TOP_LANGUAGE_LIMIT = 5;
     public static final int ALL_TIME_CADENCE_MONTHS = 12;
     public static final double RADAR_CENTER_X = 160.0;
     public static final double RADAR_CENTER_Y = 148.0;
@@ -102,11 +106,12 @@ public class WatchWrappedService {
             core = CoreMetricsRow.empty();
         }
 
-        // 3. F07 read-only TV Series companion summary (always loaded)
+        // 3. F07 read-only TV Series companion + current standing & lifetime trophies (always loaded)
         SeriesProgressSummary seriesProgress = repository.findSeriesProgressSummary(userId);
         if (seriesProgress == null) {
             seriesProgress = SeriesProgressSummary.empty();
         }
+        LifetimeStandingSummary lifetimeStanding = buildLifetimeStanding(repository.findLifetimeStanding(userId));
 
         boolean hasLifetimeActivity = core.lifetimeWatchLogs() > 0;
         boolean hasPeriodActivity = core.totalWatchLogs() > 0;
@@ -233,7 +238,8 @@ public class WatchWrappedService {
                 cadence,
                 highlights,
                 ticketReceipt,
-                seriesProgress
+                seriesProgress,
+                lifetimeStanding
         );
     }
 
@@ -790,11 +796,64 @@ public class WatchWrappedService {
         );
     }
 
+    public LifetimeStandingSummary buildLifetimeStanding(LifetimeStandingRow raw) {
+        LifetimeStandingRow safe = raw != null ? raw : LifetimeStandingRow.empty();
+        int score = Math.max(0, Math.min(150, safe.trustScore()));
+        String tierLabel;
+        String toneClass;
+        if (score >= 115) {
+            tierLabel = "Spoiler Sentinel";
+            toneClass = "is-safe";
+        } else if (score >= 70) {
+            tierLabel = "Trusted Member";
+            toneClass = "is-accent";
+        } else if (score >= 40) {
+            tierLabel = "On Watch";
+            toneClass = "is-warning";
+        } else {
+            tierLabel = "Probation Shield";
+            toneClass = "is-danger";
+        }
+        return new LifetimeStandingSummary(
+                score,
+                tierLabel,
+                toneClass,
+                Math.max(0, safe.activeChallengesCount()),
+                Math.max(0, safe.challengeBadgesEarned()),
+                Math.max(0, safe.goldChallengesCount()),
+                Math.max(0, safe.milestonesEarned())
+        );
+    }
+
+    public static String formatLanguageLabel(String isoCode) {
+        if (isoCode == null || isoCode.isBlank()) {
+            return null;
+        }
+        return switch (isoCode.trim().toLowerCase(Locale.ROOT)) {
+            case "bn" -> "Bangla";
+            case "en" -> "English";
+            case "hi" -> "Hindi";
+            case "ja" -> "Japanese";
+            case "ko" -> "Korean";
+            case "fr" -> "French";
+            case "es" -> "Spanish";
+            case "fa" -> "Persian";
+            case "ta" -> "Tamil";
+            case "te" -> "Telugu";
+            case "zh" -> "Chinese";
+            case "de" -> "German";
+            case "it" -> "Italian";
+            case "ml" -> "Malayalam";
+            default -> isoCode.trim().toUpperCase(Locale.ROOT);
+        };
+    }
+
     private HabitHighlights buildHabitHighlights(List<HighlightRawRow> rows,
                                                  int totalWatchLogs,
                                                  int weekendWatchLogs) {
         Map<String, HighlightRawRow> singleByType = new LinkedHashMap<>();
         List<VibeTagStat> topVibes = new ArrayList<>();
+        List<HighlightRawRow> languageRows = new ArrayList<>();
 
         if (rows != null) {
             for (HighlightRawRow row : rows) {
@@ -804,6 +863,10 @@ public class WatchWrappedService {
                 if ("TOP_VIBE".equals(row.rowType())) {
                     if (row.labelValue() != null && !row.labelValue().isBlank() && topVibes.size() < 3) {
                         topVibes.add(new VibeTagStat(row.labelValue().trim(), Math.max(0, row.itemCount())));
+                    }
+                } else if ("TOP_LANGUAGE".equals(row.rowType())) {
+                    if (row.labelValue() != null && !row.labelValue().isBlank() && row.itemCount() > 0) {
+                        languageRows.add(row);
                     }
                 } else {
                     singleByType.putIfAbsent(row.rowType(), row);
@@ -839,6 +902,32 @@ public class WatchWrappedService {
         String topDecade = formatDecadeLabel(decadeRow != null ? decadeRow.labelValue() : null);
         int topDecadeCount = decadeRow != null ? Math.max(0, decadeRow.itemCount()) : 0;
 
+        HighlightRawRow directorRow = singleByType.get("TOP_DIRECTOR");
+        String topDirector = (directorRow != null && directorRow.labelValue() != null && !directorRow.labelValue().isBlank())
+                ? directorRow.labelValue().trim()
+                : null;
+        int topDirectorCount = directorRow != null ? Math.max(0, directorRow.itemCount()) : 0;
+
+        HighlightRawRow actorRow = singleByType.get("TOP_ACTOR");
+        String topActor = (actorRow != null && actorRow.labelValue() != null && !actorRow.labelValue().isBlank())
+                ? actorRow.labelValue().trim()
+                : null;
+        int topActorCount = actorRow != null ? Math.max(0, actorRow.itemCount()) : 0;
+
+        int distinctLanguageCount = languageRows.size();
+        int totalLangWatches = 0;
+        for (HighlightRawRow langRow : languageRows) {
+            totalLangWatches += Math.max(0, langRow.itemCount());
+        }
+        List<LanguageStat> languagesWatched = new ArrayList<>(Math.min(TOP_LANGUAGE_LIMIT, languageRows.size()));
+        for (int i = 0; i < languageRows.size() && i < TOP_LANGUAGE_LIMIT; i++) {
+            HighlightRawRow langRow = languageRows.get(i);
+            String code = langRow.labelValue().trim().toLowerCase(Locale.ROOT);
+            int count = Math.max(0, langRow.itemCount());
+            int sharePct = totalLangWatches == 0 ? 0 : (int) Math.round((count * 100.0) / totalLangWatches);
+            languagesWatched.add(new LanguageStat(code, formatLanguageLabel(code), count, sharePct));
+        }
+
         return new HabitHighlights(
                 List.copyOf(spotlights),
                 spicyTake,
@@ -847,7 +936,13 @@ public class WatchWrappedService {
                 topCountry,
                 topCountryCount,
                 topDecade,
-                topDecadeCount
+                topDecadeCount,
+                topDirector,
+                topDirectorCount,
+                topActor,
+                topActorCount,
+                List.copyOf(languagesWatched),
+                distinctLanguageCount
         );
     }
 

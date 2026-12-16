@@ -9,6 +9,8 @@ import com.cinecircle.model.WatchWrappedViewModels.CriticPersona;
 import com.cinecircle.model.WatchWrappedViewModels.GenreStatRow;
 import com.cinecircle.model.WatchWrappedViewModels.GenreStatView;
 import com.cinecircle.model.WatchWrappedViewModels.HighlightRawRow;
+import com.cinecircle.model.WatchWrappedViewModels.LifetimeStandingRow;
+import com.cinecircle.model.WatchWrappedViewModels.LifetimeStandingSummary;
 import com.cinecircle.model.WatchWrappedViewModels.PeriodSelection;
 import com.cinecircle.model.WatchWrappedViewModels.SeriesProgressSummary;
 import com.cinecircle.model.WatchWrappedViewModels.VibeTagStat;
@@ -94,9 +96,10 @@ class WatchWrappedServiceTest {
         repository.findDailyCadence(2L, LocalDate.of(2026, 11, 13), LocalDate.of(2026, 12, 12));
         repository.findHabitHighlights(2L, null, null);
         repository.findSeriesProgressSummary(2L);
+        repository.findLifetimeStanding(2L);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, times(6)).query(
+        verify(jdbcTemplate, times(7)).query(
                 sqlCaptor.capture(),
                 ArgumentMatchers.<RowMapper<?>>any(),
                 any(Object[].class)
@@ -134,6 +137,11 @@ class WatchWrappedServiceTest {
         assertTrue(highlightsSql.contains("TOP_VIBE"), "Expected TOP_VIBE branch: " + highlightsSql);
         assertTrue(highlightsSql.contains("PEAK_DAY"), "Expected PEAK_DAY branch: " + highlightsSql);
         assertTrue(highlightsSql.contains("EXTRACT(ISODOW"), "Expected ISODOW in PEAK_DAY: " + highlightsSql);
+        assertTrue(highlightsSql.contains("TOP_DIRECTOR"), "Expected TOP_DIRECTOR branch: " + highlightsSql);
+        assertTrue(highlightsSql.contains("STRING_TO_ARRAY(COALESCE(UPL.DIRECTOR"), "Expected comma-safe director split: " + highlightsSql);
+        assertTrue(highlightsSql.contains("TOP_ACTOR"), "Expected TOP_ACTOR branch: " + highlightsSql);
+        assertTrue(highlightsSql.contains("STRING_TO_ARRAY(COALESCE(UPL.TOP_CAST"), "Expected comma-safe top_cast split: " + highlightsSql);
+        assertTrue(highlightsSql.contains("TOP_LANGUAGE"), "Expected TOP_LANGUAGE branch: " + highlightsSql);
 
         String seriesSql = sqls.get(5);
         assertTrue(seriesSql.contains("EPISODE_PROGRESS"), "Expected episode_progress query: " + seriesSql);
@@ -141,6 +149,11 @@ class WatchWrappedServiceTest {
         assertTrue(seriesSql.contains("E.SEASON_NUMBER > 0"), "Expected Season 0 exclusion: " + seriesSql);
         assertTrue(seriesSql.contains("E.SEASON_NUMBER < T.HIGHEST_SEASON"), "Expected F07 checkpoint season predicate: " + seriesSql);
         assertTrue(seriesSql.contains("E.EPISODE_NUMBER <= T.HIGHEST_EPISODE"), "Expected F07 checkpoint episode predicate: " + seriesSql);
+
+        String standingSql = sqls.get(6);
+        assertTrue(standingSql.contains("TRUST_SCORE"), "Expected trust_score query: " + standingSql);
+        assertTrue(standingSql.contains("USER_CHALLENGES"), "Expected user_challenges query: " + standingSql);
+        assertTrue(standingSql.contains("USER_MILESTONES"), "Expected user_milestones query: " + standingSql);
     }
 
     @Test
@@ -161,6 +174,11 @@ class WatchWrappedServiceTest {
         SeriesProgressSummary series = repository.findSeriesProgressSummary(null);
         assertEquals(0, series.trackedSeriesCount());
         assertEquals("0m", series.formattedEpisodeTime());
+
+        LifetimeStandingRow standing = repository.findLifetimeStanding(null);
+        assertEquals(100, standing.trustScore());
+        assertEquals(0, standing.challengeBadgesEarned());
+        assertEquals(0, standing.milestonesEarned());
 
         verifyNoInteractions(jdbcTemplate);
     }
@@ -565,10 +583,18 @@ class WatchWrappedServiceTest {
                 new HighlightRawRow("TOP_VIBE", null, null, null, null, null, 0, null, null, null, 3, null, "Comfort Watch"),
                 new HighlightRawRow("PEAK_DAY", null, null, null, null, null, 0, null, null, null, 3, null, "6"),
                 new HighlightRawRow("TOP_COUNTRY", null, null, null, null, null, 0, null, null, null, 2, null, "India"),
-                new HighlightRawRow("TOP_DECADE", null, null, null, null, null, 0, null, null, null, 4, null, "2010")
+                new HighlightRawRow("TOP_DECADE", null, null, null, null, null, 0, null, null, null, 4, null, "2010"),
+                new HighlightRawRow("TOP_DIRECTOR", null, null, null, null, null, 0, null, null, null, 2, null, "Christopher Nolan"),
+                new HighlightRawRow("TOP_ACTOR", null, null, null, null, null, 0, null, null, null, 2, null, "Matthew McConaughey"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 2, null, "bn"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 2, null, "en"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 1, null, "ja")
         ));
         when(activeRepo.findSeriesProgressSummary(2L)).thenReturn(
                 new SeriesProgressSummary(1, 0, 1, 4, 184, "3h 4m", 3.1)
+        );
+        when(activeRepo.findLifetimeStanding(2L)).thenReturn(
+                new LifetimeStandingRow(124, 2, 3, 1, 5)
         );
 
         WatchWrappedService activeService = new WatchWrappedService(activeRepo);
@@ -590,6 +616,13 @@ class WatchWrappedServiceTest {
         assertTrue(activeHtml.contains("(2 peers)"));
         assertTrue(activeHtml.contains("width:88.3%;"), "Expected POINT decimal separator in CSS width under non-US locale");
         assertTrue(activeHtml.contains("2 rewatches"), "Expected pluralized rewatches in cadence tooltip");
+        assertTrue(activeHtml.contains("Christopher Nolan"));
+        assertTrue(activeHtml.contains("Matthew McConaughey"));
+        assertTrue(activeHtml.contains("Bangla"));
+        assertTrue(activeHtml.contains("World Cinema Mix"));
+        assertTrue(activeHtml.contains("Current Standing &amp; Lifetime Trophies"));
+        assertTrue(activeHtml.contains("Spoiler Sentinel"));
+        assertFalse(activeHtml.contains("Subtitles-On"), "Must avoid misleading Subtitles-On label for multilingual viewers");
 
         // State A: Brand-new user
         WatchWrappedRepository emptyRepo = mock(WatchWrappedRepository.class);
@@ -639,10 +672,11 @@ class WatchWrappedServiceTest {
         repo.findCoreMetrics(2L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
         repo.findCoreMetrics(2L, null, null);
         repo.findHabitHighlights(2L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        repo.findLifetimeStanding(2L);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbcTemplate, times(3)).query(
+        verify(jdbcTemplate, times(4)).query(
                 sqlCaptor.capture(),
                 ArgumentMatchers.<RowMapper<?>>any(),
                 argsCaptor.capture()
@@ -682,5 +716,64 @@ class WatchWrappedServiceTest {
 
         assertEquals("First Critic in the Circle", loneDash.criticPersona().title());
         assertNull(loneDash.sameTitlesCommunityAvg());
+    }
+
+    @Test
+    void cinemaDnaWorldCinemaMixAndTrustTiersCoverAllEdges() {
+        WatchWrappedRepository repo = mock(WatchWrappedRepository.class);
+        when(repo.findAvailableWatchYears(2L)).thenReturn(List.of(2026));
+        when(repo.findCoreMetrics(2L, null, null)).thenReturn(new CoreMetricsRow(
+                10, 10, 8, 8, 6, 2, 2, 2, 5, 1100, 900, 200,
+                8.50, 8.5, 8.5, 8.5, 8.5, 8.5,
+                8.20, 8.30, 8.2, 8.2, 8.2, 8.2, 8.2,
+                16, 4
+        ));
+        when(repo.findGenreBreakdown(2L, null, null)).thenReturn(List.of(
+                new GenreStatRow("Drama", 5, 5, 600, 8.50)
+        ));
+        when(repo.findMonthlyCadence(2L, null, null)).thenReturn(List.of());
+        when(repo.findSeriesProgressSummary(2L)).thenReturn(SeriesProgressSummary.empty());
+        when(repo.findLifetimeStanding(2L)).thenReturn(new LifetimeStandingRow(130, 3, 4, 2, 7));
+        when(repo.findHabitHighlights(2L, null, null)).thenReturn(List.of(
+                new HighlightRawRow("TOP_DIRECTOR", null, null, null, null, null, 0, null, null, null, 3, null, "Satyajit Ray"),
+                new HighlightRawRow("TOP_ACTOR", null, null, null, null, null, 0, null, null, null, 2, null, "Soumitra Chatterjee"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 4, null, "bn"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 2, null, "en"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 1, null, "ja"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 1, null, "ko"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 1, null, "fr"),
+                new HighlightRawRow("TOP_LANGUAGE", null, null, null, null, null, 0, null, null, null, 1, null, "fa")
+        ));
+
+        WatchWrappedService service = new WatchWrappedService(repo);
+        WatchWrappedDashboard dash = service.buildDashboard(2L, "Obdhi", "all", null, LocalDate.of(2026, 12, 12));
+
+        assertTrue(dash.highlights().hasCinemaDna());
+        assertEquals("Satyajit Ray", dash.highlights().topDirector());
+        assertEquals(3, dash.highlights().topDirectorCount());
+        assertEquals("Soumitra Chatterjee", dash.highlights().topActor());
+        assertEquals(2, dash.highlights().topActorCount());
+        assertEquals(6, dash.highlights().distinctLanguageCount());
+        assertEquals(5, dash.highlights().languagesWatched().size(), "Display list should cap at top 5 languages");
+        assertEquals("Bangla", dash.highlights().languagesWatched().get(0).label());
+        assertEquals(40, dash.highlights().languagesWatched().get(0).sharePercent());
+
+        LifetimeStandingSummary sentinel = service.buildLifetimeStanding(new LifetimeStandingRow(180, 1, 2, 1, 3));
+        assertEquals(150, sentinel.trustScore());
+        assertEquals("Spoiler Sentinel", sentinel.trustTierLabel());
+        assertEquals("is-safe", sentinel.trustToneClass());
+
+        LifetimeStandingSummary trusted = service.buildLifetimeStanding(new LifetimeStandingRow(100, 0, 0, 0, 0));
+        assertEquals("Trusted Member", trusted.trustTierLabel());
+        assertEquals("is-accent", trusted.trustToneClass());
+
+        LifetimeStandingSummary watch = service.buildLifetimeStanding(new LifetimeStandingRow(55, 0, 0, 0, 0));
+        assertEquals("On Watch", watch.trustTierLabel());
+        assertEquals("is-warning", watch.trustToneClass());
+
+        LifetimeStandingSummary probation = service.buildLifetimeStanding(new LifetimeStandingRow(-5, 0, 0, 0, 0));
+        assertEquals(0, probation.trustScore());
+        assertEquals("Probation Shield", probation.trustTierLabel());
+        assertEquals("is-danger", probation.trustToneClass());
     }
 }
