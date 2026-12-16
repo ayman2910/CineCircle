@@ -26,6 +26,12 @@ public class MediaPlatformSummary {
     private String bestWayLabel = "Not listed yet";
     private String bestWayTone = "MUTED";
     private boolean inWatchlist;
+    private String resolvedBackdropUrl;
+    private String trailerUrl;
+    private String tmdbWatchUrl;
+    private String languageLabel;
+    private boolean newRelease;
+    private String formattedTmdbRating;
 
     public MediaPlatformSummary() {
     }
@@ -165,6 +171,58 @@ public class MediaPlatformSummary {
 
     public void setInWatchlist(boolean inWatchlist) {
         this.inWatchlist = inWatchlist;
+    }
+
+    public String getResolvedBackdropUrl() {
+        return resolvedBackdropUrl;
+    }
+
+    public void setResolvedBackdropUrl(String resolvedBackdropUrl) {
+        this.resolvedBackdropUrl = resolvedBackdropUrl;
+    }
+
+    public String getTrailerUrl() {
+        return trailerUrl;
+    }
+
+    public void setTrailerUrl(String trailerUrl) {
+        this.trailerUrl = trailerUrl;
+    }
+
+    public String getTmdbWatchUrl() {
+        return tmdbWatchUrl;
+    }
+
+    public void setTmdbWatchUrl(String tmdbWatchUrl) {
+        this.tmdbWatchUrl = tmdbWatchUrl;
+    }
+
+    public String getLanguageLabel() {
+        return languageLabel;
+    }
+
+    public void setLanguageLabel(String languageLabel) {
+        this.languageLabel = languageLabel;
+    }
+
+    public boolean isNewRelease() {
+        return newRelease;
+    }
+
+    public void setNewRelease(boolean newRelease) {
+        this.newRelease = newRelease;
+    }
+
+    public String getFormattedTmdbRating() {
+        return formattedTmdbRating;
+    }
+
+    public void setFormattedTmdbRating(String formattedTmdbRating) {
+        this.formattedTmdbRating = formattedTmdbRating;
+    }
+
+    public String getDirectorLabel() {
+        return series ? "Creator" : "Director";
     }
 
     public boolean isWatchableNow() {

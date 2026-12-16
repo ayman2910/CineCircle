@@ -50,6 +50,10 @@
                         <h2 id="f2-subs-heading" class="f2-subs-heading">My Streaming Subscriptions</h2>
                         <span class="f2-saved-count"
                               th:text="${userSubscriptions != null ? #lists.size(userSubscriptions) : 0} + ' active'">0 active</span>
+                        <span class="f2-spend-pill cc-mono"
+                              th:if="${coverage != null and coverage.estimatedMonthlySpend != null and coverage.estimatedMonthlySpend.signum() > 0}"
+                              th:text="'Est. ~$' + ${#numbers.formatDecimal(coverage.estimatedMonthlySpend, 1, 2)} + '/mo'"
+                              title="Estimated combined entry-level monthly cost of your active plans">Est. ~$12.27/mo</span>
                         <span class="f2-active-plan-list"
                               th:if="${userSubscriptions != null and !#lists.isEmpty(userSubscriptions)}"
                               th:text="${#strings.listJoin(userSubscriptions, ', ')}">Netflix</span>
@@ -66,6 +70,9 @@
                                th:value="${opt.platformName}"
                                th:checked="${opt.owned}">
                         <span class="f2-sub-pill-label" th:text="${opt.platformName}">Netflix</span>
+                        <span class="f2-sub-price cc-mono"
+                              th:if="${opt.startingMonthlyPrice != null}"
+                              th:text="'$' + ${#numbers.formatDecimal(opt.startingMonthlyPrice, 1, 2)} + '/mo'">$8.99/mo</span>
                         <span class="f2-sub-count cc-mono"
                               th:if="${opt.streamableCount > 0}"
                               th:text="${opt.streamableCount}">42</span>
@@ -93,7 +100,8 @@
                 <span class="f2-coverage-next" th:if="${coverage.bestNextPlatform != null}">
                     <span>Best next add:</span>
                     <strong th:text="${coverage.bestNextPlatform.platformName}">Prime Video</strong>
-                    <span class="cc-mono" th:text="'(+' + ${coverage.bestNextPlatform.unlockedCount} + ' new titles)'">(+12 new titles)</span>
+                    <span class="cc-mono"
+                          th:text="${coverage.bestNextPlatform.startingMonthlyPrice != null ? '(+' + coverage.bestNextPlatform.unlockedCount + ' new titles · from $' + #numbers.formatDecimal(coverage.bestNextPlatform.startingMonthlyPrice, 1, 2) + '/mo)' : '(+' + coverage.bestNextPlatform.unlockedCount + ' new titles)'}">(+12 new titles · from $8.99/mo)</span>
                 </span>
             </div>
         </details>
@@ -104,7 +112,7 @@
             <form th:action="@{/platforms}" method="get" class="f2-filter-form">
                 <div class="f2-filter-grid">
                     <div class="f2-field f2-field-wide">
-                        <label for="f2-search">Title or Genre</label>
+                        <label for="f2-search">Search</label>
                         <div class="f2-search-wrap">
                             <svg class="f2-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <circle cx="11" cy="11" r="7"></circle>
@@ -115,7 +123,7 @@
                                    name="search"
                                    class="cc-input f2-input f2-input-search"
                                    th:value="${search}"
-                                   placeholder="Search title or genre...">
+                                   placeholder="Title, genre, director, or actor...">
                         </div>
                     </div>
 
@@ -125,6 +133,17 @@
                             <option value="" th:selected="${#strings.isEmpty(mediaType)}">All</option>
                             <option value="MOVIE" th:selected="${#strings.equalsIgnoreCase(mediaType, 'MOVIE')}">Movie</option>
                             <option value="SERIES" th:selected="${#strings.equalsIgnoreCase(mediaType, 'SERIES') or #strings.equalsIgnoreCase(mediaType, 'TV')}">Series</option>
+                        </select>
+                    </div>
+
+                    <div class="f2-field">
+                        <label for="f2-language">Language</label>
+                        <select id="f2-language" name="language" class="cc-select f2-select">
+                            <option value="" th:selected="${#strings.isEmpty(language)}">All Languages</option>
+                            <option th:each="lang : ${languageOptions}"
+                                    th:value="${lang.code}"
+                                    th:text="${lang.label}"
+                                    th:selected="${#strings.equalsIgnoreCase(language, lang.code)}">Bangla</option>
                         </select>
                     </div>
 
@@ -167,6 +186,7 @@
                         <select id="f2-sort-by" name="sortBy" class="cc-select f2-select">
                             <option value="owned_first" th:selected="${#strings.equalsIgnoreCase(sortBy, 'owned_first')}">My Plans First</option>
                             <option value="most_platforms" th:selected="${#strings.equalsIgnoreCase(sortBy, 'most_platforms')}">Most Platforms</option>
+                            <option value="tmdb_rating" th:selected="${#strings.equalsIgnoreCase(sortBy, 'tmdb_rating')}">Highest TMDB Rating</option>
                             <option value="cheapest" th:selected="${#strings.equalsIgnoreCase(sortBy, 'cheapest')}">Cheapest Rent / Buy</option>
                             <option value="newest" th:selected="${#strings.equalsIgnoreCase(sortBy, 'newest')}">Newest Releases</option>
                             <option value="title" th:selected="${#strings.equalsIgnoreCase(sortBy, 'title')}">Title (A&ndash;Z)</option>
@@ -239,6 +259,10 @@
                         <div class="cc-poster-scrim"></div>
                         <div class="cc-poster-badges">
                             <span class="cc-badge" th:text="${summary.series ? 'SERIES' : summary.media.mediaType}">MOVIE</span>
+                            <span class="cc-badge f2-new-badge" th:if="${summary.newRelease}">New</span>
+                            <span class="cc-badge f2-tmdb-badge cc-mono"
+                                  th:if="${summary.formattedTmdbRating != null}"
+                                  th:text="'TMDB ' + ${summary.formattedTmdbRating}">TMDB 8.4</span>
                             <span class="cc-badge cc-badge-safe" th:if="${summary.matchesUserSubscription}">On Your Plan</span>
                             <span class="cc-badge f2-free-badge"
                                   th:if="${!summary.matchesUserSubscription and summary.freeToWatch}">Free</span>
@@ -264,23 +288,31 @@
                             <p class="f2-no-listings" th:if="${#lists.isEmpty(summary.availabilities)}">
                                 No streaming listings yet
                             </p>
-                            <div class="f2-platform-badge"
-                                 th:each="sa : ${summary.cardAvailabilities}"
-                                 th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : ''}">
-                                <span class="f2-platform-name"
-                                      th:text="${sa.platformName}"
-                                      th:title="${sa.platformName}">Netflix</span>
+                            <a class="f2-platform-badge f2-platform-link"
+                               th:each="sa : ${summary.cardAvailabilities}"
+                               th:href="${sa.watchUrl}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               th:classappend="${sa.includedInOwnedPlan ? ' is-owned' : ''}"
+                               th:title="'Open on ' + ${sa.platformName}">
+                                <span class="f2-platform-name" th:text="${sa.platformName}">Netflix</span>
                                 <div class="f2-platform-meta">
                                     <span class="f2-access-chip"
                                           th:classappend="${sa.accessType == 'FREE' ? ' is-free' : ''}"
                                           th:text="${sa.accessType}">SUBSCRIPTION</span>
                                     <span class="f2-price-tag"
                                           th:if="${sa.cardPriceLabel != null}"
+                                          th:classappend="${sa.planEstimatePrice ? ' is-estimate' : ''}"
                                           th:text="${sa.cardPriceLabel}">
                                         Included
                                     </span>
+                                    <svg class="f2-ext-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                        <polyline points="15 3 21 3 21 9"></polyline>
+                                        <line x1="10" y1="14" x2="21" y2="3"></line>
+                                    </svg>
                                 </div>
-                            </div>
+                            </a>
                             <a th:if="${summary.extraCardAvailabilityCount > 0}"
                                th:href="@{/platforms/media/{id}(id=${summary.media.id})}"
                                class="f2-platform-more cc-mono"
@@ -304,10 +336,10 @@
                 </span>
                 <div class="f2-pager-actions">
                     <a th:if="${hasPrevious}"
-                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage - 1})}"
+                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, language=${#strings.isEmpty(language) ? null : language}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage - 1})}"
                        class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
                     <a th:if="${hasNext}"
-                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage + 1})}"
+                       th:href="@{/platforms(search=${#strings.isEmpty(search) ? null : search}, mediaType=${#strings.isEmpty(mediaType) ? null : mediaType}, language=${#strings.isEmpty(language) ? null : language}, platform=${#strings.isEmpty(platform) ? null : platform}, accessType=${#strings.isEmpty(accessType) ? null : accessType}, maxPrice=${maxPrice}, onlyOwned=${onlyOwned ? true : null}, freeOnly=${freeOnly ? true : null}, sortBy=${sortBy}, page=${currentPage + 1})}"
                        class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
                 </div>
             </nav>
