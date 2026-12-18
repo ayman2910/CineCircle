@@ -489,7 +489,8 @@ public class TmdbCatalogController {
                                         item.getCollectionName(),
                                         item.getSeriesStatus(),
                                         item.getSeasonCount(),
-                                        item.getEpisodeCount()
+                                        item.getEpisodeCount(),
+                                        item.isFamilySafe()
                                 ));
                     }, pool));
                 }

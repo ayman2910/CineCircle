@@ -53,12 +53,27 @@ public class TmdbCatalogRepository {
             String collectionName,
             String seriesStatus,
             Integer seasonCount,
-            Integer episodeCount
+            Integer episodeCount,
+            Boolean familySafe
     ) {
         public EnrichedMediaPatch(long mediaId, String genre, String country,
                                   String originalLanguage, String director, String posterPath) {
             this(mediaId, genre, country, originalLanguage, director, posterPath,
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        }
+
+        public EnrichedMediaPatch(long mediaId, String genre, String country,
+                                  String originalLanguage, String director, String posterPath,
+                                  LocalDate releaseDate, LocalDate lastAirDate, String topCharacters,
+                                  Double tmdbRating, Integer tmdbVoteCount, Double popularity,
+                                  String topCast, String certification, String keywords,
+                                  String backdropPath, String tagline, String trailerKey,
+                                  String collectionName, String seriesStatus,
+                                  Integer seasonCount, Integer episodeCount) {
+            this(mediaId, genre, country, originalLanguage, director, posterPath,
+                    releaseDate, lastAirDate, topCharacters, tmdbRating, tmdbVoteCount, popularity,
+                    topCast, certification, keywords, backdropPath, tagline, trailerKey,
+                    collectionName, seriesStatus, seasonCount, episodeCount, null);
         }
     }
 
@@ -148,24 +163,43 @@ public class TmdbCatalogRepository {
             return false;
         }
         String sql = "INSERT INTO media_items (tmdb_id, title, media_type, genre, country, release_year, "
-                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe, original_language, director) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                + "runtime_minutes, vibe_tags, poster_path, overview, is_family_safe, original_language, director, "
+                + "release_date, last_air_date, top_characters, tmdb_rating, tmdb_vote_count, popularity, "
+                + "top_cast, certification, keywords, backdrop_path, tagline, trailer_key, collection_name, "
+                + "series_status, season_count, episode_count) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT (tmdb_id) DO NOTHING";
         int rowsAffected = jdbcTemplate.update(
                 sql,
-                item.getTmdbId(),
-                item.getTitle(),
-                item.getMediaType(),
-                item.getGenre(),
-                item.getCountry(),
+                truncate(item.getTmdbId(), 50),
+                truncate(item.getTitle(), 200),
+                truncate(item.getMediaType(), 20),
+                truncate(item.getGenre(), 100),
+                truncate(item.getCountry(), 80),
                 item.getReleaseYear(),
                 item.getRuntimeMinutes(),
-                item.getVibeTags(),
-                item.getPosterPath(),
+                truncate(item.getVibeTags(), 255),
+                truncate(item.getPosterPath(), 255),
                 item.getOverview(),
                 item.isFamilySafe(),
                 truncate(item.getOriginalLanguage(), 16),
-                truncate(item.getDirector(), 150));
+                truncate(item.getDirector(), 150),
+                toSqlDate(item.getReleaseDate()),
+                toSqlDate(item.getLastAirDate()),
+                truncate(item.getTopCharacters(), 300),
+                item.getTmdbRating(),
+                item.getTmdbVoteCount(),
+                item.getPopularity(),
+                truncate(item.getTopCast(), 255),
+                truncate(item.getCertification(), 20),
+                truncate(item.getKeywords(), 255),
+                truncate(item.getBackdropPath(), 255),
+                truncate(item.getTagline(), 255),
+                truncate(item.getTrailerKey(), 32),
+                truncate(item.getCollectionName(), 150),
+                truncate(item.getSeriesStatus(), 30),
+                item.getSeasonCount(),
+                item.getEpisodeCount());
         return rowsAffected > 0;
     }
 
@@ -469,11 +503,10 @@ public class TmdbCatalogRepository {
         return jdbcTemplate.query(
                 "SELECT id, tmdb_id, title, media_type FROM media_items "
                         + "WHERE tmdb_id IS NOT NULL AND TRIM(tmdb_id) <> '' "
-                        + "  AND (original_language IS NULL OR TRIM(original_language) = '' "
-                        + "       OR director IS NULL OR TRIM(director) = '' "
-                        + "       OR poster_path IS NULL OR TRIM(poster_path) = '' "
-                        + "       OR tmdb_rating IS NULL "
-                        + "       OR top_characters IS NULL) "
+                        + "  AND (tmdb_rating IS NULL "
+                        + "       OR (release_date IS NULL AND release_year IS NULL) "
+                        + "       OR original_language IS NULL OR TRIM(original_language) = '' "
+                        + "       OR poster_path IS NULL OR TRIM(poster_path) = '') "
                         + "ORDER BY id",
                 (rs, rowNum) -> new CachedTmdbMedia(
                         rs.getLong("id"),
@@ -509,6 +542,7 @@ public class TmdbCatalogRepository {
         String[] seriesStatuses = new String[n];
         Integer[] seasonCounts = new Integer[n];
         Integer[] episodeCounts = new Integer[n];
+        Boolean[] familySafes = new Boolean[n];
 
         for (int i = 0; i < n; i++) {
             EnrichedMediaPatch p = patches.get(i);
@@ -534,6 +568,7 @@ public class TmdbCatalogRepository {
             seriesStatuses[i] = truncate(p.seriesStatus(), 30);
             seasonCounts[i] = p.seasonCount();
             episodeCounts[i] = p.episodeCount();
+            familySafes[i] = p.familySafe();
         }
 
         String sql = "UPDATE media_items m SET "
@@ -557,14 +592,18 @@ public class TmdbCatalogRepository {
                 + "collection_name = COALESCE(NULLIF(u.col_name, ''), m.collection_name), "
                 + "series_status = COALESCE(NULLIF(u.s_status, ''), m.series_status), "
                 + "season_count = COALESCE(u.seasons, m.season_count), "
-                + "episode_count = COALESCE(u.episodes, m.episode_count) "
+                + "episode_count = COALESCE(u.episodes, m.episode_count), "
+                + "is_family_safe = CASE WHEN u.family_safe IS NOT NULL "
+                + "  AND NOT EXISTS (SELECT 1 FROM content_advisory_votes v "
+                + "                  WHERE v.media_id = m.id AND v.warning_category = 'FAMILY_SAFE') "
+                + "  THEN u.family_safe ELSE m.is_family_safe END "
                 + "FROM UNNEST("
                 + "?::bigint[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], "
                 + "?::date[], ?::date[], ?::varchar[], ?::double precision[], ?::integer[], ?::double precision[], "
                 + "?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], ?::varchar[], "
-                + "?::varchar[], ?::varchar[], ?::integer[], ?::integer[]"
+                + "?::varchar[], ?::varchar[], ?::integer[], ?::integer[], ?::boolean[]"
                 + ") AS u(id, genre, country, orig_lang, director, poster_path, rel_date, last_air, top_chars, "
-                + "rating, votes, pop, cast_names, cert, kws, backdrop, tagline, trailer, col_name, s_status, seasons, episodes) "
+                + "rating, votes, pop, cast_names, cert, kws, backdrop, tagline, trailer, col_name, s_status, seasons, episodes, family_safe) "
                 + "WHERE m.id = u.id";
 
         return jdbcTemplate.update(sql, ps -> {
@@ -591,6 +630,7 @@ public class TmdbCatalogRepository {
             ps.setArray(20, con.createArrayOf("varchar", seriesStatuses));
             ps.setArray(21, con.createArrayOf("integer", seasonCounts));
             ps.setArray(22, con.createArrayOf("integer", episodeCounts));
+            ps.setArray(23, con.createArrayOf("boolean", familySafes));
         });
     }
 

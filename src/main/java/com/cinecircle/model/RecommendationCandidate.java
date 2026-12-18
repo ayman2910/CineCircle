@@ -14,6 +14,16 @@ public class RecommendationCandidate {
     private int communityReviewerCount;
     private boolean inWatchlist;
     private List<StreamingAvailability> availabilities = new ArrayList<>();
+    private boolean availabilityHydrated;
+
+    private int familySafeYes;
+    private int familySafeNo;
+    private int awkwardWarn;
+    private int awkwardTotal;
+    private int jumpScaresWarn;
+    private int jumpScaresTotal;
+    private int violenceWarn;
+    private int violenceTotal;
 
     public RecommendationCandidate() {
     }
@@ -81,4 +91,31 @@ public class RecommendationCandidate {
     public boolean hasCommunityRating() {
         return communityReviewerCount > 0 && communityAvgScore != null;
     }
+
+    public boolean isAvailabilityHydrated() { return availabilityHydrated; }
+    public void setAvailabilityHydrated(boolean availabilityHydrated) { this.availabilityHydrated = availabilityHydrated; }
+
+    public int getFamilySafeYes() { return familySafeYes; }
+    public void setFamilySafeYes(int familySafeYes) { this.familySafeYes = familySafeYes; }
+
+    public int getFamilySafeNo() { return familySafeNo; }
+    public void setFamilySafeNo(int familySafeNo) { this.familySafeNo = familySafeNo; }
+
+    public int getAwkwardWarn() { return awkwardWarn; }
+    public void setAwkwardWarn(int awkwardWarn) { this.awkwardWarn = awkwardWarn; }
+
+    public int getAwkwardTotal() { return awkwardTotal; }
+    public void setAwkwardTotal(int awkwardTotal) { this.awkwardTotal = awkwardTotal; }
+
+    public int getJumpScaresWarn() { return jumpScaresWarn; }
+    public void setJumpScaresWarn(int jumpScaresWarn) { this.jumpScaresWarn = jumpScaresWarn; }
+
+    public int getJumpScaresTotal() { return jumpScaresTotal; }
+    public void setJumpScaresTotal(int jumpScaresTotal) { this.jumpScaresTotal = jumpScaresTotal; }
+
+    public int getViolenceWarn() { return violenceWarn; }
+    public void setViolenceWarn(int violenceWarn) { this.violenceWarn = violenceWarn; }
+
+    public int getViolenceTotal() { return violenceTotal; }
+    public void setViolenceTotal(int violenceTotal) { this.violenceTotal = violenceTotal; }
 }
