@@ -802,7 +802,8 @@ public class TmdbService {
         String posterPath = extractPosterPath(detail);
         String overview = firstNonBlankString(detail.get("overview"));
         boolean isAdult = Boolean.TRUE.equals(detail.get("adult"));
-        boolean isFamilySafe = !isAdult && containsFamilyOrAnimation(genreNames);
+        String certification = truncate(extractCertification(detail, isTv), 20);
+        boolean isFamilySafe = deriveInitialFamilySafe(isAdult, certification, genreNames);
 
         MediaItem item = new MediaItem();
         item.setTmdbId(truncate(dbTmdbId, 50));
@@ -825,7 +826,7 @@ public class TmdbService {
         item.setTmdbVoteCount(extractNullableIntValue(detail.get("vote_count")));
         item.setPopularity(extractDoubleValue(detail.get("popularity")));
         item.setTopCast(truncate(extractTopCast(detail), 255));
-        item.setCertification(truncate(extractCertification(detail, isTv), 20));
+        item.setCertification(certification);
         item.setKeywords(truncate(extractKeywords(detail, isTv), 255));
         item.setBackdropPath(truncate(extractNormalizedPath(detail.get("backdrop_path")), 255));
         item.setTagline(truncate(firstNonBlankString(detail.get("tagline")), 255));
@@ -1300,14 +1301,39 @@ public class TmdbService {
         }
     }
 
-    private boolean containsFamilyOrAnimation(List<String> genreNames) {
-        for (String g : genreNames) {
-            String lower = g.trim().toLowerCase(Locale.ROOT);
-            if ("family".equals(lower) || "animation".equals(lower)) {
-                return true;
+    private static final Set<String> SAFE_FAMILY_CERTIFICATIONS = Set.of(
+            "G", "PG", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG", "U", "UA 7+", "U/A 7+"
+    );
+    private static final Set<String> UNRATED_CERTIFICATIONS = Set.of(
+            "NR", "NOT RATED", "UNRATED", "N/A"
+    );
+
+    public static boolean deriveInitialFamilySafe(boolean isAdult, String certification, List<String> genreNames) {
+        if (isAdult) {
+            return false;
+        }
+        String cert = certification != null ? certification.trim().toUpperCase(Locale.ROOT) : "";
+        if (!cert.isEmpty() && !UNRATED_CERTIFICATIONS.contains(cert)) {
+            return SAFE_FAMILY_CERTIFICATIONS.contains(cert);
+        }
+        if (genreNames == null || genreNames.isEmpty()) {
+            return false;
+        }
+        boolean hasFamily = false;
+        for (String raw : genreNames) {
+            if (raw == null) {
+                continue;
+            }
+            String lower = raw.trim().toLowerCase(Locale.ROOT);
+            if ("horror".equals(lower) || "crime".equals(lower)
+                    || "thriller".equals(lower) || "anime".equals(lower)) {
+                return false;
+            }
+            if ("family".equals(lower)) {
+                hasFamily = true;
             }
         }
-        return false;
+        return hasFamily;
     }
 
     private String firstNonBlankString(Object... values) {

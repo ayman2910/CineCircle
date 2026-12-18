@@ -15,7 +15,7 @@
 
     <main class="cc-page f3-page">
         <div th:if="${successMessage}" class="cc-flash cc-flash-success f3-flash" role="status">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                 <polyline points="22 4 12 14.01 9 11.01"></polyline>
             </svg>
@@ -23,7 +23,7 @@
         </div>
 
         <div th:if="${warningMessage}" class="cc-flash cc-flash-warning f3-flash" role="status">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
                 <line x1="12" y1="16" x2="12.01" y2="16"></line>
@@ -32,7 +32,7 @@
         </div>
 
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error f3-flash" role="alert">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="15" y1="9" x2="9" y2="15"></line>
                 <line x1="9" y1="9" x2="15" y2="15"></line>
@@ -43,11 +43,11 @@
         <header class="cc-page-header f3-header">
             <div class="f3-header-copy">
                 <h1>What Should I Watch Tonight?</h1>
-                <p class="cc-page-subtitle" th:if="${tasteProfile != null and tasteProfile.personalized}">
-                    Curated from your unwatched catalog using your rated genre affinities, streaming subscriptions, and community scores.
+                <p class="cc-page-subtitle" th:if="${quizMode}">
+                    Answer 3 quick questions and we'll curate a distinct trio of unwatched picks matched to your mood, time, company, and taste.
                 </p>
-                <p class="cc-page-subtitle" th:unless="${tasteProfile != null and tasteProfile.personalized}">
-                    Curated from unwatched catalog picks matched to your mood, available time, streaming services, and community ratings.
+                <p class="cc-page-subtitle" th:unless="${quizMode}">
+                    Tailored from your unwatched catalog using tonight's answers, quality scores, your personal taste, and active streaming plans.
                 </p>
             </div>
 
@@ -60,494 +60,522 @@
                               th:text="${plat}">Netflix</span>
                         <span class="f3-sub-chip is-muted"
                               th:if="${tasteProfile == null or #lists.isEmpty(tasteProfile.ownedPlatforms)}">
-                            No subscriptions saved
+                            No plans saved
                         </span>
-                        <a th:href="@{/platforms}" class="f3-context-link">Manage Platforms</a>
+                        <a th:href="@{/platforms}" class="f3-context-link">Manage</a>
                     </div>
                 </div>
 
                 <div class="f3-context-divider" aria-hidden="true"></div>
 
                 <div class="f3-context-block">
-                    <span class="f3-context-label">Watch History</span>
+                    <span class="f3-context-label">History</span>
                     <div class="f3-context-values">
                         <span class="f3-watched-pill cc-mono">
                             <strong th:text="${tasteProfile != null ? tasteProfile.totalReviewedCount : 0}">0</strong>
                             <span>watched excluded</span>
                         </span>
-                        <span class="f3-top-genre-chip"
-                              th:if="${tasteProfile != null and !#lists.isEmpty(tasteProfile.genreAffinities)}"
-                              th:text="'Top: ' + ${tasteProfile.genreAffinities[0].genre}">
-                            Top: Thriller
-                        </span>
-                        <a th:href="@{/reviews}" class="f3-context-link">Reviews</a>
+                        <a th:if="${quizMode}"
+                           th:href="@{/tonights-pick(surprise=true)}"
+                           class="cc-btn cc-btn-ghost cc-btn-sm f3-surprise-btn">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                            </svg>
+                            <span>Surprise Me Now</span>
+                        </a>
                     </div>
                 </div>
             </aside>
         </header>
 
-        <section class="cc-panel f3-picker" aria-labelledby="f3-picker-heading">
-            <h2 id="f3-picker-heading" class="f3-sr-only">Tonight's Pick Filters</h2>
+        <!-- ==================== QUIZ MODE (3-STEP CONCIERGE) ==================== -->
+        <section class="cc-panel f3-stage" th:if="${quizMode}" aria-label="3-question tonight's pick concierge">
+            <nav class="f3-stepper" aria-label="Question progress">
+                <button type="button" class="f3-step-tab is-active" data-step-target="1" aria-current="step">
+                    <span class="f3-step-num cc-mono">1</span>
+                    <span class="f3-step-text">Tonight's Vibe</span>
+                </button>
+                <span class="f3-step-line" aria-hidden="true"></span>
+                <button type="button" class="f3-step-tab" data-step-target="2">
+                    <span class="f3-step-num cc-mono">2</span>
+                    <span class="f3-step-text">Time &amp; Format</span>
+                </button>
+                <span class="f3-step-line" aria-hidden="true"></span>
+                <button type="button" class="f3-step-tab" data-step-target="3">
+                    <span class="f3-step-num cc-mono">3</span>
+                    <span class="f3-step-text">Who's Watching</span>
+                </button>
+            </nav>
 
-            <form th:action="@{/tonights-pick}" method="get" id="f3PickerForm" class="f3-picker-form">
-                <div class="f3-mood-row" role="group" aria-labelledby="f3-mood-group-label"
-                     th:with="hasOverflow=${moodOptions != null and moodOptions.hasOverflowOptions()},
-                              overflowExpanded=${moodOptions != null and moodOptions.isActiveInOverflow(activeMood)}">
-                    <div class="f3-group-head">
-                        <span id="f3-mood-group-label" class="f3-field-label">Mood &amp; Vibe</span>
-                        <span class="f3-field-hint"
-                              th:if="${!#strings.isEmpty(activeMood)}"
-                              th:text="'Active: ' + ${activeMood}">Active: Feel-Good</span>
+            <form th:action="@{/tonights-pick}" method="get" id="f3QuizForm" class="f3-quiz-form">
+                <input type="hidden" name="submitted" value="1">
+                <input type="hidden" name="language" th:if="${req != null and !#strings.isEmpty(req.language)}" th:value="${req.language}">
+                <input type="hidden" name="era" th:if="${req != null and !#strings.isEmpty(req.era)}" th:value="${req.era}">
+                <input type="hidden" name="onlyOwned" value="true" th:if="${req != null and req.onlyOwnedSubscriptions}">
+
+                <!-- STEP 1: VIBE & GENRES (COMBINABLE) -->
+                <div class="f3-step-pane" data-step-pane="1">
+                    <div class="f3-pane-head">
+                        <h2 class="cc-section-title">What vibe are you in the mood for tonight?</h2>
+                        <p class="f3-pane-sub">
+                            Pick up to 3 feelings, mix in specific genres, or combine both (like <em>Edge of My Seat</em> + <em>Sci-Fi</em>). Leave blank to keep it open.
+                        </p>
                     </div>
 
-                    <div class="f3-mood-pills">
-                        <label class="f3-mood-pill">
-                            <input type="radio"
-                                   name="mood"
-                                   value=""
-                                   th:checked="${#strings.isEmpty(activeMood)}">
-                            <span class="f3-mood-pill-face">Any Mood</span>
-                        </label>
-
-                        <label class="f3-mood-pill"
-                               th:each="opt : ${moodOptions != null ? moodOptions.primaryVibeOptions : null}">
-                            <input type="radio"
-                                   name="mood"
-                                   th:value="${opt.label}"
-                                   th:checked="${#strings.equalsIgnoreCase(activeMood, opt.label)}">
-                            <span class="f3-mood-pill-face">
-                                <span th:text="${opt.label}">Feel-Good</span>
-                                <span class="f3-mood-count cc-mono" th:text="${opt.titleCount}">4</span>
+                    <div class="f3-mood-grid" role="group" aria-label="Tonight's vibe cards">
+                        <label class="f3-choice-card f3-mood-card" th:each="m : ${curatedMoods}">
+                            <input type="checkbox"
+                                   name="moods"
+                                   th:value="${m.key}"
+                                   th:attr="data-label=${m.title}"
+                                   th:checked="${req != null and req.moods != null and #lists.contains(req.moods, m.key)}">
+                            <span class="f3-choice-face">
+                                <span class="f3-choice-top">
+                                    <span class="f3-choice-icon" aria-hidden="true" th:switch="${m.iconKey}">
+                                        <svg th:case="'bolt'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                                        <svg th:case="'sun'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
+                                        <svg th:case="'smile'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+                                        <svg th:case="'compass'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+                                        <svg th:case="'heart'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+                                        <svg th:case="'flame'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+                                        <svg th:case="'moon'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                                        <svg th:case="*" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"></path></svg>
+                                    </span>
+                                    <span class="f3-choice-title" th:text="${m.title}">Edge of My Seat</span>
+                                </span>
+                                <span class="f3-choice-sub" th:text="${m.subtitle}">Tense, gripping &amp; fast-paced twists</span>
                             </span>
                         </label>
-
-                        <button type="button"
-                                id="f3MoodToggleBtn"
-                                class="f3-mood-toggle"
-                                th:if="${hasOverflow}"
-                                th:classappend="${overflowExpanded} ? ' is-open' : ''"
-                                th:attr="aria-expanded=${overflowExpanded},
-                                         data-expand-label=${moodOptions.overflowToggleLabel},
-                                         data-collapse-label='Show Fewer'"
-                                aria-controls="f3MoodOverflow">
-                            <span class="f3-mood-toggle-label"
-                                  th:text="${overflowExpanded ? 'Show Fewer' : moodOptions.overflowToggleLabel}">
-                                Genres &amp; More Vibes (+28)
-                            </span>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="6 9 12 15 18 9"></polyline>
-                            </svg>
-                        </button>
                     </div>
 
-                    <div id="f3MoodOverflow"
-                         class="f3-mood-overflow"
-                         th:if="${hasOverflow}"
-                         th:hidden="${!overflowExpanded}">
-                        <div class="f3-mood-subgroup"
-                             th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.genreOptions)}">
-                            <span class="f3-subhead">Genres</span>
-                            <div class="f3-mood-pills">
-                                <label class="f3-mood-pill is-genre"
-                                       th:each="gOpt : ${moodOptions.genreOptions}">
-                                    <input type="radio"
-                                           name="mood"
-                                           th:value="${gOpt.label}"
-                                           th:checked="${#strings.equalsIgnoreCase(activeMood, gOpt.label)}">
-                                    <span class="f3-mood-pill-face">
-                                        <span th:text="${gOpt.label}">Thriller</span>
-                                        <span class="f3-mood-count cc-mono" th:text="${gOpt.titleCount}">2</span>
-                                    </span>
-                                </label>
-                            </div>
+                    <div class="f3-genre-mix" th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.genreOptions)}">
+                        <div class="f3-genre-mix-head">
+                            <span class="f3-field-label">Mix in Genres (Optional — works alone or combined with vibes)</span>
+                            <span id="f3CapHint" class="f3-cap-hint" role="status" aria-live="polite"></span>
                         </div>
-
-                        <div class="f3-mood-subgroup"
-                             th:if="${moodOptions != null and !#lists.isEmpty(moodOptions.moreVibeOptions)}">
-                            <span class="f3-subhead">More Vibes</span>
-                            <div class="f3-mood-pills">
-                                <label class="f3-mood-pill"
-                                       th:each="mOpt : ${moodOptions.moreVibeOptions}">
-                                    <input type="radio"
-                                           name="mood"
-                                           th:value="${mOpt.label}"
-                                           th:checked="${#strings.equalsIgnoreCase(activeMood, mOpt.label)}">
-                                    <span class="f3-mood-pill-face">
-                                        <span th:text="${mOpt.label}">Psychological</span>
-                                        <span class="f3-mood-count cc-mono" th:text="${mOpt.titleCount}">1</span>
-                                    </span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="f3-controls-row">
-                    <div class="f3-control-group f3-control-runtime">
-                        <label for="f3MaxRuntimeInput" class="f3-field-label">Max Time</label>
-                        <div class="f3-runtime-bar">
-                            <div class="f3-runtime-presets" role="group" aria-label="Max runtime presets">
-                                <button type="button"
-                                        class="f3-preset-btn cc-mono"
-                                        data-runtime-preset="90"
-                                        th:classappend="${maxRuntime != null and maxRuntime == 90} ? ' is-active' : ''"
-                                        th:attr="aria-pressed=${maxRuntime != null and maxRuntime == 90}">&le; 90m</button>
-                                <button type="button"
-                                        class="f3-preset-btn cc-mono"
-                                        data-runtime-preset="120"
-                                        th:classappend="${maxRuntime != null and maxRuntime == 120} ? ' is-active' : ''"
-                                        th:attr="aria-pressed=${maxRuntime != null and maxRuntime == 120}">&le; 2h</button>
-                                <button type="button"
-                                        class="f3-preset-btn cc-mono"
-                                        data-runtime-preset="150"
-                                        th:classappend="${maxRuntime != null and maxRuntime == 150} ? ' is-active' : ''"
-                                        th:attr="aria-pressed=${maxRuntime != null and maxRuntime == 150}">&le; 2.5h</button>
-                                <button type="button"
-                                        class="f3-preset-btn cc-mono"
-                                        data-runtime-preset="180"
-                                        th:classappend="${maxRuntime != null and maxRuntime == 180} ? ' is-active' : ''"
-                                        th:attr="aria-pressed=${maxRuntime != null and maxRuntime == 180}">&le; 3h</button>
-                                <button type="button"
-                                        class="f3-preset-btn"
-                                        data-runtime-preset=""
-                                        th:classappend="${maxRuntime == null} ? ' is-active' : ''"
-                                        th:attr="aria-pressed=${maxRuntime == null}">Any</button>
-                            </div>
-                            <div class="f3-runtime-custom">
-                                <input id="f3MaxRuntimeInput"
-                                       type="number"
-                                       name="maxRuntime"
-                                       min="15"
-                                       max="600"
-                                       step="5"
-                                       th:value="${maxRuntime}"
-                                       placeholder="Any"
-                                       class="cc-input f3-runtime-input cc-mono"
-                                       aria-label="Custom maximum runtime in minutes">
-                                <span class="f3-runtime-unit cc-mono">min</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="f3-control-group">
-                        <span class="f3-field-label">Company</span>
-                        <div class="f3-segmented" role="radiogroup" aria-label="Audience company filter">
-                            <label class="f3-seg-option">
-                                <input type="radio"
-                                       name="familySafe"
-                                       value="false"
-                                       th:checked="${!familySafe}">
-                                <span class="f3-seg-face">Solo / Any</span>
-                            </label>
-                            <label class="f3-seg-option is-safe">
-                                <input type="radio"
-                                       name="familySafe"
-                                       value="true"
-                                       th:checked="${familySafe}">
-                                <span class="f3-seg-face">
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                                        <path d="m9 12 2 2 4-4"></path>
-                                    </svg>
-                                    <span>Family-Safe Only</span>
+                        <div class="f3-mood-pills" role="group" aria-label="Specific genres">
+                            <label class="f3-mood-pill" th:each="gOpt : ${moodOptions.genreOptions}">
+                                <input type="checkbox"
+                                       name="genres"
+                                       th:value="${gOpt.label}"
+                                       th:attr="data-label=${gOpt.label}"
+                                       th:checked="${req != null and req.genres != null and #lists.contains(req.genres, gOpt.label)}">
+                                <span class="f3-mood-pill-face">
+                                    <span th:text="${gOpt.label}">Sci-Fi</span>
+                                    <span class="f3-mood-count cc-mono" th:text="${gOpt.titleCount}">12</span>
                                 </span>
                             </label>
                         </div>
                     </div>
 
-                    <div class="f3-control-group">
-                        <span class="f3-field-label">Format</span>
-                        <div class="f3-segmented" role="radiogroup" aria-label="Media format filter">
-                            <label class="f3-seg-option">
-                                <input type="radio"
-                                       name="mediaType"
-                                       value="MOVIE"
-                                       th:checked="${mediaType == null or #strings.equalsIgnoreCase(mediaType, 'MOVIE')}">
-                                <span class="f3-seg-face">Movies</span>
-                            </label>
-                            <label class="f3-seg-option">
-                                <input type="radio"
-                                       name="mediaType"
-                                       value="SERIES"
-                                       th:checked="${#strings.equalsIgnoreCase(mediaType, 'SERIES')}">
-                                <span class="f3-seg-face">Series</span>
-                            </label>
-                            <label class="f3-seg-option">
-                                <input type="radio"
-                                       name="mediaType"
-                                       value="BOTH"
-                                       th:checked="${#strings.equalsIgnoreCase(mediaType, 'BOTH')}">
-                                <span class="f3-seg-face">Both</span>
-                            </label>
+                    <div class="f3-step-footer">
+                        <div class="f3-live-selection">
+                            <span class="f3-field-label">Selected:</span>
+                            <span id="f3SelectionReadout" class="f3-selection-text">Open Vibe (anything goes)</span>
+                        </div>
+                        <button type="button" class="cc-btn cc-btn-primary" data-step-next="2">
+                            <span>Next: Time &amp; Format</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- STEP 2: TIME & COMMITMENT -->
+                <div class="f3-step-pane" data-step-pane="2" hidden>
+                    <div class="f3-pane-head">
+                        <h2 class="cc-section-title">How much time &amp; commitment do you have?</h2>
+                        <p class="f3-pane-sub">Pick the format and length that fits your evening, or add an exact minute limit below.</p>
+                    </div>
+
+                    <div class="f3-commitment-grid" role="radiogroup" aria-label="Time and commitment">
+                        <label class="f3-choice-card" th:each="opt : ${commitmentOptions}">
+                            <input type="radio"
+                                   name="commitment"
+                                   th:value="${opt.key}"
+                                   th:checked="${req != null ? #strings.equalsIgnoreCase(req.commitment, opt.key) : opt.key == 'STANDARD_MOVIE'}">
+                            <span class="f3-choice-face">
+                                <span class="f3-choice-top">
+                                    <span class="f3-choice-title" th:text="${opt.title}">Classic Movie Night</span>
+                                    <span class="f3-choice-badge cc-mono" th:text="${opt.badge}">Up to 2h 15m</span>
+                                </span>
+                                <span class="f3-choice-sub" th:text="${opt.subtitle}">Sweet-spot full movie experience</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="f3-custom-time-row">
+                        <label for="f3CustomRuntimeInput" class="f3-field-label">Optional Exact Time Cap</label>
+                        <div class="f3-runtime-custom">
+                            <input id="f3CustomRuntimeInput"
+                                   type="number"
+                                   name="customMaxRuntime"
+                                   min="15"
+                                   max="600"
+                                   step="5"
+                                   th:value="${req != null ? req.customMaxRuntime : null}"
+                                   placeholder="e.g. 105"
+                                   class="cc-input f3-runtime-input cc-mono">
+                            <span id="f3RuntimeUnitLabel" class="f3-runtime-unit cc-mono">min</span>
                         </div>
                     </div>
 
-                    <div class="f3-picker-actions">
-                        <button type="submit" class="cc-btn cc-btn-primary f3-submit-btn">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                            </svg>
-                            <span>Find Tonight's Pick</span>
+                    <div class="f3-step-footer">
+                        <button type="button" class="cc-btn cc-btn-ghost" data-step-prev="1">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                            <span>Back</span>
                         </button>
-                        <a th:href="@{/tonights-pick}" class="cc-btn cc-btn-ghost f3-reset-btn">Reset</a>
+                        <button type="button" class="cc-btn cc-btn-primary" data-step-next="3">
+                            <span>Next: Who's Watching</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- STEP 3: WHO'S WATCHING -->
+                <div class="f3-step-pane" data-step-pane="3" hidden>
+                    <div class="f3-pane-head">
+                        <h2 class="cc-section-title">Who's watching tonight?</h2>
+                        <p class="f3-pane-sub">Your room safety setting is strictly protected — we'll never slip an unsuitable pick into Parents or Kids mode.</p>
+                    </div>
+
+                    <div class="f3-company-grid" role="radiogroup" aria-label="Watching company">
+                        <label class="f3-choice-card"
+                               th:each="opt : ${companyOptions}"
+                               th:classappend="${opt.key == 'PARENTS' or opt.key == 'FAMILY_KIDS'} ? ' is-safe-card' : ''">
+                            <input type="radio"
+                                   name="company"
+                                   th:value="${opt.key}"
+                                   th:checked="${req != null ? #strings.equalsIgnoreCase(req.company, opt.key) : opt.key == 'SOLO'}">
+                            <span class="f3-choice-face">
+                                <span class="f3-choice-top">
+                                    <span class="f3-choice-title" th:text="${opt.title}">Just Me</span>
+                                    <span class="f3-choice-badge cc-mono" th:text="${opt.badge}">Unfiltered</span>
+                                </span>
+                                <span class="f3-choice-sub" th:text="${opt.subtitle}">Full catalog unlocked</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="f3-step-footer">
+                        <button type="button" class="cc-btn cc-btn-ghost" data-step-prev="2">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                            <span>Back</span>
+                        </button>
+                        <button type="submit" class="cc-btn cc-btn-primary f3-reveal-btn">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            <span>Reveal My 3 Picks</span>
+                        </button>
                     </div>
                 </div>
             </form>
         </section>
 
-        <div class="f3-results-bar" th:if="${!#lists.isEmpty(picks)}">
-            <div class="f3-results-summary">
-                <h2 class="cc-section-title">Top Recommendations</h2>
-                <span class="f3-range-badge cc-mono"
-                      th:text="'Showing #' + ${showingFrom} + '–#' + ${showingTo} + ' of ' + ${totalMatchingCount} + ' unwatched'">
-                    Showing #1–#3 of 8 unwatched
-                </span>
-                <span class="f3-cycle-note" th:if="${wrappedAround}">Cycled back to top picks</span>
-            </div>
-
-            <a th:if="${hasMorePicks}"
-               th:href="@{/tonights-pick(mood=${#strings.isEmpty(activeMood) ? null : activeMood}, maxRuntime=${maxRuntime}, familySafe=${familySafe}, mediaType=${mediaType}, offset=${nextOffset})}"
-               class="cc-btn cc-btn-ghost cc-btn-sm f3-next-btn">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                </svg>
-                <span>Not Feeling These? Show Next 3</span>
-            </a>
-        </div>
-
-        <div th:if="${fallbackUsed and fallbackNotice != null}"
-             class="cc-flash cc-flash-warning f3-fallback-banner"
-             role="status">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-            <span th:text="${fallbackNotice}">Closest matches for your time shown below.</span>
-        </div>
-
-        <section class="f3-showcase"
-                 th:if="${!#lists.isEmpty(picks)}"
-                 aria-label="Tonight's top recommendations">
-            <div class="f3-showcase-grid">
-                <article class="f3-pick-card"
-                         th:each="pick, iterStat : ${picks}"
-                         th:classappend="${iterStat.first} ? ' is-lead' : ''">
-                    <a th:href="${pick.reviewDetailUrl}" class="cc-poster-frame f3-poster-frame">
-                        <img th:if="${pick.resolvedPosterUrl != null}"
-                             th:src="${pick.resolvedPosterUrl}"
-                             th:alt="${pick.media.title}"
-                             loading="lazy"
-                             decoding="async"
-                             onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
-                        <div class="cc-poster-fallback"
-                             th:style="${pick.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
-                            <span class="cc-poster-initials"
-                                  th:text="${#strings.isEmpty(pick.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(pick.media.title, 0, #strings.length(pick.media.title) >= 2 ? 2 : 1))}">CC</span>
-                            <span class="cc-poster-fallback-type" th:text="${pick.media.mediaType}">MOVIE</span>
-                            <span class="cc-poster-fallback-title" th:text="${pick.media.title}">Title</span>
-                        </div>
-
-                        <div class="cc-poster-scrim"></div>
-                        <div class="cc-poster-badges">
-                            <span class="cc-badge" th:text="${pick.series ? 'SERIES' : pick.media.mediaType}">MOVIE</span>
-                            <span class="cc-badge cc-badge-safe" th:if="${pick.media.familySafe}">Family-Safe</span>
-                        </div>
-                    </a>
-
-                    <div class="f3-card-body">
-                        <div class="f3-card-topline">
-                            <div class="f3-rank-group">
-                                <span class="f3-rank-badge cc-mono"
-                                      th:classappend="${pick.rank == 1} ? ' is-top' : ''"
-                                      th:text="${pick.rank == 1 ? '#1 Top Pick' : (pick.rank == 2 ? '#2 Runner-Up' : (pick.rank == 3 ? '#3 Wildcard' : '#' + pick.rank + ' Pick'))}">
-                                    #1 Top Pick
-                                </span>
-
-                                <span class="f3-fallback-pill" th:if="${pick.fallbackPick}">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="10"></circle>
-                                        <polyline points="12 6 12 12 16 14"></polyline>
-                                    </svg>
-                                    <span th:text="${pick.fallbackLabel}">Closest match for your time</span>
-                                </span>
-
-                                <span class="f3-watchlist-pill cc-mono" th:if="${pick.inWatchlist}">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                                    </svg>
-                                    <span>On Watchlist</span>
-                                </span>
-                            </div>
-
-                            <div class="f3-match-meter"
-                                 th:classappend="${pick.rank == 1} ? ' is-top' : ''"
-                                 aria-label="Personal match score">
-                                <span class="f3-match-percent cc-mono" th:text="${pick.matchPercent} + '%'">92%</span>
-                                <span class="f3-match-label">Match</span>
-                            </div>
-                        </div>
-
-                        <div class="f3-title-block">
-                            <h3 class="f3-card-title">
-                                <a th:href="${pick.reviewDetailUrl}" th:text="${pick.media.title}">Movie Title</a>
-                            </h3>
-
-                            <div class="f3-meta-row cc-mono">
-                                <span th:if="${pick.media.releaseYear != null}" th:text="${pick.media.releaseYear}">2018</span>
-                                <span th:if="${pick.media.genre != null and !#strings.isEmpty(pick.media.genre)}"
-                                      th:text="${pick.media.genre}">Thriller</span>
-                                <span th:text="${pick.formattedRuntime}">1h 42m</span>
-                                <span class="f3-community-stat"
-                                      th:if="${pick.communityAvgScore != null and pick.communityReviewerCount > 0}">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                                    </svg>
-                                    <span th:text="${#numbers.formatDecimal(pick.communityAvgScore, 1, 1)} + '/10'">8.5/10</span>
-                                    <span class="f3-review-count" th:text="'(' + ${pick.communityReviewerCount} + ')'">(3)</span>
-                                </span>
-                                <span class="f3-unrated-stat"
-                                      th:unless="${pick.communityAvgScore != null and pick.communityReviewerCount > 0}">
-                                    Unrated yet
-                                </span>
-                            </div>
-                        </div>
-
-                        <p class="f3-overview"
-                           th:if="${pick.media.overview != null and !#strings.isEmpty(pick.media.overview)}"
-                           th:text="${pick.media.overview}">
-                            Overview text
-                        </p>
-
-                        <div class="f3-reasons-block" th:if="${!#lists.isEmpty(pick.matchReasons)}">
-                            <span class="f3-subhead">Why We Picked This</span>
-                            <ul class="f3-reasons-list">
-                                <li class="f3-reason-chip"
-                                    th:each="reason : ${pick.matchReasons}"
-                                    th:classappend="${#strings.startsWith(reason, 'Included on') or #strings.startsWith(reason, 'Free on') ? ' is-owned' : (reason == 'On Your Watchlist' ? ' is-watchlist' : (#strings.startsWith(reason, 'Closest match') ? ' is-fallback' : (#strings.startsWith(reason, 'Matches ') or #strings.startsWith(reason, 'Your top') or #strings.startsWith(reason, 'You rate') ? ' is-accent' : '')))}"
-                                    th:text="${reason}">
-                                    Included on Netflix
-                                </li>
-                            </ul>
-                        </div>
-
-                        <div class="f3-availability-row" th:if="${!#lists.isEmpty(pick.availabilities)}">
-                            <span class="f3-subhead">Streaming &amp; Access</span>
-                            <div class="f3-platform-chips">
-                                <span class="f3-platform-chip"
-                                      th:each="sa : ${pick.availabilities}"
-                                      th:classappend="${(sa.ownedByUser and #strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION')) or #strings.equalsIgnoreCase(sa.accessType, 'FREE')} ? ' is-owned' : ''">
-                                    <span class="f3-platform-name" th:text="${sa.platformName}">Netflix</span>
-                                    <span class="f3-platform-price cc-mono"
-                                          th:text="${#strings.equalsIgnoreCase(sa.accessType, 'FREE') ? 'Free' : (#strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION') ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
-                                        Included
-                                    </span>
-                                </span>
-                            </div>
-                        </div>
-
-                        <div class="f3-card-actions">
-                            <a th:href="${pick.platformDetailUrl}" class="cc-btn cc-btn-primary cc-btn-sm">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect>
-                                    <polyline points="17 2 12 7 7 2"></polyline>
-                                </svg>
-                                <span>Where to Watch</span>
-                            </a>
-                            <a th:href="${pick.reviewDetailUrl}" class="cc-btn cc-btn-ghost cc-btn-sm">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                                </svg>
-                                <span>Reviews &amp; Ratings</span>
-                            </a>
-                            <a th:if="${pick.series and pick.episodeTrackerUrl != null}"
-                               th:href="${pick.episodeTrackerUrl}"
-                               class="cc-btn cc-btn-ghost cc-btn-sm">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <line x1="8" y1="6" x2="21" y2="6"></line>
-                                    <line x1="8" y1="12" x2="21" y2="12"></line>
-                                    <line x1="8" y1="18" x2="21" y2="18"></line>
-                                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                                </svg>
-                                <span>Track Episodes</span>
-                            </a>
-                            <form th:unless="${pick.inWatchlist}"
-                                  th:action="@{/watchlist/add}"
-                                  method="post"
-                                  class="f3-inline-form">
-                                <input type="hidden" name="mediaId" th:value="${pick.media.id}">
-                                <input type="hidden" name="returnTo" th:value="${currentPageUrl}">
-                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                                        <line x1="12" y1="8" x2="12" y2="14"></line>
-                                        <line x1="9" y1="11" x2="15" y2="11"></line>
-                                    </svg>
-                                    <span>Save to Watchlist</span>
-                                </button>
-                            </form>
-                            <a th:if="${pick.inWatchlist}"
-                               th:href="@{/watchlist}"
-                               class="cc-btn cc-btn-ghost cc-btn-sm f3-in-watchlist-btn">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                                    <polyline points="9 11 11 13 15 9"></polyline>
-                                </svg>
-                                <span>In Watchlist</span>
-                            </a>
-                        </div>
+        <!-- ==================== RESULTS MODE ==================== -->
+        <th:block th:unless="${quizMode}">
+            <section class="cc-panel f3-recap-panel" aria-label="Tonight's plan summary and quick tweaks">
+                <div class="f3-recap-top">
+                    <div class="f3-recap-pills">
+                        <span class="f3-field-label">Your Plan</span>
+                        <span class="f3-recap-pill is-accent" th:text="${req.surpriseMode ? 'Surprise Me' : vibeSummaryLabel}">Edge of My Seat + Sci-Fi</span>
+                        <span class="f3-recap-pill" th:text="${commitmentSummaryLabel}">Classic Movie Night</span>
+                        <span class="f3-recap-pill"
+                              th:classappend="${req.company == 'PARENTS' or req.company == 'FAMILY_KIDS'} ? ' is-safe' : ''"
+                              th:text="${companySummaryLabel}">Just Me</span>
                     </div>
-                </article>
+
+                    <div class="f3-recap-actions">
+                        <a th:href="${editAnswersUrl}" class="cc-btn cc-btn-ghost cc-btn-sm">Edit Answers</a>
+                        <a th:href="@{/tonights-pick}" class="cc-btn cc-btn-ghost cc-btn-sm">Retake Quiz</a>
+                    </div>
+                </div>
+
+                <form th:action="@{/tonights-pick}" method="get" id="f3TweaksForm" class="f3-tweaks-bar">
+                    <input type="hidden" name="submitted" value="1" th:unless="${req.surpriseMode}">
+                    <input type="hidden" name="surprise" value="1" th:if="${req.surpriseMode}">
+                    <input type="hidden" name="moods" th:each="m : ${req.moods}" th:value="${m}">
+                    <input type="hidden" name="genres" th:each="g : ${req.genres}" th:value="${g}">
+                    <input type="hidden" name="commitment" th:value="${req.commitment}">
+                    <input type="hidden" name="customMaxRuntime" th:if="${req.customMaxRuntime != null}" th:value="${req.customMaxRuntime}">
+                    <input type="hidden" name="company" th:value="${req.company}">
+
+                    <span class="f3-field-label">Quick Tweaks</span>
+
+                    <label class="f3-tweak-control">
+                        <span class="f3-tweak-label">Language</span>
+                        <select name="language" class="cc-select f3-tweak-select" data-auto-submit="true">
+                            <option value="">Any Language</option>
+                            <option th:each="lang : ${languageOptions}"
+                                    th:value="${lang.code}"
+                                    th:text="${lang.label}"
+                                    th:selected="${#strings.equalsIgnoreCase(req.language, lang.code)}">English</option>
+                        </select>
+                    </label>
+
+                    <label class="f3-tweak-control">
+                        <span class="f3-tweak-label">Era</span>
+                        <select name="era" class="cc-select f3-tweak-select" data-auto-submit="true">
+                            <option value="">Any Era</option>
+                            <option th:each="e : ${eraOptions}"
+                                    th:value="${e.code}"
+                                    th:text="${e.label}"
+                                    th:selected="${#strings.equalsIgnoreCase(req.era, e.code)}">Recent (2020+)</option>
+                        </select>
+                    </label>
+
+                    <label class="f3-tweak-toggle">
+                        <input type="checkbox"
+                               name="onlyOwned"
+                               value="true"
+                               th:checked="${req.onlyOwnedSubscriptions}"
+                               data-auto-submit="true">
+                        <span class="f3-tweak-toggle-face">Only on My Platforms</span>
+                    </label>
+                </form>
+            </section>
+
+            <div class="f3-results-bar" th:if="${!#lists.isEmpty(picks)}">
+                <div class="f3-results-summary">
+                    <h2 class="cc-section-title">Your Curated Trio</h2>
+                    <span class="f3-range-badge cc-mono"
+                          th:text="'Showing #' + ${showingFrom} + '–#' + ${showingTo} + ' of ' + ${totalMatchingCount} + ' unwatched'">
+                        Showing #1–#3 of 24 unwatched
+                    </span>
+                    <span class="f3-cycle-note" th:if="${wrappedAround}">Cycled back to top picks</span>
+                </div>
+
+                <div class="f3-pager-actions">
+                    <a th:if="${hasPreviousPicks and previousPageUrl != null}"
+                       th:href="${previousPageUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                        <span>Previous 3</span>
+                    </a>
+                    <a th:if="${hasMorePicks and nextPageUrl != null}"
+                       th:href="${nextPageUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm f3-next-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                        <span>Not Feeling These? Show Next 3</span>
+                    </a>
+                </div>
             </div>
 
-            <div class="f3-bottom-pager" th:if="${hasMorePicks}">
-                <a th:href="@{/tonights-pick(mood=${#strings.isEmpty(activeMood) ? null : activeMood}, maxRuntime=${maxRuntime}, familySafe=${familySafe}, mediaType=${mediaType}, offset=${nextOffset})}"
-                   class="cc-btn cc-btn-ghost f3-next-btn">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="23 4 23 10 17 10"></polyline>
-                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                    </svg>
-                    <span>Not Feeling These? Show Next 3</span>
-                </a>
-            </div>
-        </section>
-
-        <section class="cc-empty-state f3-empty-state" th:if="${#lists.isEmpty(picks)}" aria-live="polite">
-            <span class="f3-empty-icon" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                    <circle cx="8" cy="12" r="2"></circle>
-                    <circle cx="16" cy="12" r="2"></circle>
+            <div th:if="${fallbackUsed and fallbackNotice != null}"
+                 class="cc-flash cc-flash-warning f3-fallback-banner"
+                 role="status">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
-            </span>
-            <h3 th:text="${emptyStateTitle != null ? emptyStateTitle : 'No matching unwatched picks'}">
-                No matching unwatched picks
-            </h3>
-            <p th:text="${emptyStateMessage != null ? emptyStateMessage : 'Try relaxing one of your filters or importing new titles.'}">
-                Try relaxing one of your filters or importing new titles.
-            </p>
-
-            <ul class="f3-empty-tips" th:if="${!#lists.isEmpty(emptyStateSuggestions)}">
-                <li th:each="tip : ${emptyStateSuggestions}" th:text="${tip}">Try clearing max runtime.</li>
-            </ul>
-
-            <div class="f3-empty-actions">
-                <a th:if="${maxRuntime != null}"
-                   th:href="@{/tonights-pick(mood=${#strings.isEmpty(activeMood) ? null : activeMood}, familySafe=${familySafe}, mediaType=${mediaType})}"
-                   class="cc-btn cc-btn-ghost cc-btn-sm">Clear Runtime Cap</a>
-                <a th:if="${familySafe}"
-                   th:href="@{/tonights-pick(mood=${#strings.isEmpty(activeMood) ? null : activeMood}, maxRuntime=${maxRuntime}, familySafe=false, mediaType=${mediaType})}"
-                   class="cc-btn cc-btn-ghost cc-btn-sm">Allow All Audiences</a>
-                <a th:if="${mediaType != 'BOTH'}"
-                   th:href="@{/tonights-pick(mood=${#strings.isEmpty(activeMood) ? null : activeMood}, maxRuntime=${maxRuntime}, familySafe=${familySafe}, mediaType='BOTH')}"
-                   class="cc-btn cc-btn-ghost cc-btn-sm">Include Movies &amp; Series</a>
-                <a th:href="@{/tonights-pick}" class="cc-btn cc-btn-primary cc-btn-sm">Reset All Filters</a>
-                <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">Import from TMDB</a>
+                <span th:text="${fallbackNotice}">Closest safe fits shown below.</span>
             </div>
-        </section>
+
+            <section class="f3-showcase" th:if="${!#lists.isEmpty(picks)}" aria-label="Tonight's top 3 recommendations">
+                <div class="f3-showcase-grid">
+                    <article class="f3-pick-card"
+                             th:each="pick, iterStat : ${picks}"
+                             th:classappend="${iterStat.first} ? ' is-lead' : ''">
+                        <a th:href="${pick.reviewDetailUrl}" class="cc-poster-frame f3-poster-frame">
+                            <img th:if="${pick.resolvedPosterUrl != null}"
+                                 th:src="${pick.resolvedPosterUrl}"
+                                 th:alt="${pick.media.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${pick.resolvedPosterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(pick.media.title) ? 'CC' : #strings.toUpperCase(#strings.substring(pick.media.title, 0, #strings.length(pick.media.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-type" th:text="${pick.media.mediaType}">MOVIE</span>
+                                <span class="cc-poster-fallback-title" th:text="${pick.media.title}">Title</span>
+                            </div>
+
+                            <div class="cc-poster-scrim"></div>
+                            <div class="cc-poster-badges">
+                                <span class="cc-badge" th:text="${pick.series ? 'SERIES' : pick.media.mediaType}">MOVIE</span>
+                                <span class="cc-badge cc-badge-accent" th:if="${pick.newRelease}">New</span>
+                                <span class="cc-badge cc-badge-safe" th:if="${pick.media.familySafe}">Safe</span>
+                            </div>
+                        </a>
+
+                        <div class="f3-card-body">
+                            <div class="f3-card-topline">
+                                <div class="f3-rank-group">
+                                    <span class="f3-rank-badge cc-mono"
+                                          th:classappend="${iterStat.first} ? ' is-top' : (${pick.hiddenGem} ? ' is-gem' : '')"
+                                          th:text="${pick.slotRoleLabel}">#1 Best Match</span>
+
+                                    <span class="f3-fallback-pill" th:if="${pick.fallbackPick}" th:text="${pick.fallbackLabel}">Closest Fit</span>
+
+                                    <span class="f3-watchlist-pill cc-mono" th:if="${pick.inWatchlist}">On Watchlist</span>
+
+                                    <a th:if="${pick.advancingChallengeId != null}"
+                                       th:href="@{'/challenges/' + ${pick.advancingChallengeId}}"
+                                       class="f3-challenge-pill"
+                                       th:text="'Advances ' + ${pick.advancingChallengeTitle}">Advances Challenge</a>
+                                </div>
+
+                                <div class="f3-match-meter"
+                                     th:classappend="${iterStat.first} ? ' is-top' : ''"
+                                     aria-label="Personal match score">
+                                    <span class="f3-match-percent cc-mono" th:text="${pick.matchPercent} + '%'">92%</span>
+                                    <span class="f3-match-label">Match</span>
+                                </div>
+                            </div>
+
+                            <div class="f3-title-block">
+                                <h3 class="f3-card-title">
+                                    <a th:href="${pick.reviewDetailUrl}" th:text="${pick.media.title}">Movie Title</a>
+                                </h3>
+
+                                <div class="f3-meta-row cc-mono">
+                                    <span th:if="${pick.media.releaseYear != null}" th:text="${pick.media.releaseYear}">2018</span>
+                                    <span th:if="${pick.media.genre != null and !#strings.isEmpty(pick.media.genre)}" th:text="${pick.media.genre}">Thriller</span>
+                                    <span th:text="${pick.formattedRuntime}">1h 42m</span>
+                                    <span th:if="${pick.commitmentBadge != null}" th:text="${pick.commitmentBadge}">Miniseries</span>
+                                    <span th:if="${pick.media.certification != null and !#strings.isEmpty(pick.media.certification)}"
+                                          class="f3-cert-tag"
+                                          th:text="${pick.media.certification}">PG-13</span>
+                                    <span th:if="${pick.languageLabel != null}" th:text="${pick.languageLabel}">English</span>
+                                    <span class="f3-community-stat" th:if="${pick.communityAvgScore != null and pick.communityReviewerCount > 0}">
+                                        <span th:text="'Circle ' + ${#numbers.formatDecimal(pick.communityAvgScore, 1, 1)} + '/10'">Circle 8.5/10</span>
+                                    </span>
+                                    <span class="f3-tmdb-stat" th:if="${pick.media.tmdbRating != null and pick.media.tmdbRating > 0}">
+                                        <span th:text="'TMDB ' + ${#numbers.formatDecimal(pick.media.tmdbRating, 1, 1)}">TMDB 8.2</span>
+                                    </span>
+                                </div>
+
+                                <span class="f3-collection-note" th:if="${pick.collectionLabel != null}" th:text="${pick.collectionLabel}">Part of Collection</span>
+                            </div>
+
+                            <p class="f3-hook"
+                               th:if="${pick.hookText != null and !#strings.isEmpty(pick.hookText)}"
+                               th:classappend="${pick.hasTaglineHook} ? ' is-tagline' : ''"
+                               th:text="${pick.hookText}">
+                                Tagline or overview hook
+                            </p>
+
+                            <!-- Expandable 4-bar "Why X%?" breakdown -->
+                            <details class="f3-breakdown" th:if="${pick.scoreBreakdown != null}">
+                                <summary class="f3-breakdown-toggle cc-mono">
+                                    <span th:text="'Why ' + ${pick.matchPercent} + '%?'">Why 92%?</span>
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                </summary>
+                                <div class="f3-breakdown-grid">
+                                    <div class="f3-bar-row">
+                                        <span class="f3-bar-label">Tonight's Vibe &amp; Fit</span>
+                                        <div class="f3-bar-track"><div class="f3-bar-fill is-accent" th:style="'width:' + ${pick.scoreBreakdown.vibeFitPercent} + '%'"></div></div>
+                                        <span class="f3-bar-val cc-mono" th:text="${pick.scoreBreakdown.vibeFitPoints} + '/' + ${#numbers.formatDecimal(pick.scoreBreakdown.vibeFitMax, 1, 0)}">30/35</span>
+                                    </div>
+                                    <div class="f3-bar-row">
+                                        <span class="f3-bar-label">Quality &amp; Acclaim</span>
+                                        <div class="f3-bar-track"><div class="f3-bar-fill" th:style="'width:' + ${pick.scoreBreakdown.qualityPercent} + '%'"></div></div>
+                                        <span class="f3-bar-val cc-mono" th:text="${pick.scoreBreakdown.qualityPoints} + '/' + ${#numbers.formatDecimal(pick.scoreBreakdown.qualityMax, 1, 0)}">20/25</span>
+                                    </div>
+                                    <div class="f3-bar-row" th:if="${pick.scoreBreakdown.tasteMax > 0}">
+                                        <span class="f3-bar-label">Your Taste</span>
+                                        <div class="f3-bar-track"><div class="f3-bar-fill" th:style="'width:' + ${pick.scoreBreakdown.tastePercent} + '%'"></div></div>
+                                        <span class="f3-bar-val cc-mono" th:text="${pick.scoreBreakdown.tastePoints} + '/' + ${#numbers.formatDecimal(pick.scoreBreakdown.tasteMax, 1, 0)}">18/22</span>
+                                    </div>
+                                    <div class="f3-bar-row">
+                                        <span class="f3-bar-label">Ready to Watch</span>
+                                        <div class="f3-bar-track"><div class="f3-bar-fill is-safe" th:style="'width:' + ${pick.scoreBreakdown.streamingPercent} + '%'"></div></div>
+                                        <span class="f3-bar-val cc-mono" th:text="${pick.scoreBreakdown.streamingPoints} + '/' + ${#numbers.formatDecimal(pick.scoreBreakdown.streamingMax, 1, 0)}">18/18</span>
+                                    </div>
+                                    <p class="f3-synergy-note cc-mono"
+                                       th:if="${pick.scoreBreakdown.synergySummary != null}"
+                                       th:text="'Bonus: ' + ${pick.scoreBreakdown.synergySummary}">Bonus: +5 Watchlist</p>
+                                </div>
+                            </details>
+
+                            <div class="f3-reasons-block" th:if="${!#lists.isEmpty(pick.matchReasons)}">
+                                <ul class="f3-reasons-list">
+                                    <li class="f3-reason-chip"
+                                        th:each="reason : ${pick.matchReasons}"
+                                        th:classappend="${#strings.startsWith(reason, 'Included on') or #strings.startsWith(reason, 'Free on') ? ' is-owned' : (reason == 'On Your Watchlist' ? ' is-watchlist' : (#strings.startsWith(reason, 'Closest') ? ' is-fallback' : (#strings.startsWith(reason, 'Matches ') or #strings.startsWith(reason, 'Advances ') or #strings.startsWith(reason, 'Your top') or #strings.startsWith(reason, 'You ') ? ' is-accent' : '')))}"
+                                        th:text="${reason}">
+                                        Included on Netflix
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="f3-availability-row" th:if="${!#lists.isEmpty(pick.availabilities)}">
+                                <div class="f3-platform-chips">
+                                    <span class="f3-platform-chip"
+                                          th:each="sa : ${pick.availabilities}"
+                                          th:classappend="${(sa.ownedByUser and #strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION')) or #strings.equalsIgnoreCase(sa.accessType, 'FREE')} ? ' is-owned' : ''">
+                                        <span class="f3-platform-name" th:text="${sa.platformName}">Netflix</span>
+                                        <span class="f3-platform-price cc-mono"
+                                              th:text="${#strings.equalsIgnoreCase(sa.accessType, 'FREE') ? 'Free' : (#strings.equalsIgnoreCase(sa.accessType, 'SUBSCRIPTION') ? (sa.ownedByUser ? 'Included' : 'Sub') : (sa.price != null ? '$' + #numbers.formatDecimal(sa.price, 1, 2) + ' ' + #strings.capitalize(#strings.toLowerCase(sa.accessType)) : #strings.capitalize(#strings.toLowerCase(sa.accessType))))}">
+                                            Included
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="f3-card-actions">
+                                <a th:href="${pick.platformDetailUrl}" class="cc-btn cc-btn-primary cc-btn-sm">Where to Watch</a>
+                                <a th:if="${pick.trailerUrl != null}"
+                                   th:href="${pick.trailerUrl}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="cc-btn cc-btn-ghost cc-btn-sm">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                                    <span>Watch Trailer</span>
+                                </a>
+                                <a th:href="${pick.reviewDetailUrl}" class="cc-btn cc-btn-ghost cc-btn-sm">Reviews</a>
+                                <a th:if="${pick.series and pick.episodeTrackerUrl != null}"
+                                   th:href="${pick.episodeTrackerUrl}"
+                                   class="cc-btn cc-btn-ghost cc-btn-sm">Track Episodes</a>
+                                <form th:unless="${pick.inWatchlist}"
+                                      th:action="@{/watchlist/add}"
+                                      method="post"
+                                      class="f3-inline-form">
+                                    <input type="hidden" name="mediaId" th:value="${pick.media.id}">
+                                    <input type="hidden" name="returnTo" th:value="${currentPageUrl}">
+                                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Save to Watchlist</button>
+                                </form>
+                                <a th:if="${pick.inWatchlist}"
+                                   th:href="@{/watchlist}"
+                                   class="cc-btn cc-btn-ghost cc-btn-sm f3-in-watchlist-btn">In Watchlist</a>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+
+                <div class="f3-bottom-pager" th:if="${hasPreviousPicks or hasMorePicks}">
+                    <a th:if="${hasPreviousPicks and previousPageUrl != null}"
+                       th:href="${previousPageUrl}"
+                       class="cc-btn cc-btn-ghost">← Previous 3</a>
+                    <a th:if="${hasMorePicks and nextPageUrl != null}"
+                       th:href="${nextPageUrl}"
+                       class="cc-btn cc-btn-ghost f3-next-btn">Not Feeling These? Show Next 3 →</a>
+                </div>
+            </section>
+
+            <section class="cc-empty-state f3-empty-state" th:if="${#lists.isEmpty(picks)}" aria-live="polite">
+                <h3 th:text="${emptyStateTitle != null ? emptyStateTitle : 'No matching unwatched picks'}">
+                    No matching unwatched picks
+                </h3>
+                <p th:text="${emptyStateMessage != null ? emptyStateMessage : 'Try loosening one of your filters or retaking the quiz.'}">
+                    Try loosening one of your filters.
+                </p>
+
+                <ul class="f3-empty-tips" th:if="${!#lists.isEmpty(emptyStateSuggestions)}">
+                    <li th:each="tip : ${emptyStateSuggestions}" th:text="${tip}">Tip</li>
+                </ul>
+
+                <div class="f3-empty-actions">
+                    <a th:href="${editAnswersUrl}" class="cc-btn cc-btn-primary cc-btn-sm">Edit Answers</a>
+                    <a th:href="@{/tonights-pick}" class="cc-btn cc-btn-ghost cc-btn-sm">Retake Quiz</a>
+                    <a th:href="@{/tonights-pick(surprise=true)}" class="cc-btn cc-btn-ghost cc-btn-sm">Surprise Me</a>
+                    <a th:href="@{/tmdb/search}" class="cc-btn cc-btn-ghost cc-btn-sm">Import from TMDB</a>
+                </div>
+            </section>
+        </th:block>
     </main>
 
     <script th:src="@{/js/f3-recommend.js}" defer></script>
