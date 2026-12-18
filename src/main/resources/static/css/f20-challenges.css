@@ -952,6 +952,17 @@
     color: var(--cc-accent-text);
 }
 
+.f20-trailer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--cc-accent-text);
+}
+
+.f20-trailer-link:hover {
+    color: var(--cc-text);
+}
+
 .f20-two-col-bottom {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);

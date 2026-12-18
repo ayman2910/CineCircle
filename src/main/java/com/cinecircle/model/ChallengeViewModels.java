@@ -311,8 +311,21 @@ public final class ChallengeViewModels {
             boolean inActiveWatchlist,
             String circleScoreLabel,
             String matchHighlight,
-            int criterionPosition
-    ) {}
+            int criterionPosition,
+            String trailerUrl
+    ) {
+        public HelpMeFinishPickView(MediaItem media,
+                                    String posterUrl,
+                                    boolean series,
+                                    boolean onOwnedPlatform,
+                                    boolean inActiveWatchlist,
+                                    String circleScoreLabel,
+                                    String matchHighlight,
+                                    int criterionPosition) {
+            this(media, posterUrl, series, onOwnedPlatform, inActiveWatchlist,
+                    circleScoreLabel, matchHighlight, criterionPosition, null);
+        }
+    }
 
     public record BingoCellView(
             int position,

@@ -281,6 +281,62 @@ class ChallengeServiceTest {
         assertTrue(badgesHtml.contains("Christopher Nolan · 3 titles"));
     }
 
+    @Test
+    void helpMeFinishRanksUnreviewedByBayesianTmdbAndValidatesTrailerLinks() {
+        InMemoryChallengeRepo repo = new InMemoryChallengeRepo();
+        ChallengeService service = new ChallengeService(repo, new StubUserRepo(), FIXED_DEC_12_2026);
+
+        ChallengeRow sprint = new ChallengeRow(
+                5L, "Thriller Sprint", "Short thrillers", "Thriller", 120, 4,
+                "Sleuth", ChallengeFormat.TIERED, "Dec 2026",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
+                1, 2, 4, "bolt", true, null
+        );
+        CriterionRow cr = new CriterionRow(
+                50L, 5L, 0, "Thriller movies <= 120m", ChallengeMetric.TITLES,
+                "Thriller", null, null, null, null, "MOVIE",
+                null, null, null, 120, null, false, false, false,
+                RewatchPolicy.ALLOW, null, 4
+        );
+        repo.bundles = List.of(new ChallengeBundle(sprint, List.of(cr), Set.of(), null, 2, 0, 0));
+
+        MediaItem circleRated = media(201L, "Circle Favorite", "MOVIE", "Thriller", "USA", 2019, 118, null, "en", "Dir A", true);
+        circleRated.setTmdbRating(7.2);
+        circleRated.setTmdbVoteCount(400);
+        circleRated.setTrailerKey("dQw4w9WgXcQ");
+
+        MediaItem acclaimedClassic = media(202L, "Acclaimed Classic", "MOVIE", "Thriller", "USA", 1995, 115, null, "en", "Dir B", true);
+        acclaimedClassic.setTmdbRating(8.7);
+        acclaimedClassic.setTmdbVoteCount(5000);
+        acclaimedClassic.setTrailerKey("validKey_99");
+
+        MediaItem obscureHighRating = media(203L, "Obscure 2-Vote Filler", "MOVIE", "Thriller", "USA", 2022, 85, null, "en", "Dir C", true);
+        obscureHighRating.setTmdbRating(9.5);
+        obscureHighRating.setTmdbVoteCount(2);
+        obscureHighRating.setTrailerKey("javascript:alert(1)");
+
+        MediaItem unratedShort = media(204L, "Unrated Short", "MOVIE", "Thriller", "USA", 2021, 80, null, "en", "Dir D", true);
+
+        repo.candidates = List.of(
+                new CatalogCandidateRow(unratedShort, true, false, null, 0),
+                new CatalogCandidateRow(obscureHighRating, true, false, null, 0),
+                new CatalogCandidateRow(acclaimedClassic, true, false, null, 0),
+                new CatalogCandidateRow(circleRated, true, false, 8.6, 2)
+        );
+
+        DetailPageView detail = service.buildDetailPage(viewer(), 5L, null).orElseThrow();
+        List<HelpMeFinishPickView> picks = detail.helpMeFinishPicks();
+        assertEquals(4, picks.size());
+        assertEquals("Circle Favorite", picks.get(0).media().getTitle(), "Circle-rated candidate must still rank #1");
+        assertEquals("Acclaimed Classic", picks.get(1).media().getTitle(), "High-vote TMDB classic must beat 2-vote filler & unrated short");
+        assertEquals("8.7 TMDB", picks.get(1).circleScoreLabel());
+        assertEquals("https://www.youtube.com/watch?v=validKey_99", picks.get(1).trailerUrl());
+        assertEquals("Obscure 2-Vote Filler", picks.get(2).media().getTitle());
+        assertNull(picks.get(2).trailerUrl(), "Invalid/malicious trailer_key must be rejected");
+        assertEquals("Unrated Short", picks.get(3).media().getTitle());
+        assertEquals("Unrated", picks.get(3).circleScoreLabel());
+    }
+
     // --- Test Fixtures & Offline Thymeleaf Harness ---
 
     private static SpringTemplateEngine createTemplateEngine() {

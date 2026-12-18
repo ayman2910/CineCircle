@@ -54,6 +54,13 @@ public class EpisodeRepository {
         m.setPosterPath(rs.getString("poster_path"));
         m.setOverview(rs.getString("overview"));
         m.setFamilySafe(rs.getBoolean("is_family_safe"));
+        m.setDirector(readOptionalString(rs, "director"));
+        m.setOriginalLanguage(readOptionalString(rs, "original_language"));
+        m.setSeriesStatus(readOptionalString(rs, "series_status"));
+        m.setLastAirDate(readOptionalLocalDate(rs, "last_air_date"));
+        m.setSeasonCount(readOptionalInteger(rs, "season_count"));
+        m.setEpisodeCount(readOptionalInteger(rs, "episode_count"));
+        m.setBackdropPath(readOptionalString(rs, "backdrop_path"));
         return m;
     };
 
@@ -89,6 +96,32 @@ public class EpisodeRepository {
         try {
             Timestamp ts = rs.getTimestamp(column);
             return ts != null ? ts.toLocalDateTime() : null;
+        } catch (SQLException ignored) {
+            return null;
+        }
+    }
+
+    private static String readOptionalString(ResultSet rs, String column) {
+        try {
+            return rs.getString(column);
+        } catch (SQLException ignored) {
+            return null;
+        }
+    }
+
+    private static Integer readOptionalInteger(ResultSet rs, String column) {
+        try {
+            Object val = rs.getObject(column);
+            return val instanceof Number num ? num.intValue() : null;
+        } catch (SQLException ignored) {
+            return null;
+        }
+    }
+
+    private static LocalDate readOptionalLocalDate(ResultSet rs, String column) {
+        try {
+            Date date = rs.getDate(column);
+            return date != null ? date.toLocalDate() : null;
         } catch (SQLException ignored) {
             return null;
         }

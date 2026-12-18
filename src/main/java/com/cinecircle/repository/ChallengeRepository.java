@@ -226,6 +226,7 @@ public class ChallengeRepository {
                     m.id AS m_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country,
                     m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview,
                     m.is_family_safe, m.original_language, m.director,
+                    m.tmdb_rating, m.tmdb_vote_count, m.trailer_key,
                     EXISTS (
                         SELECT 1
                         FROM streaming_availability sa
@@ -404,6 +405,7 @@ public class ChallengeRepository {
                     m.id AS m_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country,
                     m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview,
                     m.is_family_safe, m.original_language, m.director,
+                    m.tmdb_rating, m.tmdb_vote_count, m.trailer_key,
                     EXISTS (
                         SELECT 1
                         FROM streaming_availability sa
@@ -731,6 +733,11 @@ public class ChallengeRepository {
         m.setFamilySafe(rs.getBoolean("is_family_safe"));
         m.setOriginalLanguage(rs.getString("original_language"));
         m.setDirector(rs.getString("director"));
+        Object tmdbRatingObj = rs.getObject("tmdb_rating");
+        m.setTmdbRating(tmdbRatingObj instanceof Number num ? num.doubleValue() : null);
+        Object tmdbVotesObj = rs.getObject("tmdb_vote_count");
+        m.setTmdbVoteCount(tmdbVotesObj instanceof Number num ? num.intValue() : null);
+        m.setTrailerKey(rs.getString("trailer_key"));
         return m;
     }
 

@@ -124,6 +124,14 @@
     margin-top: 0.45rem;
 }
 
+.f16-card-credit {
+    font-size: 0.75rem;
+    color: var(--cc-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* Hub Scope Tabs & Filter Bar */
 .f16-filter-bar {
     padding: 0.85rem 1rem;
@@ -229,13 +237,45 @@
 }
 
 .f16-hero {
+    position: relative;
+    overflow: hidden;
     display: grid;
     grid-template-columns: 132px minmax(0, 1fr);
     gap: 1.35rem;
     align-items: start;
 }
 
+.f16-hero-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.f16-hero-backdrop-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 22%;
+    opacity: 0.32;
+    filter: saturate(0.85);
+}
+
+.f16-hero-backdrop-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        96deg,
+        rgba(9, 9, 11, 0.94) 14%,
+        rgba(9, 9, 11, 0.80) 56%,
+        rgba(9, 9, 11, 0.90) 100%
+    );
+}
+
 .f16-hero-poster {
+    position: relative;
+    z-index: 1;
     width: 132px;
     border-radius: var(--cc-radius-md);
     overflow: hidden;
@@ -243,10 +283,19 @@
 }
 
 .f16-hero-main {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
     min-width: 0;
+}
+
+.f16-hero-credit {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--cc-text-secondary);
+    margin-top: -0.25rem;
 }
 
 .f16-meta-row {

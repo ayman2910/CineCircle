@@ -250,7 +250,7 @@
             <div class="cc-toolbar f20-section-toolbar">
                 <div>
                     <h2 id="f20-picks-heading" class="cc-section-title">Help Me Finish — Unwatched Qualifying Picks</h2>
-                    <p class="f20-muted-note">Prioritized by your active streaming subscriptions, Watchlist queue, Circle score, and runtime.</p>
+                    <p class="f20-muted-note">Prioritized by your active streaming subscriptions, Watchlist queue, Circle &amp; TMDB rating, and runtime.</p>
                 </div>
                 <div class="f20-feasibility-pills">
                     <span class="cc-badge cc-mono"
@@ -320,6 +320,16 @@
                             <a th:if="${pick.inActiveWatchlist}" th:href="@{/watchlist}" class="cc-btn cc-btn-ghost cc-btn-sm cc-btn-full">In Your Watchlist</a>
 
                             <div class="f20-pick-sublinks">
+                                <a th:if="${pick.trailerUrl != null}"
+                                   th:href="${pick.trailerUrl}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="f20-mini-link f20-trailer-link">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                                    </svg>
+                                    <span>Watch Trailer</span>
+                                </a>
                                 <a th:href="@{/reviews/media/{id}(id=${pick.media.id})}" class="f20-mini-link">Log Watch</a>
                                 <a th:href="@{/platforms/media/{id}(id=${pick.media.id})}" class="f20-mini-link">Where to Watch</a>
                                 <a th:if="${pick.series}" th:href="@{/episodes/{id}(id=${pick.media.id})}" class="f20-mini-link">Episodes</a>

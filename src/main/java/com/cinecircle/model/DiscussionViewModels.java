@@ -45,8 +45,20 @@ public final class DiscussionViewModels {
             boolean movieReviewed,
             Double userLatestScore,
             LocalDate userWatchedDate,
-            EpisodeProgress episodeProgress
+            EpisodeProgress episodeProgress,
+            String backdropPath,
+            String director,
+            String originalLanguage,
+            String topCast
     ) {
+        public UserTitleContext(boolean inActiveWatchlist,
+                                boolean movieReviewed,
+                                Double userLatestScore,
+                                LocalDate userWatchedDate,
+                                EpisodeProgress episodeProgress) {
+            this(inActiveWatchlist, movieReviewed, userLatestScore, userWatchedDate, episodeProgress,
+                    null, null, null, null);
+        }
     }
 
     public record DiscussionAuthorPost(
@@ -410,6 +422,8 @@ public final class DiscussionViewModels {
     public static final class ThreadPageView {
         private final MediaItem media;
         private final String resolvedPosterUrl;
+        private final String resolvedBackdropUrl;
+        private final String languageLabel;
         private final List<String> vibeTagList;
         private final boolean series;
         private final boolean inActiveWatchlist;
@@ -467,8 +481,50 @@ public final class DiscussionViewModels {
                               int totalPosts,
                               int unlockedPostCount,
                               int lockedPostCount) {
+            this(media, resolvedPosterUrl, null, null, vibeTagList, series, inActiveWatchlist,
+                    canSyncEpisodes, hasCachedEpisodes, shieldStatusHeadline, shieldStatusSubtext,
+                    fullyUnlocked, nextEpisodeToUnlock, userMovieScore, movieEndingConfirmedInSession,
+                    activeRoomKey, activeRoomTitle, safeForMeTab, spoilerFreeTab, movieEndingTab,
+                    seasonGroups, composerOptions, defaultComposerRoomKey, requireMovieEndingConfirmCheckbox,
+                    editingPost, displayedPosts, lockedAheadPosts, lockedAheadSummaries,
+                    totalPosts, unlockedPostCount, lockedPostCount);
+        }
+
+        public ThreadPageView(MediaItem media,
+                              String resolvedPosterUrl,
+                              String resolvedBackdropUrl,
+                              String languageLabel,
+                              List<String> vibeTagList,
+                              boolean series,
+                              boolean inActiveWatchlist,
+                              boolean canSyncEpisodes,
+                              boolean hasCachedEpisodes,
+                              String shieldStatusHeadline,
+                              String shieldStatusSubtext,
+                              boolean fullyUnlocked,
+                              Episode nextEpisodeToUnlock,
+                              Double userMovieScore,
+                              boolean movieEndingConfirmedInSession,
+                              String activeRoomKey,
+                              String activeRoomTitle,
+                              CheckpointRoomTab safeForMeTab,
+                              CheckpointRoomTab spoilerFreeTab,
+                              CheckpointRoomTab movieEndingTab,
+                              List<SeasonRoomGroup> seasonGroups,
+                              List<CheckpointRoomTab> composerOptions,
+                              String defaultComposerRoomKey,
+                              boolean requireMovieEndingConfirmCheckbox,
+                              PostCardView editingPost,
+                              List<PostCardView> displayedPosts,
+                              List<PostCardView> lockedAheadPosts,
+                              List<LockedRoomSummary> lockedAheadSummaries,
+                              int totalPosts,
+                              int unlockedPostCount,
+                              int lockedPostCount) {
             this.media = media;
             this.resolvedPosterUrl = resolvedPosterUrl;
+            this.resolvedBackdropUrl = resolvedBackdropUrl;
+            this.languageLabel = languageLabel;
             this.vibeTagList = vibeTagList;
             this.series = series;
             this.inActiveWatchlist = inActiveWatchlist;
@@ -500,6 +556,8 @@ public final class DiscussionViewModels {
 
         public MediaItem getMedia() { return media; }
         public String getResolvedPosterUrl() { return resolvedPosterUrl; }
+        public String getResolvedBackdropUrl() { return resolvedBackdropUrl; }
+        public String getLanguageLabel() { return languageLabel; }
         public List<String> getVibeTagList() { return vibeTagList; }
         public boolean isSeries() { return series; }
         public boolean isInActiveWatchlist() { return inActiveWatchlist; }

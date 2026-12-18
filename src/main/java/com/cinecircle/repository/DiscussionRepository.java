@@ -107,6 +107,7 @@ public class DiscussionRepository {
                 + ") "
                 + "SELECT m.id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
                 + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                + "    m.director, m.original_language, m.top_cast, "
                 + "    COALESCE(ec.ep_count, 0) AS cached_ep_count, "
                 + "    (uep.series_media_id IS NOT NULL) AS has_progress_row, "
                 + "    COALESCE(uep.highest_season, 1) AS highest_season, "
@@ -151,7 +152,11 @@ public class DiscussionRepository {
                 + "    ep.highest_season, "
                 + "    ep.highest_episode, "
                 + "    ep.watch_status, "
-                + "    ep.target_finish_date "
+                + "    ep.target_finish_date, "
+                + "    m.backdrop_path, "
+                + "    m.director, "
+                + "    m.original_language, "
+                + "    m.top_cast "
                 + "FROM (SELECT 1) AS single_row "
                 + "LEFT JOIN LATERAL ("
                 + "    SELECT " + WEIGHTED_OVERALL_SQL + " AS overall_score, r.watched_date "
@@ -161,7 +166,9 @@ public class DiscussionRepository {
                 + "    LIMIT 1"
                 + ") rev ON TRUE "
                 + "LEFT JOIN episode_progress ep "
-                + "    ON ep.user_id = ? AND ep.series_media_id = ?";
+                + "    ON ep.user_id = ? AND ep.series_media_id = ? "
+                + "LEFT JOIN media_items m "
+                + "    ON m.id = ?";
 
         List<UserTitleContext> rows = jdbcTemplate.query(
                 sql,
@@ -187,9 +194,19 @@ public class DiscussionRepository {
                             progress.setTargetFinishDate(targetDate.toLocalDate());
                         }
                     }
-                    return new UserTitleContext(inWatchlist, reviewed, score, watchedDate, progress);
+                    return new UserTitleContext(
+                            inWatchlist,
+                            reviewed,
+                            score,
+                            watchedDate,
+                            progress,
+                            rs.getString("backdrop_path"),
+                            rs.getString("director"),
+                            rs.getString("original_language"),
+                            rs.getString("top_cast")
+                    );
                 },
-                userId, mediaId, userId, mediaId, userId, mediaId
+                userId, mediaId, userId, mediaId, userId, mediaId, mediaId
         );
         return rows.isEmpty()
                 ? new UserTitleContext(false, false, null, null, null)
@@ -319,6 +336,9 @@ public class DiscussionRepository {
         m.setPosterPath(rs.getString("poster_path"));
         m.setOverview(rs.getString("overview"));
         m.setFamilySafe(rs.getBoolean("is_family_safe"));
+        m.setDirector(rs.getString("director"));
+        m.setOriginalLanguage(rs.getString("original_language"));
+        m.setTopCast(rs.getString("top_cast"));
 
         Double userLatestScore = getNullableDouble(rs, "user_latest_score");
         Date watchedSql = rs.getDate("user_watched_date");
