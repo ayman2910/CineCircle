@@ -54,9 +54,26 @@ public class SpoilerGuardService {
     public static final int MAX_POST_LENGTH = 2_000;
 
     private static final String TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
+    private static final String TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
     private static final Pattern EPISODE_ROOM_PATTERN = Pattern.compile("^S(\\d{1,3})E(\\d{1,4})$");
     private static final DateTimeFormatter POST_TIME_FMT =
             DateTimeFormatter.ofPattern("MMM d, yyyy 'at' h:mm a", Locale.ENGLISH);
+    private static final Map<String, String> LANGUAGE_LABELS = Map.ofEntries(
+            Map.entry("bn", "Bangla"),
+            Map.entry("en", "English"),
+            Map.entry("hi", "Hindi"),
+            Map.entry("ja", "Japanese"),
+            Map.entry("ko", "Korean"),
+            Map.entry("fr", "French"),
+            Map.entry("es", "Spanish"),
+            Map.entry("de", "German"),
+            Map.entry("it", "Italian"),
+            Map.entry("zh", "Chinese"),
+            Map.entry("fa", "Persian"),
+            Map.entry("ar", "Arabic"),
+            Map.entry("tr", "Turkish"),
+            Map.entry("pt", "Portuguese")
+    );
 
     private record CheckpointCoord(int season, int episode) implements Comparable<CheckpointCoord> {
         @Override
@@ -132,14 +149,30 @@ public class SpoilerGuardService {
     }
 
     public String resolvePosterUrl(String posterPath) {
-        if (posterPath == null || posterPath.isBlank()) {
+        return resolveTmdbImageUrl(posterPath, TMDB_IMAGE_BASE);
+    }
+
+    public String resolveBackdropUrl(String backdropPath) {
+        return resolveTmdbImageUrl(backdropPath, TMDB_BACKDROP_BASE);
+    }
+
+    private static String resolveTmdbImageUrl(String path, String baseUrl) {
+        if (path == null || path.isBlank()) {
             return null;
         }
-        String trimmed = posterPath.trim();
+        String trimmed = path.trim();
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             return trimmed;
         }
-        return trimmed.startsWith("/") ? TMDB_IMAGE_BASE + trimmed : TMDB_IMAGE_BASE + "/" + trimmed;
+        return trimmed.startsWith("/") ? baseUrl + trimmed : baseUrl + "/" + trimmed;
+    }
+
+    public static String formatLanguageLabel(String isoCode) {
+        if (isoCode == null || isoCode.isBlank()) {
+            return null;
+        }
+        String norm = isoCode.trim().toLowerCase(Locale.ROOT);
+        return LANGUAGE_LABELS.getOrDefault(norm, norm.toUpperCase(Locale.ROOT));
     }
 
     public PostCardView evaluatePostForViewer(DiscussionAuthorPost post,
@@ -364,6 +397,7 @@ public class SpoilerGuardService {
         MediaItem media = mediaOpt.get();
         boolean isSeries = isSeriesMedia(media);
         UserTitleContext context = discussionRepository.findUserTitleContext(userId, mediaId);
+        hydrateMediaFromContext(media, context);
         List<DiscussionAuthorPost> rawPosts = discussionRepository.findPostsWithAuthorsByMediaId(mediaId, userId);
         boolean movieConfirmedInSession = !isSeries
                 && confirmedMovieIds != null
@@ -530,6 +564,8 @@ public class SpoilerGuardService {
         return Optional.of(new ThreadPageView(
                 media,
                 resolvePosterUrl(media.getPosterPath()),
+                resolveBackdropUrl(media.getBackdropPath()),
+                formatLanguageLabel(media.getOriginalLanguage()),
                 parseVibeTags(media.getVibeTags()),
                 isSeries,
                 context.inActiveWatchlist(),
@@ -683,6 +719,7 @@ public class SpoilerGuardService {
         MediaItem media = mediaOpt.get();
         boolean isSeries = isSeriesMedia(media);
         UserTitleContext context = discussionRepository.findUserTitleContext(userId, mediaId);
+        hydrateMediaFromContext(media, context);
         List<Episode> episodes = isSeries ? episodeRepository.findEpisodesBySeriesId(mediaId) : List.of();
 
         Optional<CheckpointCoord> coordOpt = parseAndValidateCheckpoint(rawCheckpointKey, isSeries, episodes);
@@ -996,13 +1033,40 @@ public class SpoilerGuardService {
         };
     }
 
+    private static void hydrateMediaFromContext(MediaItem media, UserTitleContext context) {
+        if (media == null || context == null) {
+            return;
+        }
+        if ((media.getBackdropPath() == null || media.getBackdropPath().isBlank()) && context.backdropPath() != null) {
+            media.setBackdropPath(context.backdropPath());
+        }
+        if ((media.getDirector() == null || media.getDirector().isBlank()) && context.director() != null) {
+            media.setDirector(context.director());
+        }
+        if ((media.getOriginalLanguage() == null || media.getOriginalLanguage().isBlank()) && context.originalLanguage() != null) {
+            media.setOriginalLanguage(context.originalLanguage());
+        }
+        if ((media.getTopCast() == null || media.getTopCast().isBlank()) && context.topCast() != null) {
+            media.setTopCast(context.topCast());
+        }
+    }
+
     private static boolean matchesSearch(MediaItem media, String lowerNeedle) {
         if (media == null || lowerNeedle.isEmpty()) {
             return true;
         }
         if (containsIgnoreCase(media.getTitle(), lowerNeedle)
                 || containsIgnoreCase(media.getGenre(), lowerNeedle)
-                || containsIgnoreCase(media.getVibeTags(), lowerNeedle)) {
+                || containsIgnoreCase(media.getVibeTags(), lowerNeedle)
+                || containsIgnoreCase(media.getDirector(), lowerNeedle)
+                || containsIgnoreCase(media.getTopCast(), lowerNeedle)
+                || containsIgnoreCase(media.getOriginalLanguage(), lowerNeedle)) {
+            return true;
+        }
+        String languageLabel = formatLanguageLabel(media.getOriginalLanguage());
+        if (containsIgnoreCase(languageLabel, lowerNeedle)
+                || ("bn".equalsIgnoreCase(nullToEmpty(media.getOriginalLanguage()))
+                        && "bengali".contains(lowerNeedle))) {
             return true;
         }
         return media.getReleaseYear() != null

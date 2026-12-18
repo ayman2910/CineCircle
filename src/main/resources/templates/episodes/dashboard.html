@@ -114,6 +114,9 @@
                                   th:text="${#strings.replace(item.progress.watchStatus, '_', ' ')}">WATCHING</span>
                             <span class="f7-checkpoint-pill"
                                   th:text="${item.progress.checkpointLabel}">S01E01</span>
+                            <span class="f7-meta-pill"
+                                  th:if="${item.seriesStatusLabel != null}"
+                                  th:text="${item.seriesStatusLabel}">Returning Series</span>
                         </div>
 
                         <h3 class="f7-card-title">
@@ -126,6 +129,12 @@
                             <span th:if="${item.series.releaseYear != null}">
                                 &bull; <span th:text="${item.series.releaseYear}">2020</span>
                             </span>
+                            <span th:if="${item.languageLabel != null}">
+                                &bull; <span th:text="${item.languageLabel}">English</span>
+                            </span>
+                            <span th:if="${item.series.director != null and !#strings.isEmpty(item.series.director)}">
+                                &bull; <span th:text="'Created by ' + ${item.series.director}">Created by Creator</span>
+                            </span>
                         </p>
 
                         <div class="f7-progress-block">
@@ -135,9 +144,25 @@
                                      th:style="'width:' + ${item.stats.completionPercent} + '%'"></div>
                             </div>
                             <div class="f7-progress-meta">
-                                <span th:text="${item.stats.watchedEpisodes} + ' / ' + ${item.stats.totalEpisodes} + ' eps'">0 / 0 eps</span>
-                                <span th:text="${item.stats.completed ? 'Done' : item.stats.formattedRemainingTime + ' left'}">0m left</span>
+                                <span th:text="${item.stats.totalEpisodes > 0 ? item.stats.watchedEpisodes + ' / ' + item.stats.totalEpisodes + ' eps' : item.catalogSpanLabel}">0 / 0 eps</span>
+                                <span th:text="${item.stats.completed ? 'Done' : (item.stats.totalEpisodes > 0 ? item.stats.formattedRemainingTime + ' left' : 'Unsynced')}">0m left</span>
                             </div>
+                        </div>
+
+                        <div class="f7-activity-row"
+                             th:if="${item.activityLabel != null or item.staleWatching or item.hasNewEpisodesHint}">
+                            <span class="f7-activity-stamp"
+                                  th:if="${item.activityLabel != null}"
+                                  th:text="${item.activityLabel}">Last logged 3d ago</span>
+                            <span class="f7-stale-chip" th:if="${item.staleWatching}">
+                                Idle 30d+ &mdash; resume or pause?
+                            </span>
+                            <a class="f7-resync-chip"
+                               th:if="${item.hasNewEpisodesHint}"
+                               th:href="@{/episodes/{id}(id=${item.series.id})}"
+                               th:text="'New episodes available (+' + ${item.newEpisodesDelta} + ') — Re-sync'">
+                                New episodes available — Re-sync
+                            </a>
                         </div>
 
                         <div class="f7-pace-badge"
@@ -203,7 +228,7 @@
                                name="q"
                                class="cc-input f7-search-input"
                                th:value="${browseQuery}"
-                               placeholder="Search series by title, genre, year..."
+                               placeholder="Search series by title, creator, genre, language, year..."
                                aria-label="Search untracked TV series">
                     </div>
                     <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Search</button>
@@ -252,8 +277,8 @@
                         <div class="cc-poster-scrim"></div>
                         <div class="cc-poster-badges">
                             <span class="f7-ep-count-badge"
-                                  th:classappend="${item.stats.totalEpisodes == 0 ? ' is-unsynced' : ''}"
-                                  th:text="${item.stats.totalEpisodes > 0 ? item.stats.totalEpisodes + ' eps' : 'Not synced'}">
+                                  th:classappend="${item.catalogSpanLabel == 'Not synced' ? ' is-unsynced' : (item.stats.totalEpisodes == 0 ? ' is-presync' : '')}"
+                                  th:text="${item.catalogSpanLabel}">
                                 Not synced
                             </span>
                         </div>
@@ -268,6 +293,12 @@
                             <span th:text="${item.series.genre}">Genre</span>
                             <span th:if="${item.series.releaseYear != null}">
                                 &bull; <span th:text="${item.series.releaseYear}">2020</span>
+                            </span>
+                            <span th:if="${item.seriesStatusLabel != null}">
+                                &bull; <span th:text="${item.seriesStatusLabel}">Ended</span>
+                            </span>
+                            <span th:if="${item.languageLabel != null}">
+                                &bull; <span th:text="${item.languageLabel}">English</span>
                             </span>
                         </p>
                         <div class="f7-untracked-footer">

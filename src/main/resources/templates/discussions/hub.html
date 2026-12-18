@@ -140,8 +140,8 @@
                     <input type="search"
                            name="q"
                            class="cc-input f16-search-input"
-                           placeholder="Search movie or series to discuss..."
-                           aria-label="Search movies and TV series"
+                           placeholder="Search by title, director, actor, language, genre..."
+                           aria-label="Search movies and TV series by title, director, actor, language, or genre"
                            th:value="${hub.searchQuery}">
                     <select name="sort" class="cc-select f16-sort-select" aria-label="Sort discussions">
                         <option value="recent" th:selected="${hub.sortBy == 'recent'}">Recent Activity</option>
@@ -219,6 +219,9 @@
                             <span th:if="${card.media.releaseYear != null}" th:text="${card.media.releaseYear} + ' • '">2020 • </span>
                             <span th:text="${card.media.genre}">Thriller</span>
                         </p>
+                        <p th:if="${card.media.director != null and !#strings.isEmpty(card.media.director)}"
+                           class="f16-card-credit"
+                           th:text="${(card.series ? 'Created by ' : 'Dir. ') + card.media.director}">Dir. Director</p>
 
                         <div class="f16-card-stats">
                             <span class="f16-count-safe">

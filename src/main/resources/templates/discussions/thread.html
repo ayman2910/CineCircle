@@ -72,7 +72,16 @@
         <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
 
         <!-- Title Hero & Live Spoiler Shield Banner -->
-        <section class="cc-panel f16-hero">
+        <section class="cc-panel f16-hero"
+                 th:classappend="${thread.resolvedBackdropUrl != null} ? ' has-backdrop' : ''">
+            <div th:if="${thread.resolvedBackdropUrl != null}" class="f16-hero-backdrop" aria-hidden="true">
+                <img class="f16-hero-backdrop-img"
+                     th:src="${thread.resolvedBackdropUrl}"
+                     alt=""
+                     decoding="async"
+                     onerror="this.parentElement.style.display='none'"/>
+                <div class="f16-hero-backdrop-scrim"></div>
+            </div>
             <div class="f16-hero-poster">
                 <div class="cc-poster-frame">
                     <img th:if="${thread.resolvedPosterUrl != null}"
@@ -94,6 +103,7 @@
                 <div class="f16-meta-row">
                     <span class="cc-badge" th:text="${thread.series ? 'TV SERIES' : 'MOVIE'}">TV SERIES</span>
                     <span th:if="${thread.media.releaseYear != null}" class="cc-pill cc-mono" th:text="${thread.media.releaseYear}">2020</span>
+                    <span th:if="${thread.languageLabel != null}" class="cc-pill" th:text="${thread.languageLabel}">English</span>
                     <span class="cc-pill" th:text="${thread.media.genre}">Thriller</span>
                     <span class="cc-pill cc-mono"
                           th:text="${thread.series ? thread.media.runtimeMinutes + 'm / ep' : thread.media.runtimeMinutes + 'm'}">45m</span>
@@ -101,6 +111,10 @@
                 </div>
 
                 <h1 class="f16-hero-title" th:text="${thread.media.title}">Title</h1>
+
+                <p th:if="${thread.media.director != null and !#strings.isEmpty(thread.media.director)}"
+                   class="f16-hero-credit"
+                   th:text="${(thread.series ? 'Created by ' : 'Directed by ') + thread.media.director}">Directed by Director</p>
 
                 <p th:if="${thread.media.overview != null and !#strings.isEmpty(thread.media.overview)}"
                    class="f16-hero-overview"

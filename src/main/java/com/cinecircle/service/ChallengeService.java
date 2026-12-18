@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Core F20 business logic: normalized multi-genre/country/language/director matching,
@@ -35,6 +36,9 @@ public class ChallengeService {
 
     public static final double RING_CIRCUMFERENCE = 263.89; // 2 * PI * 42
     private static final String TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500";
+    private static final double TMDB_PRIOR_VOTES = 250.0;
+    private static final double TMDB_PRIOR_MEAN = 6.6;
+    private static final Pattern TRAILER_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{6,32}$");
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
 
@@ -1359,6 +1363,7 @@ public class ChallengeService {
                 .comparing(CatalogCandidateRow::onOwnedPlatform).reversed()
                 .thenComparing(Comparator.comparing(CatalogCandidateRow::inActiveWatchlist).reversed())
                 .thenComparing((CatalogCandidateRow c) -> c.circleAvgScore() != null ? c.circleAvgScore() : -1.0, Comparator.reverseOrder())
+                .thenComparing(Comparator.comparingDouble((CatalogCandidateRow c) -> computeBayesianTmdbScore(c.media())).reversed())
                 .thenComparingInt(c -> c.media().getRuntimeMinutes() > 0 ? c.media().getRuntimeMinutes() : 999)
                 .thenComparingLong(c -> c.media().getId());
 
@@ -1561,12 +1566,41 @@ public class ChallengeService {
         );
     }
 
+    static double computeBayesianTmdbScore(MediaItem m) {
+        if (m == null || m.getTmdbRating() == null || m.getTmdbRating() <= 0.0) {
+            return 0.0;
+        }
+        int votes = m.getTmdbVoteCount() != null ? Math.max(0, m.getTmdbVoteCount()) : 0;
+        if (votes <= 0) {
+            return 0.0;
+        }
+        double rating = Math.max(0.0, Math.min(10.0, m.getTmdbRating()));
+        return (votes / (votes + TMDB_PRIOR_VOTES)) * rating
+                + (TMDB_PRIOR_VOTES / (votes + TMDB_PRIOR_VOTES)) * TMDB_PRIOR_MEAN;
+    }
+
+    static String resolveTrailerUrl(String trailerKey) {
+        if (trailerKey == null) {
+            return null;
+        }
+        String trimmed = trailerKey.trim();
+        return TRAILER_KEY_PATTERN.matcher(trimmed).matches()
+                ? "https://www.youtube.com/watch?v=" + trimmed
+                : null;
+    }
+
     private static HelpMeFinishPickView toPickView(CatalogCandidateRow cand, String highlight, int pos) {
         MediaItem m = cand.media();
         boolean series = isSeriesType(m.getMediaType());
-        String scoreLabel = cand.circleAvgScore() != null
-                ? String.format(Locale.ENGLISH, "%.2f Circle", cand.circleAvgScore())
-                : "Unrated";
+        String scoreLabel;
+        if (cand.circleAvgScore() != null) {
+            scoreLabel = String.format(Locale.ENGLISH, "%.2f Circle", cand.circleAvgScore());
+        } else if (m.getTmdbRating() != null && m.getTmdbRating() > 0.0
+                && m.getTmdbVoteCount() != null && m.getTmdbVoteCount() > 0) {
+            scoreLabel = String.format(Locale.ENGLISH, "%.1f TMDB", m.getTmdbRating());
+        } else {
+            scoreLabel = "Unrated";
+        }
         return new HelpMeFinishPickView(
                 m,
                 resolvePosterUrl(m.getPosterPath()),
@@ -1575,7 +1609,8 @@ public class ChallengeService {
                 cand.inActiveWatchlist(),
                 scoreLabel,
                 highlight,
-                pos
+                pos,
+                resolveTrailerUrl(m.getTrailerKey())
         );
     }
 

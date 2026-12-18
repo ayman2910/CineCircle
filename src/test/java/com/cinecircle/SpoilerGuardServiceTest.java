@@ -545,6 +545,73 @@ class SpoilerGuardServiceTest {
         assertTrue(trackerHtml.contains("/discussions/media/7"));
     }
 
+    @Test
+    void searchesHubByDirectorCastAndLanguageAndHydratesThreadBackdropFromContext() {
+        MediaItem parasite = createMedia(30L, "496243", "Parasite", "MOVIE");
+        parasite.setDirector("Bong Joon-ho");
+        parasite.setTopCast("Song Kang-ho, Lee Sun-kyun");
+        parasite.setOriginalLanguage("ko");
+
+        MediaItem aynabaji = createMedia(31L, "420622", "Aynabaji", "MOVIE");
+        aynabaji.setDirector("Amitabh Reza Chowdhury");
+        aynabaji.setTopCast("Chanchal Chowdhury, Masuma Rahman Nabila");
+        aynabaji.setOriginalLanguage("bn");
+
+        List<HubMediaRollup> rollups = List.of(
+                new HubMediaRollup(parasite, 0, false, 1, 0, null, 0L, false, null, null, 2, 1, 1, 1, 2, LocalDateTime.now()),
+                new HubMediaRollup(aynabaji, 0, false, 1, 0, null, 0L, false, null, null, 1, 1, 1, 0, 1, LocalDateTime.now())
+        );
+
+        MediaItem legacyMediaFromLockedRepo = createMedia(30L, "496243", "Parasite", "MOVIE");
+        // Simulate locked MediaItemRepository returning null enriched columns
+        MediaItemRepository mediaRepo = new MediaItemRepository(null) {
+            @Override
+            public Optional<MediaItem> findById(Long id) {
+                return Optional.of(legacyMediaFromLockedRepo);
+            }
+        };
+        DiscussionRepository discRepo = new DiscussionRepository(null) {
+            @Override
+            public List<HubMediaRollup> findHubMediaRollups(Long userId) {
+                return rollups;
+            }
+
+            @Override
+            public UserTitleContext findUserTitleContext(Long userId, Long mediaId) {
+                return new UserTitleContext(false, false, null, null, null,
+                        "/parasite-backdrop.jpg", "Bong Joon-ho", "ko", "Song Kang-ho");
+            }
+
+            @Override
+            public List<DiscussionAuthorPost> findPostsWithAuthorsByMediaId(Long mediaId) {
+                return List.of();
+            }
+        };
+
+        SpoilerGuardService service = new SpoilerGuardService(discRepo, mediaRepo, new EpisodeRepository(null), null);
+
+        HubPageView byDirector = service.getHubPage(1L, "all", "recent", "bong joon-ho", 1);
+        assertEquals(1, byDirector.getCatalogCards().size());
+        assertEquals("Parasite", byDirector.getCatalogCards().get(0).getMedia().getTitle());
+
+        HubPageView byCast = service.getHubPage(1L, "all", "recent", "chanchal chowdhury", 1);
+        assertEquals(1, byCast.getCatalogCards().size());
+        assertEquals("Aynabaji", byCast.getCatalogCards().get(0).getMedia().getTitle());
+
+        HubPageView byLanguageName = service.getHubPage(1L, "all", "recent", "korean", 1);
+        assertEquals(1, byLanguageName.getCatalogCards().size());
+        assertEquals("Parasite", byLanguageName.getCatalogCards().get(0).getMedia().getTitle());
+
+        HubPageView byBengaliAlias = service.getHubPage(1L, "all", "recent", "bengali", 1);
+        assertEquals(1, byBengaliAlias.getCatalogCards().size());
+        assertEquals("Aynabaji", byBengaliAlias.getCatalogCards().get(0).getMedia().getTitle());
+
+        ThreadPageView thread = service.getThreadPage(1L, 30L, "SAFE", Set.of(), Set.of(), null).orElseThrow();
+        assertEquals("https://image.tmdb.org/t/p/w1280/parasite-backdrop.jpg", thread.getResolvedBackdropUrl());
+        assertEquals("Korean", thread.getLanguageLabel());
+        assertEquals("Bong Joon-ho", thread.getMedia().getDirector());
+    }
+
     private static SpoilerGuardService createBareService() {
         return new SpoilerGuardService(
                 new DiscussionRepository(null),

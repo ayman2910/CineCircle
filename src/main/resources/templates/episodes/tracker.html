@@ -57,7 +57,16 @@
         <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
-        <section class="f7-hero">
+        <section class="f7-hero"
+                 th:classappend="${detail.resolvedBackdropUrl != null} ? ' has-backdrop' : ''">
+            <div th:if="${detail.resolvedBackdropUrl != null}" class="f7-hero-backdrop" aria-hidden="true">
+                <img class="f7-hero-backdrop-img"
+                     th:src="${detail.resolvedBackdropUrl}"
+                     alt=""
+                     decoding="async"
+                     onerror="this.parentElement.style.display='none'"/>
+                <div class="f7-hero-backdrop-scrim"></div>
+            </div>
             <div class="f7-hero-poster">
                 <img th:if="${detail.resolvedPosterUrl != null}"
                      th:src="${detail.resolvedPosterUrl}"
@@ -77,15 +86,30 @@
             <div class="f7-hero-content">
                 <h1 class="f7-hero-title" th:text="${detail.series.title}">Series Title</h1>
 
+                <p class="f7-hero-credit"
+                   th:if="${detail.series.director != null and !#strings.isEmpty(detail.series.director)}"
+                   th:text="'Created by ' + ${detail.series.director}">Created by Show Creator</p>
+
                 <div class="f7-badge-row">
                     <span class="f7-status-badge"
                           th:classappend="'f7-status-' + ${#strings.toLowerCase(detail.progress.watchStatus)}"
                           th:text="${#strings.replace(detail.progress.watchStatus, '_', ' ')}">WATCHING</span>
                     <span class="f7-checkpoint-pill"
                           th:text="'Checkpoint: ' + ${detail.progress.checkpointLabel}">Checkpoint: Not started</span>
+                    <span class="f7-meta-pill" th:if="${detail.seriesStatusLabel != null}"
+                          th:text="${detail.seriesStatusLabel}">Returning Series</span>
                     <span class="f7-meta-pill" th:if="${detail.series.releaseYear != null}"
                           th:text="${detail.series.releaseYear}">2020</span>
+                    <span class="f7-meta-pill" th:if="${detail.languageLabel != null}"
+                          th:text="${detail.languageLabel}">English</span>
                     <span class="f7-meta-pill" th:text="${detail.series.genre}">Genre</span>
+                    <span class="f7-meta-pill" th:if="${detail.lastAirDateLabel != null}"
+                          th:text="${detail.lastAirDateLabel}">Last aired Nov 23, 2024</span>
+                    <span class="f7-meta-pill" th:if="${detail.activityLabel != null}"
+                          th:text="${detail.activityLabel}">Last logged 3d ago</span>
+                    <span class="f7-stale-chip" th:if="${detail.staleWatching}">
+                        Idle 30d+ &mdash; log next episode or switch to On Hold
+                    </span>
                 </div>
 
                 <p class="f7-hero-overview"
@@ -97,7 +121,7 @@
                         <span class="f7-kpi-label">Progress</span>
                         <strong class="f7-kpi-value" th:text="${detail.stats.completionPercent} + '%'">0%</strong>
                         <span class="f7-kpi-sub"
-                              th:text="${detail.stats.watchedEpisodes} + ' / ' + ${detail.stats.totalEpisodes} + ' episodes'">0 / 0 episodes</span>
+                              th:text="${detail.hasEpisodes ? detail.stats.watchedEpisodes + ' / ' + detail.stats.totalEpisodes + ' episodes' : (detail.catalogSpanLabel != 'Not synced' ? detail.catalogSpanLabel + ' on TMDB' : '0 / 0 episodes')}">0 / 0 episodes</span>
                         <div class="f7-progress-track f7-kpi-progress">
                             <div class="f7-progress-fill"
                                  th:classappend="${detail.stats.completed} ? ' is-complete' : ''"
@@ -167,6 +191,22 @@
                 </div>
             </div>
         </section>
+
+        <div th:if="${detail.hasNewEpisodesHint}" class="f7-resync-banner" role="status">
+            <div class="f7-resync-banner-copy">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span th:text="'New episodes available (+' + ${detail.newEpisodesDelta} + ' on TMDB) — Re-sync to pull the latest season.'">New episodes available — Re-sync</span>
+            </div>
+            <form th:if="${detail.canSyncFromTmdb}"
+                  th:action="@{/episodes/{id}/sync(id=${detail.series.id})}"
+                  method="post"
+                  class="f7-inline-form">
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Re-sync Now</button>
+            </form>
+        </div>
 
         <section class="f7-controls-bar" aria-label="Series pace settings and actions">
             <form th:action="@{/episodes/{id}/settings(id=${detail.series.id})}"
