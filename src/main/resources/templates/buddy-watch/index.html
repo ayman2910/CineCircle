@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buddy Watch — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f14-buddy-watch.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f14-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f14-flash" role="status">
+            <span th:text="${successMessage}">Saved.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f14-flash" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <header class="cc-page-header f14-header">
+            <div>
+                <h1>Buddy Watch</h1>
+                <p class="cc-page-subtitle">
+                    Ask a member to watch a film with you. Answer the requests you get here.
+                </p>
+            </div>
+            <a th:href="@{/buddy-watch/new}" class="cc-btn cc-btn-primary">
+                Ask a buddy
+            </a>
+        </header>
+
+        <div class="f14-columns">
+            <section class="cc-panel f14-panel" aria-labelledby="f14-received-heading">
+                <div class="f14-panel-head">
+                    <h2 id="f14-received-heading" class="cc-section-title">Received</h2>
+                    <span class="f14-count-line cc-mono"
+                          th:text="${page.receivedCount} + (${page.receivedCount} == 1 ? ' request for you' : ' requests for you')">
+                        0 requests for you
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(page.received)}" class="cc-empty-state f14-empty">
+                    <h3>No requests received yet.</h3>
+                    <p>When a member asks you to watch a film, it shows here.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(page.received)}" class="f14-list">
+                    <article class="f14-row" th:each="item : ${page.received}">
+                        <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}"
+                           class="cc-poster-frame f14-poster">
+                            <img th:if="${item.posterUrl != null}"
+                                 th:src="${item.posterUrl}"
+                                 th:alt="${item.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${item.posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                            </div>
+                        </a>
+
+                        <div class="f14-body">
+                            <h3 class="f14-title">
+                                <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}" th:text="${item.title}">Title</a>
+                            </h3>
+                            <p class="f14-meta cc-mono">
+                                <span th:text="'From ' + ${item.otherName}">From Member</span>
+                                <span th:text="' · ' + ${item.deadlineLabel}"> · No watch-by date</span>
+                            </p>
+
+                            <div class="f14-actions">
+                                <span class="f14-status"
+                                      th:classappend="${item.accepted} ? ' is-accepted' : (${item.declined} ? ' is-declined' : ' is-pending')"
+                                      th:text="${item.statusLabel}">Waiting for reply</span>
+
+                                <form th:if="${item.pending}"
+                                      th:action="@{/buddy-watch/{id}/accept(id=${item.id})}"
+                                      method="post"
+                                      class="f14-inline-form">
+                                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Accept</button>
+                                </form>
+                                <form th:if="${item.pending}"
+                                      th:action="@{/buddy-watch/{id}/decline(id=${item.id})}"
+                                      method="post"
+                                      class="f14-inline-form">
+                                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Decline</button>
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="cc-panel f14-panel" aria-labelledby="f14-sent-heading">
+                <div class="f14-panel-head">
+                    <h2 id="f14-sent-heading" class="cc-section-title">Sent</h2>
+                    <span class="f14-count-line cc-mono"
+                          th:text="${page.sentCount} + (${page.sentCount} == 1 ? ' request you sent' : ' requests you sent')">
+                        0 requests you sent
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(page.sent)}" class="cc-empty-state f14-empty">
+                    <h3>No requests sent yet.</h3>
+                    <p>Pick a film and ask a member to watch it with you.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(page.sent)}" class="f14-list">
+                    <article class="f14-row" th:each="item : ${page.sent}">
+                        <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}"
+                           class="cc-poster-frame f14-poster">
+                            <img th:if="${item.posterUrl != null}"
+                                 th:src="${item.posterUrl}"
+                                 th:alt="${item.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${item.posterUrl != null} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                            </div>
+                        </a>
+
+                        <div class="f14-body">
+                            <h3 class="f14-title">
+                                <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}" th:text="${item.title}">Title</a>
+                            </h3>
+                            <p class="f14-meta cc-mono">
+                                <span th:text="'To ' + ${item.otherName}">To Member</span>
+                                <span th:text="' · ' + ${item.deadlineLabel}"> · No watch-by date</span>
+                            </p>
+
+                            <div class="f14-actions">
+                                <span class="f14-status"
+                                      th:classappend="${item.accepted} ? ' is-accepted' : (${item.declined} ? ' is-declined' : ' is-pending')"
+                                      th:text="${item.statusLabel}">Waiting for reply</span>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
