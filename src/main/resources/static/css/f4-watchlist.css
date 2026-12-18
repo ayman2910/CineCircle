@@ -820,6 +820,38 @@
     text-decoration: underline;
 }
 
+.f4-trailer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--cc-accent-text);
+}
+
+.f4-tmdb-badge {
+    background: var(--cc-bg-subtle);
+    border-color: var(--cc-border-strong);
+    color: var(--cc-text-secondary);
+}
+
+.f4-challenge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.52rem;
+    border-radius: var(--cc-radius-pill);
+    background: var(--cc-accent-soft);
+    border: 1px solid var(--cc-accent-border);
+    color: var(--cc-accent-text);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.16s var(--cc-ease), color 0.16s var(--cc-ease);
+}
+
+.f4-challenge-pill:hover {
+    background: var(--cc-accent);
+    color: var(--cc-accent-ink);
+}
+
 /* Empty State */
 .f4-empty-state {
     margin-top: 0.15rem;

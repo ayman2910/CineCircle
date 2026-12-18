@@ -1,11 +1,16 @@
 package com.cinecircle.service;
 
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
 import com.cinecircle.model.MediaItem;
 import com.cinecircle.model.StreamingAvailability;
 import com.cinecircle.model.WatchlistCatalogOption;
 import com.cinecircle.model.WatchlistEntry;
+import com.cinecircle.repository.RecommendRepository;
+import com.cinecircle.repository.RecommendRepository.ActiveChallengeRule;
 import com.cinecircle.repository.WatchlistRepository;
 import com.cinecircle.repository.WatchlistRepository.SubscriptionAvailabilitySnapshot;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -23,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Deterministic priority scoring, 180-day auto-archive orchestration, tab/sort filtering,
@@ -37,29 +43,55 @@ public class WatchlistPriorityService {
     public static final long QUIET_NOTICE_DAYS = 14L;
 
     public static final double CIRCLE_RATING_MAX_POINTS = 40.0;
-    public static final double CIRCLE_RATING_NEUTRAL_POINTS = 20.0;
+    public static final double TMDB_PRIOR_MIN_POINTS = 10.0;
+    public static final double TMDB_PRIOR_MAX_POINTS = 26.0;
+    public static final double TMDB_PRIOR_FALLBACK_POINTS = 18.0;
+    private static final double TMDB_PRIOR_VOTES = 250.0;
+    private static final double TMDB_PRIOR_MEAN = 6.6;
 
-    public static final double CIRCLE_BUZZ_PER_PEER_POINTS = 4.0;
-    public static final double CIRCLE_BUZZ_COUNT_CAP_POINTS = 12.0;
-    public static final double CIRCLE_TRENDING_BONUS_POINTS = 3.0;
+    public static final double CIRCLE_BUZZ_PER_PEER_POINTS = 3.5;
+    public static final double CIRCLE_BUZZ_COUNT_CAP_POINTS = 10.5;
+    public static final double CIRCLE_TRENDING_BONUS_POINTS = 2.5;
     public static final long CIRCLE_TRENDING_WINDOW_DAYS = 14L;
 
     public static final double OWNED_PLATFORM_READY_POINTS = 30.0;
     public static final double FREE_PLATFORM_READY_POINTS = 20.0;
     public static final double PARTIAL_PLATFORM_POINTS = 10.0;
 
-    public static final double FRESHNESS_MAX_POINTS = 15.0;
+    public static final double FRESHNESS_MAX_POINTS = 12.0;
+
+    public static final double PERSONAL_TIEBREAKER_MAX_POINTS = 5.0;
+    public static final double CHALLENGE_BONUS_POINTS = 3.0;
+    public static final double TASTE_BONUS_MAX_POINTS = 2.5;
 
     public static final List<String> VALID_TABS = List.of("active", "ready", "buzz", "archived");
     public static final List<String> VALID_SORTS = List.of("priority", "streamable", "rating", "shortest", "recent");
 
     private static final double SCORE_PERSIST_EPSILON = 0.05;
     private static final int MAX_REASON_TAGS = 5;
+    private static final Pattern TRAILER_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{6,32}$");
+    private static final Map<String, String> LANGUAGE_LABELS = Map.of(
+            "bn", "Bangla",
+            "en", "English",
+            "hi", "Hindi",
+            "ja", "Japanese",
+            "ko", "Korean",
+            "fr", "French",
+            "es", "Spanish"
+    );
 
     private final WatchlistRepository watchlistRepository;
+    private final RecommendRepository recommendRepository;
 
     public WatchlistPriorityService(WatchlistRepository watchlistRepository) {
+        this(watchlistRepository, null);
+    }
+
+    @Autowired
+    public WatchlistPriorityService(WatchlistRepository watchlistRepository,
+                                    RecommendRepository recommendRepository) {
         this.watchlistRepository = watchlistRepository;
+        this.recommendRepository = recommendRepository;
     }
 
     /**
@@ -399,6 +431,11 @@ public class WatchlistPriorityService {
         List<String> ownedPlatforms = subSnapshot.ownedPlatforms();
         Set<String> normalizedOwnedPlatforms = normalizePlatformSet(ownedPlatforms);
         Map<Long, List<StreamingAvailability>> availabilityByMediaId = subSnapshot.availabilityByMediaId();
+        Map<String, Double> genreAvgByLower = subSnapshot.genreAvgByLower();
+        Map<String, Double> languageAvgByLower = subSnapshot.languageAvgByLower();
+        List<ActiveChallengeRule> activeChallenges = (recommendRepository != null && !entries.isEmpty())
+                ? recommendRepository.findJoinedActiveChallengeCriteria(userId)
+                : List.of();
 
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
@@ -410,7 +447,16 @@ public class WatchlistPriorityService {
                     ? availabilityByMediaId.getOrDefault(mediaId, Collections.emptyList())
                     : Collections.emptyList();
 
-            enrichAndScoreEntry(entry, availabilities, normalizedOwnedPlatforms, today, now);
+            enrichAndScoreEntry(
+                    entry,
+                    availabilities,
+                    normalizedOwnedPlatforms,
+                    genreAvgByLower,
+                    languageAvgByLower,
+                    activeChallenges,
+                    today,
+                    now
+            );
 
             if (!entry.isArchived() && entry.getWatchlistId() != null) {
                 double computed = entry.getComputedPriorityScore();
@@ -433,6 +479,9 @@ public class WatchlistPriorityService {
     private void enrichAndScoreEntry(WatchlistEntry entry,
                                      List<StreamingAvailability> rawAvailabilities,
                                      Set<String> normalizedOwnedPlatforms,
+                                     Map<String, Double> genreAvgByLower,
+                                     Map<String, Double> languageAvgByLower,
+                                     List<ActiveChallengeRule> activeChallenges,
                                      LocalDate today,
                                      LocalDateTime now) {
         MediaItem media = entry.getMedia();
@@ -441,6 +490,8 @@ public class WatchlistPriorityService {
         entry.setResolvedPosterUrl(media != null ? resolvePosterUrl(media.getPosterPath()) : null);
         entry.setFormattedRuntime(media != null ? formatRuntime(media.getRuntimeMinutes(), series) : "Runtime N/A");
         entry.setVibeTagList(media != null ? parseCommaTokens(media.getVibeTags()) : List.of());
+        entry.setTrailerUrl(media != null ? buildSafeTrailerUrl(media.getTrailerKey()) : null);
+        entry.setLanguageLabel(media != null ? resolveLanguageLabel(media.getOriginalLanguage()) : null);
 
         AvailabilitySignals availSignals = evaluateAvailability(
                 rawAvailabilities,
@@ -452,12 +503,23 @@ public class WatchlistPriorityService {
         entry.setFreeToWatch(availSignals.freeToWatch());
         entry.setCheapestPaidPrice(availSignals.cheapestPaidPrice());
 
-        // 1. Circle Rating Signal (0..40 pts; 20.0 neutral baseline if unrated by peers)
-        double circleRatingRaw = entry.hasCircleRating()
-                ? clamp((entry.getCircleAvgScore() / 10.0) * CIRCLE_RATING_MAX_POINTS, 0.0, CIRCLE_RATING_MAX_POINTS)
-                : CIRCLE_RATING_NEUTRAL_POINTS;
+        // 1. Circle / TMDB Quality Signal (0..40 pts; Bayesian TMDB prior 10..26 pts when Circle count == 0)
+        double circleRatingRaw;
+        boolean tmdbQualityUsed = false;
+        if (entry.hasCircleRating()) {
+            circleRatingRaw = clamp((entry.getCircleAvgScore() / 10.0) * CIRCLE_RATING_MAX_POINTS, 0.0, CIRCLE_RATING_MAX_POINTS);
+        } else if (media != null && media.getTmdbRating() != null && media.getTmdbRating() > 0.0) {
+            int v = media.getTmdbVoteCount() != null ? Math.max(0, media.getTmdbVoteCount()) : 0;
+            double bayesian = ((v * media.getTmdbRating()) + (TMDB_PRIOR_VOTES * TMDB_PRIOR_MEAN))
+                    / (v + TMDB_PRIOR_VOTES);
+            double norm = clamp((bayesian - 5.0) / 3.8, 0.0, 1.0);
+            circleRatingRaw = TMDB_PRIOR_MIN_POINTS + (norm * (TMDB_PRIOR_MAX_POINTS - TMDB_PRIOR_MIN_POINTS));
+            tmdbQualityUsed = true;
+        } else {
+            circleRatingRaw = TMDB_PRIOR_FALLBACK_POINTS;
+        }
 
-        // 2. Circle Buzz Signal (0..12 pts reviewer depth + 3 pts if peer watched within 14d = 0..15 pts)
+        // 2. Circle Buzz Signal (0..10.5 pts reviewer depth + 2.5 pts trending within 14d = 0..13 pts)
         int peerCount = Math.max(0, entry.getCircleReviewerCount());
         double buzzVolume = Math.min(CIRCLE_BUZZ_COUNT_CAP_POINTS, peerCount * CIRCLE_BUZZ_PER_PEER_POINTS);
         LocalDate latestPeerWatched = entry.getLatestPeerWatchedDate();
@@ -467,7 +529,7 @@ public class WatchlistPriorityService {
                 && !latestPeerWatched.isAfter(today.plusDays(1L));
         double circleBuzzRaw = buzzVolume + (trendingInCircle ? CIRCLE_TRENDING_BONUS_POINTS : 0.0);
 
-        // 3. Streaming Readiness (30 pts owned SUBSCRIPTION/FREE, 20 pts non-owned FREE, 10 pts RENT/BUY or non-owned Sub, 0 pts none)
+        // 3. Streaming Readiness (30 pts owned SUBSCRIPTION/FREE, 20 pts non-owned FREE, 10 pts partial, 0 pts none)
         double availabilityRaw;
         if (availSignals.availableOnOwnedSubscription()) {
             availabilityRaw = OWNED_PLATFORM_READY_POINTS;
@@ -479,7 +541,7 @@ public class WatchlistPriorityService {
             availabilityRaw = 0.0;
         }
 
-        // 4. Freshness / Engagement Decay (linearly 15 -> 0 pts over 0..180 days since last_interacted_at)
+        // 4. Freshness Decay (linearly 12 -> 0 pts over 0..180 days since last_interacted_at)
         LocalDateTime referenceInteraction = entry.getLastInteractedAt() != null
                 ? entry.getLastInteractedAt()
                 : entry.getAddedAt();
@@ -498,21 +560,34 @@ public class WatchlistPriorityService {
                 FRESHNESS_MAX_POINTS
         );
 
+        // 5. Personal Taste & Active F20 Challenge Tie-Breaker (0..5 pts; total natural ceiling = 100.0)
+        ActiveChallengeRule matchedChallenge = media != null
+                ? findMatchingActiveChallenge(media, series, availSignals.availableOnOwnedSubscription(), activeChallenges)
+                : null;
+        double challengeBonus = matchedChallenge != null ? CHALLENGE_BONUS_POINTS : 0.0;
+        entry.setAdvancingChallengeId(matchedChallenge != null ? matchedChallenge.challengeId() : null);
+        entry.setAdvancingChallengeTitle(matchedChallenge != null ? matchedChallenge.challengeTitle() : null);
+
+        TasteMatchResult tasteMatch = evaluatePersonalTasteTieBreaker(media, genreAvgByLower, languageAvgByLower);
+        double personalBonusRaw = Math.min(PERSONAL_TIEBREAKER_MAX_POINTS, challengeBonus + tasteMatch.points());
+
         double totalPriority = roundOneDecimal(
-                clamp(circleRatingRaw + circleBuzzRaw + availabilityRaw + freshnessRaw, 0.0, 100.0)
+                clamp(circleRatingRaw + circleBuzzRaw + availabilityRaw + freshnessRaw + personalBonusRaw, 0.0, 100.0)
         );
 
+        entry.setTmdbQualityUsed(tmdbQualityUsed);
         entry.setTrendingInCircle(trendingInCircle);
         entry.setCircleRatingComponent(roundOneDecimal(circleRatingRaw));
         entry.setCircleBuzzComponent(roundOneDecimal(circleBuzzRaw));
         entry.setAvailabilityComponent(roundOneDecimal(availabilityRaw));
         entry.setFreshnessComponent(roundOneDecimal(freshnessRaw));
+        entry.setPersonalBonusComponent(roundOneDecimal(personalBonusRaw));
         entry.setComputedPriorityScore(totalPriority);
         entry.setDaysSinceLastInteraction(daysIdle);
         entry.setDaysUntilAutoArchive(daysUntilArchive);
         entry.setNearingArchive(nearingArchive);
 
-        entry.setPriorityReasons(buildReasonTags(entry, availSignals));
+        entry.setPriorityReasons(buildReasonTags(entry, availSignals, tasteMatch.matchedGenre()));
     }
 
     private AvailabilitySignals evaluateAvailability(List<StreamingAvailability> rawAvailabilities,
@@ -666,11 +741,17 @@ public class WatchlistPriorityService {
         return 6;
     }
 
-    private List<String> buildReasonTags(WatchlistEntry entry, AvailabilitySignals availSignals) {
+    private List<String> buildReasonTags(WatchlistEntry entry,
+                                         AvailabilitySignals availSignals,
+                                         String matchedTasteGenre) {
         Set<String> reasons = new LinkedHashSet<>();
 
         if (entry.isAlreadyReviewedByUser()) {
             reasons.add("Watched — Remove?");
+        }
+
+        if (entry.getAdvancingChallengeTitle() != null && !entry.getAdvancingChallengeTitle().isBlank()) {
+            reasons.add("Advances " + entry.getAdvancingChallengeTitle());
         }
 
         if (entry.isTrendingInCircle()) {
@@ -686,6 +767,8 @@ public class WatchlistPriorityService {
                     peers,
                     peers == 1 ? "peer" : "peers"
             ));
+        } else if (entry.isTmdbQualityUsed() && entry.getMedia() != null && entry.getMedia().getTmdbRating() != null) {
+            reasons.add(String.format(Locale.US, "TMDB %.1f", entry.getMedia().getTmdbRating()));
         } else {
             reasons.add("Unrated by Circle");
         }
@@ -701,6 +784,10 @@ public class WatchlistPriorityService {
             reasons.add(actionLabel + " on " + availSignals.primaryPaidPlatform());
         } else if (availSignals.primaryUnownedSubPlatform() != null) {
             reasons.add("On " + availSignals.primaryUnownedSubPlatform() + " (unowned)");
+        }
+
+        if (matchedTasteGenre != null && !matchedTasteGenre.isBlank()) {
+            reasons.add("Matches your " + matchedTasteGenre + " taste");
         }
 
         if (entry.isArchived()) {
@@ -720,6 +807,99 @@ public class WatchlistPriorityService {
         return result;
     }
 
+    private ActiveChallengeRule findMatchingActiveChallenge(MediaItem media,
+                                                            boolean isSeries,
+                                                            boolean onOwnedPlatform,
+                                                            List<ActiveChallengeRule> activeChallenges) {
+        if (activeChallenges == null || activeChallenges.isEmpty()) {
+            return null;
+        }
+        for (ActiveChallengeRule rule : activeChallenges) {
+            CriterionRow cr = rule.criterion();
+            if (cr == null) {
+                continue;
+            }
+            if (cr.ownedPlatformOnly() && !onOwnedPlatform) {
+                continue;
+            }
+            if (cr.metric() == ChallengeMetric.SERIES_FINISHED) {
+                if (isSeries) {
+                    return rule;
+                }
+                continue;
+            }
+            List<String> failures = new ArrayList<>(1);
+            ChallengeService.checkMediaMetadataConstraints(media, cr, rule.poolMediaIds(), failures);
+            if (failures.isEmpty()) {
+                return rule;
+            }
+        }
+        return null;
+    }
+
+    private TasteMatchResult evaluatePersonalTasteTieBreaker(MediaItem media,
+                                                             Map<String, Double> genreAvgByLower,
+                                                             Map<String, Double> languageAvgByLower) {
+        if (media == null) {
+            return new TasteMatchResult(0.0, null);
+        }
+        double genrePoints = 0.0;
+        String topMatchedGenre = null;
+        double topMatchedAvg = 0.0;
+        if (genreAvgByLower != null && !genreAvgByLower.isEmpty()) {
+            List<String> genres = parseCommaTokens(media.getGenre());
+            double sum = 0.0;
+            int count = 0;
+            for (String g : genres) {
+                Double avg = genreAvgByLower.get(g.toLowerCase(Locale.ROOT));
+                if (avg != null) {
+                    sum += avg;
+                    count++;
+                    if (avg > topMatchedAvg) {
+                        topMatchedAvg = avg;
+                        topMatchedGenre = g;
+                    }
+                }
+            }
+            if (count > 0) {
+                double meanGenreAvg = sum / count;
+                genrePoints = clamp(((meanGenreAvg - 6.5) / 3.0) * 2.0, 0.0, 2.0);
+            }
+        }
+
+        double langPoints = 0.0;
+        if (languageAvgByLower != null && !languageAvgByLower.isEmpty()
+                && media.getOriginalLanguage() != null && !media.getOriginalLanguage().isBlank()) {
+            Double langAvg = languageAvgByLower.get(media.getOriginalLanguage().trim().toLowerCase(Locale.ROOT));
+            if (langAvg != null && langAvg >= 7.5) {
+                langPoints = 0.5;
+            }
+        }
+
+        double total = Math.min(TASTE_BONUS_MAX_POINTS, genrePoints + langPoints);
+        return new TasteMatchResult(total, total >= 1.2 ? topMatchedGenre : null);
+    }
+
+    private static String buildSafeTrailerUrl(String trailerKey) {
+        if (trailerKey == null) {
+            return null;
+        }
+        String trimmed = trailerKey.trim();
+        return TRAILER_KEY_PATTERN.matcher(trimmed).matches()
+                ? "https://www.youtube.com/watch?v=" + trimmed
+                : null;
+    }
+
+    private static String resolveLanguageLabel(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        String lower = code.trim().toLowerCase(Locale.ROOT);
+        return LANGUAGE_LABELS.getOrDefault(lower, lower.toUpperCase(Locale.ROOT));
+    }
+
+    private record TasteMatchResult(double points, String matchedGenre) {}
+
     private boolean matchesSearchQuery(WatchlistEntry entry, String rawQuery) {
         if (rawQuery == null || rawQuery.isBlank()) {
             return true;
@@ -729,7 +909,11 @@ public class WatchlistPriorityService {
         if (media != null) {
             if (containsIgnoreCase(media.getTitle(), needle)
                     || containsIgnoreCase(media.getGenre(), needle)
-                    || containsIgnoreCase(media.getVibeTags(), needle)) {
+                    || containsIgnoreCase(media.getVibeTags(), needle)
+                    || containsIgnoreCase(media.getDirector(), needle)
+                    || containsIgnoreCase(media.getTopCast(), needle)
+                    || containsIgnoreCase(media.getOriginalLanguage(), needle)
+                    || containsIgnoreCase(entry.getLanguageLabel(), needle)) {
                 return true;
             }
         }
@@ -804,7 +988,7 @@ public class WatchlistPriorityService {
 
     private Comparator<WatchlistEntry> buildRatingComparator() {
         return Comparator.comparing(
-                        WatchlistEntry::getCircleAvgScore,
+                        WatchlistPriorityService::extractEffectiveRating,
                         Comparator.nullsLast(Comparator.reverseOrder())
                 )
                 .thenComparing(WatchlistEntry::getCircleReviewerCount, Comparator.reverseOrder())
@@ -821,6 +1005,19 @@ public class WatchlistPriorityService {
                         WatchlistEntry::getWatchlistId,
                         Comparator.nullsLast(Comparator.naturalOrder())
                 );
+    }
+
+    private static Double extractEffectiveRating(WatchlistEntry entry) {
+        if (entry == null) {
+            return null;
+        }
+        if (entry.hasCircleRating()) {
+            return entry.getCircleAvgScore();
+        }
+        if (entry.getMedia() != null && entry.getMedia().getTmdbRating() != null && entry.getMedia().getTmdbRating() > 0.0) {
+            return entry.getMedia().getTmdbRating();
+        }
+        return null;
     }
 
     private Comparator<WatchlistEntry> buildShortestComparator() {

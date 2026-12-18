@@ -101,7 +101,7 @@
             <div class="f4-header-copy">
                 <h1>Smart Watchlist</h1>
                 <p class="cc-page-subtitle">
-                    Ranked 0&ndash;100 automatically by Circle ratings, peer buzz, your streaming plans, and 180-day queue freshness.
+                    Ranked 0&ndash;100 automatically by Circle &amp; TMDB quality, peer buzz, your streaming plans, queue freshness, and personal taste &amp; challenges.
                 </p>
                 <div class="f4-subs-inline">
                     <span class="f4-subs-label">Your Plans</span>
@@ -221,7 +221,7 @@
                            name="q"
                            class="cc-input f4-search-input"
                            th:value="${searchQuery}"
-                           placeholder="Filter queue by title, genre, platform..."
+                           placeholder="Filter by title, director, actor, language, platform..."
                            aria-label="Filter watchlist queue">
                 </div>
 
@@ -348,10 +348,21 @@
                                         Circle 8.6/10 · 3 peers
                                     </span>
                                 </span>
+                                <span class="f4-circle-badge f4-tmdb-badge cc-mono"
+                                      th:if="${!(item.circleReviewerCount > 0 and item.circleAvgScore != null) and item.media.tmdbRating != null and item.media.tmdbRating > 0}">
+                                    <span th:text="'TMDB ' + ${#numbers.formatDecimal(item.media.tmdbRating, 1, 1)}">TMDB 8.4</span>
+                                </span>
                                 <span class="f4-circle-badge is-muted"
-                                      th:unless="${item.circleReviewerCount > 0 and item.circleAvgScore != null}">
+                                      th:if="${!(item.circleReviewerCount > 0 and item.circleAvgScore != null) and (item.media.tmdbRating == null or item.media.tmdbRating <= 0)}">
                                     Unrated by Circle
                                 </span>
+
+                                <a th:if="${item.advancingChallengeId != null}"
+                                   th:href="@{'/challenges/' + ${item.advancingChallengeId}}"
+                                   class="f4-challenge-pill"
+                                   th:text="'Advances ' + ${item.advancingChallengeTitle}">
+                                    Advances Challenge
+                                </a>
 
                                 <div class="f4-watched-callout" th:if="${item.alreadyReviewedByUser}">
                                     <span class="f4-watched-text">
@@ -419,8 +430,8 @@
 
                         <div class="f4-breakdown-line cc-mono"
                              th:if="${!item.archived}"
-                             th:text="'Rating ' + ${#numbers.formatDecimal(item.circleRatingComponent, 1, 1)} + ' · Buzz ' + ${#numbers.formatDecimal(item.circleBuzzComponent, 1, 0)} + ' · Plan ' + ${#numbers.formatDecimal(item.availabilityComponent, 1, 0)} + ' · Fresh ' + ${#numbers.formatDecimal(item.freshnessComponent, 1, 1)}">
-                            Rating 34.0 · Buzz 15 · Plan 30 · Fresh 14.5
+                             th:text="${'Rating ' + #numbers.formatDecimal(item.circleRatingComponent, 1, 1) + ' · Buzz ' + #numbers.formatDecimal(item.circleBuzzComponent, 1, 1) + ' · Plan ' + #numbers.formatDecimal(item.availabilityComponent, 1, 0) + ' · Fresh ' + #numbers.formatDecimal(item.freshnessComponent, 1, 1) + (item.personalBonusComponent > 0 ? ' · Bonus ' + #numbers.formatDecimal(item.personalBonusComponent, 1, 1) : '')}">
+                            Rating 34.0 · Buzz 13.0 · Plan 30 · Fresh 11.5 · Bonus 3.0
                         </div>
 
                         <!-- Streaming Plans & Reason Chips -->
@@ -445,7 +456,7 @@
                                 <span class="f4-reason-chip"
                                       th:each="reason : ${item.priorityReasons}"
                                       th:if="${reason != 'Watched — Remove?'}"
-                                      th:classappend="${reason == 'Trending in Circle' ? 'is-accent' : ((#strings.startsWith(reason, 'Included on ') or #strings.startsWith(reason, 'Free on ')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
+                                      th:classappend="${(reason == 'Trending in Circle' or #strings.startsWith(reason, 'Advances ') or #strings.startsWith(reason, 'Matches your ')) ? 'is-accent' : ((#strings.startsWith(reason, 'Included on ') or #strings.startsWith(reason, 'Free on ')) ? 'is-owned' : (#strings.startsWith(reason, 'Auto-archives') ? 'is-warning' : ''))}"
                                       th:text="${reason}">
                                     Trending in Circle
                                 </span>
@@ -523,6 +534,16 @@
 
                             <div class="f4-deep-links">
                                 <a th:href="${item.platformDetailUrl}" class="f4-deep-link">Where to Watch</a>
+                                <a th:if="${item.trailerUrl != null}"
+                                   th:href="${item.trailerUrl}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="f4-deep-link f4-trailer-link">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                                    </svg>
+                                    <span>Watch Trailer</span>
+                                </a>
                                 <a th:href="${item.reviewDetailUrl}" class="f4-deep-link">Rate / Review</a>
                                 <a th:if="${item.series and item.episodeTrackerUrl != null}"
                                    th:href="${item.episodeTrackerUrl}"
@@ -572,7 +593,7 @@
                                    name="addQuery"
                                    class="cc-input f4-search-input"
                                    th:value="${addQuery}"
-                                   placeholder="Search catalog titles, genres, vibes..."
+                                   placeholder="Search titles, directors, actors, genres..."
                                    aria-label="Search catalog titles to add">
                         </div>
                         <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Search</button>
@@ -600,7 +621,7 @@
                 <div id="f4CatalogGrid" class="cc-poster-grid f4-catalog-grid">
                     <article class="cc-poster-card f4-catalog-card"
                              th:each="opt : ${catalogOptions}"
-                             th:attr="data-search-haystack=${#strings.toLowerCase((opt.media != null ? (opt.media.title ?: '') + ' ' + (opt.media.genre ?: '') + ' ' + (opt.media.vibeTags ?: '') + ' ' + (opt.media.mediaType ?: '') : ''))}">
+                             th:attr="data-search-haystack=${#strings.toLowerCase((opt.media != null ? (opt.media.title ?: '') + ' ' + (opt.media.genre ?: '') + ' ' + (opt.media.vibeTags ?: '') + ' ' + (opt.media.director ?: '') + ' ' + (opt.media.topCast ?: '') + ' ' + (opt.media.originalLanguage ?: '') + ' ' + (opt.media.mediaType ?: '') : ''))}">
                         <a th:href="@{/reviews/media/{id}(id=${opt.mediaId})}" class="cc-poster-frame">
                             <img th:if="${opt.resolvedPosterUrl != null}"
                                  th:src="${opt.resolvedPosterUrl}"
