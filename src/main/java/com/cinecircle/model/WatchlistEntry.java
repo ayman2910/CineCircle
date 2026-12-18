@@ -39,6 +39,7 @@ public class WatchlistEntry {
     private double circleBuzzComponent;
     private double availabilityComponent;
     private double freshnessComponent;
+    private double personalBonusComponent;
     private boolean availableOnOwnedSubscription;
     private boolean freeToWatch;
     private BigDecimal cheapestPaidPrice;
@@ -46,6 +47,11 @@ public class WatchlistEntry {
     private long daysUntilAutoArchive;
     private boolean nearingArchive;
     private List<String> priorityReasons = new ArrayList<>();
+    private String trailerUrl;
+    private String languageLabel;
+    private Long advancingChallengeId;
+    private String advancingChallengeTitle;
+    private boolean tmdbQualityUsed;
 
     public WatchlistEntry() {
     }
@@ -252,6 +258,54 @@ public class WatchlistEntry {
 
     public void setFreshnessComponent(double freshnessComponent) {
         this.freshnessComponent = freshnessComponent;
+    }
+
+    public double getPersonalBonusComponent() {
+        return personalBonusComponent;
+    }
+
+    public void setPersonalBonusComponent(double personalBonusComponent) {
+        this.personalBonusComponent = personalBonusComponent;
+    }
+
+    public String getTrailerUrl() {
+        return trailerUrl;
+    }
+
+    public void setTrailerUrl(String trailerUrl) {
+        this.trailerUrl = trailerUrl;
+    }
+
+    public String getLanguageLabel() {
+        return languageLabel;
+    }
+
+    public void setLanguageLabel(String languageLabel) {
+        this.languageLabel = languageLabel;
+    }
+
+    public Long getAdvancingChallengeId() {
+        return advancingChallengeId;
+    }
+
+    public void setAdvancingChallengeId(Long advancingChallengeId) {
+        this.advancingChallengeId = advancingChallengeId;
+    }
+
+    public String getAdvancingChallengeTitle() {
+        return advancingChallengeTitle;
+    }
+
+    public void setAdvancingChallengeTitle(String advancingChallengeTitle) {
+        this.advancingChallengeTitle = advancingChallengeTitle;
+    }
+
+    public boolean isTmdbQualityUsed() {
+        return tmdbQualityUsed;
+    }
+
+    public void setTmdbQualityUsed(boolean tmdbQualityUsed) {
+        this.tmdbQualityUsed = tmdbQualityUsed;
     }
 
     public boolean isAvailableOnOwnedSubscription() {
