@@ -44,6 +44,7 @@ public class AdvisoryController {
                                     @RequestParam(required = false) String search,
                                     @RequestParam(defaultValue = "ALL") String mediaType,
                                     @RequestParam(required = false) String genre,
+                                    @RequestParam(required = false) String language,
                                     @RequestParam(defaultValue = "false") boolean familySafeOnly,
                                     @RequestParam(defaultValue = "false") boolean excludeAwkward,
                                     @RequestParam(defaultValue = "false") boolean excludeJumpScares,
@@ -62,6 +63,7 @@ public class AdvisoryController {
                 search,
                 mediaType,
                 genre,
+                language,
                 familySafeOnly,
                 excludeAwkward,
                 excludeJumpScares,
@@ -81,6 +83,7 @@ public class AdvisoryController {
         model.addAttribute("items", catalogPage.items());
         model.addAttribute("quickVerifyCandidates", catalogPage.quickVerifyCandidates());
         model.addAttribute("availableGenres", catalogPage.availableGenres());
+        model.addAttribute("availableLanguages", catalogPage.availableLanguages());
         return "advisory/index";
     }
 

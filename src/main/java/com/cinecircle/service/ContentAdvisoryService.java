@@ -10,7 +10,9 @@ import com.cinecircle.model.AdvisoryViewModels.AudiencePreset;
 import com.cinecircle.model.AdvisoryViewModels.BallotOutcome;
 import com.cinecircle.model.AdvisoryViewModels.BallotSubmission;
 import com.cinecircle.model.AdvisoryViewModels.CategoryTally;
+import com.cinecircle.model.AdvisoryViewModels.CertificationTier;
 import com.cinecircle.model.AdvisoryViewModels.FamilySafeCounts;
+import com.cinecircle.model.AdvisoryViewModels.LanguageOption;
 import com.cinecircle.model.AdvisoryViewModels.MediaAdvisorySummary;
 import com.cinecircle.model.AdvisoryViewModels.RawMediaAdvisoryRow;
 import com.cinecircle.model.AdvisoryViewModels.SafetyVerdict;
@@ -24,6 +26,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,6 +39,47 @@ public class ContentAdvisoryService {
 
     public static final int CATALOG_PAGE_SIZE = 25;
     public static final int QUICK_VERIFY_LIMIT = 4;
+
+    private static final Set<String> SAFE_CERTIFICATIONS = Set.of(
+            "G", "PG", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG", "U", "UA 7+", "U/A 7+"
+    );
+    private static final Set<String> MATURE_CERTIFICATIONS = Set.of(
+            "R", "NC-17", "TV-MA", "A", "18", "18+", "X"
+    );
+    private static final Set<String> UNRATED_CERTIFICATIONS = Set.of(
+            "NR", "NOT RATED", "UNRATED", "N/A"
+    );
+
+    public static final List<LanguageOption> LANGUAGE_OPTIONS = List.of(
+            new LanguageOption("bn", "Bangla"),
+            new LanguageOption("en", "English"),
+            new LanguageOption("hi", "Hindi"),
+            new LanguageOption("ja", "Japanese"),
+            new LanguageOption("ko", "Korean"),
+            new LanguageOption("fr", "French"),
+            new LanguageOption("es", "Spanish")
+    );
+
+    private static final Map<String, String> LANGUAGE_LABELS = Map.ofEntries(
+            Map.entry("bn", "Bangla"),
+            Map.entry("en", "English"),
+            Map.entry("hi", "Hindi"),
+            Map.entry("ja", "Japanese"),
+            Map.entry("ko", "Korean"),
+            Map.entry("fr", "French"),
+            Map.entry("es", "Spanish"),
+            Map.entry("de", "German"),
+            Map.entry("it", "Italian"),
+            Map.entry("zh", "Chinese"),
+            Map.entry("fa", "Persian"),
+            Map.entry("ar", "Arabic"),
+            Map.entry("tr", "Turkish"),
+            Map.entry("pt", "Portuguese"),
+            Map.entry("ta", "Tamil"),
+            Map.entry("te", "Telugu"),
+            Map.entry("ml", "Malayalam"),
+            Map.entry("ur", "Urdu")
+    );
 
     private final AdvisoryRepository advisoryRepository;
 
@@ -76,6 +120,65 @@ public class ContentAdvisoryService {
         return TriggerStatus.CLEAR;
     }
 
+    public static String normalizeOfficialCertification(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        if (UNRATED_CERTIFICATIONS.contains(upper)) {
+            return null;
+        }
+        return upper;
+    }
+
+    public static CertificationTier classifyCertification(String raw) {
+        String cert = normalizeOfficialCertification(raw);
+        if (cert == null) {
+            return CertificationTier.UNRATED;
+        }
+        if (SAFE_CERTIFICATIONS.contains(cert)) {
+            return CertificationTier.SAFE;
+        }
+        if (MATURE_CERTIFICATIONS.contains(cert)) {
+            return CertificationTier.MATURE;
+        }
+        return CertificationTier.TEEN;
+    }
+
+    /**
+     * Step 0 parity: certification-first baseline when a title has 0 community FAMILY_SAFE votes.
+     * Missing / NR / Not Rated falls back ONLY to Family genre (excluding Horror/Crime/Thriller/Anime, never Animation).
+     */
+    public static boolean deriveBaselineFamilySafe(String certification, String genre) {
+        String cert = normalizeOfficialCertification(certification);
+        if (cert != null) {
+            return SAFE_CERTIFICATIONS.contains(cert);
+        }
+        if (genre == null || genre.isBlank()) {
+            return false;
+        }
+        boolean hasFamily = false;
+        for (String token : genre.split(",")) {
+            String lower = token.trim().toLowerCase(Locale.ROOT);
+            if ("horror".equals(lower) || "crime".equals(lower)
+                    || "thriller".equals(lower) || "anime".equals(lower)) {
+                return false;
+            }
+            if ("family".equals(lower)) {
+                hasFamily = true;
+            }
+        }
+        return hasFamily;
+    }
+
+    public static String resolveLanguageLabel(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        String norm = code.trim().toLowerCase(Locale.ROOT);
+        return LANGUAGE_LABELS.getOrDefault(norm, norm.toUpperCase(Locale.ROOT));
+    }
+
     public static SafetyVerdict resolveVerdict(boolean isFamilySafe, CategoryTally familySafeTally) {
         if (familySafeTally.totalVotes() > 0) {
             if (isFamilySafe) {
@@ -102,10 +205,33 @@ public class ContentAdvisoryService {
                                                   boolean onlyOwnedPlans,
                                                   String rawSortBy,
                                                   int page) {
+        return resolveFilterState(
+                rawPreset, customFilters, rawScope, rawSearch, rawMediaType, rawGenre, null,
+                familySafeOnly, excludeAwkward, excludeJumpScares, excludeViolence,
+                strictClearOnly, onlyOwnedPlans, rawSortBy, page
+        );
+    }
+
+    public AdvisoryFilterState resolveFilterState(String rawPreset,
+                                                  boolean customFilters,
+                                                  String rawScope,
+                                                  String rawSearch,
+                                                  String rawMediaType,
+                                                  String rawGenre,
+                                                  String rawLanguage,
+                                                  boolean familySafeOnly,
+                                                  boolean excludeAwkward,
+                                                  boolean excludeJumpScares,
+                                                  boolean excludeViolence,
+                                                  boolean strictClearOnly,
+                                                  boolean onlyOwnedPlans,
+                                                  String rawSortBy,
+                                                  int page) {
         String scope = normalizeScope(rawScope);
         String search = rawSearch != null ? rawSearch.trim() : "";
         String mediaType = normalizeMediaType(rawMediaType);
         String genre = rawGenre != null ? rawGenre.trim() : "";
+        String language = normalizeLanguage(rawLanguage);
         String sortBy = normalizeSort(rawSortBy);
 
         AudiencePreset preset;
@@ -163,6 +289,7 @@ public class ContentAdvisoryService {
                 search,
                 mediaType,
                 genre,
+                language,
                 effFamilySafe,
                 effNoAwkward,
                 effNoScares,
@@ -222,6 +349,7 @@ public class ContentAdvisoryService {
                 filters.search(),
                 filters.mediaType(),
                 filters.genre(),
+                filters.language(),
                 filters.familySafeOnly(),
                 filters.excludeAwkward(),
                 filters.excludeJumpScares(),
@@ -236,6 +364,7 @@ public class ContentAdvisoryService {
                 pageItems,
                 quickVerify,
                 genres,
+                LANGUAGE_OPTIONS,
                 stats,
                 clampedFilters,
                 totalFiltered,
@@ -314,8 +443,10 @@ public class ContentAdvisoryService {
 
         boolean familySafeAfter = familySafeBefore;
         if (familySafeTouched) {
-            // Resets to false when totalVotes == 0 so removed votes cannot leave a stale TRUE badge.
-            familySafeAfter = isStrictMajoritySafe(safeVotes, totalVotes);
+            // Reverts to certification-first baseline when 0 votes remain so Step 0 / F03 / F15 stay aligned.
+            familySafeAfter = totalVotes == 0
+                    ? deriveBaselineFamilySafe(existing.certification(), existing.genre())
+                    : isStrictMajoritySafe(safeVotes, totalVotes);
             advisoryRepository.updateMediaFamilySafeFlag(mediaId, familySafeAfter);
         }
 
@@ -343,7 +474,11 @@ public class ContentAdvisoryService {
 
         if (outcome.familySafeTouched()) {
             if (outcome.totalVotes() == 0) {
-                msg.append("All Family-Safe votes were cleared; Family-Safe badge reset to unverified.");
+                if (outcome.familySafeAfter()) {
+                    msg.append("All Family-Safe votes were cleared; title reverted to its official certification / Family baseline.");
+                } else {
+                    msg.append("All Family-Safe votes were cleared; Family-Safe badge reset to unverified.");
+                }
             } else if (outcome.familySafeAfter() && !outcome.familySafeBefore()) {
                 msg.append("Family-Safe consensus reached ")
                         .append(outcome.safePercent()).append("% (")
@@ -442,7 +577,15 @@ public class ContentAdvisoryService {
                 && ("SERIES".equalsIgnoreCase(row.mediaType().trim())
                 || "TV".equalsIgnoreCase(row.mediaType().trim()));
 
-        SafetyVerdict verdict = resolveVerdict(row.familySafe(), familySafeTally);
+        String officialCert = normalizeOfficialCertification(row.certification());
+        CertificationTier certTier = classifyCertification(row.certification());
+        String normalizedLang = normalizeLanguage(row.originalLanguage());
+        String langLabel = resolveLanguageLabel(normalizedLang);
+
+        boolean effectiveFamilySafe = familySafeTally.totalVotes() > 0
+                ? row.familySafe()
+                : deriveBaselineFamilySafe(row.certification(), row.genre());
+        SafetyVerdict verdict = resolveVerdict(effectiveFamilySafe, familySafeTally);
         boolean streamable = row.ownedPlatforms() != null && !row.ownedPlatforms().isBlank();
 
         return new MediaAdvisorySummary(
@@ -457,7 +600,7 @@ public class ContentAdvisoryService {
                 AdvisoryViewModels.parseVibeTags(row.vibeTags()),
                 AdvisoryViewModels.resolvePosterUrl(row.posterPath()),
                 row.overview(),
-                row.familySafe(),
+                effectiveFamilySafe,
                 verdict,
                 familySafeTally,
                 awkwardTally,
@@ -469,7 +612,11 @@ public class ContentAdvisoryService {
                 row.inWatchlist(),
                 row.watchedByUser(),
                 streamable,
-                streamable ? row.ownedPlatforms() : ""
+                streamable ? row.ownedPlatforms() : "",
+                officialCert,
+                certTier,
+                normalizedLang,
+                langLabel
         );
     }
 
@@ -487,6 +634,7 @@ public class ContentAdvisoryService {
         int votesNeeded = calculateVotesNeededForSafe(fs.safeVotes(), fs.totalVotes());
         boolean hasVotes = fs.totalVotes() > 0;
 
+        boolean baselineSafe = deriveBaselineFamilySafe(summary.officialCertification(), summary.genre());
         String headline;
         String subtext;
         if (hasVotes && summary.familySafe()) {
@@ -499,12 +647,20 @@ public class ContentAdvisoryService {
             headline = fs.safePercent() + "% voted Family-Safe (" + fs.safeVotes() + " of " + fs.totalVotes() + ")";
             subtext = "Needs strictly >75% Safe votes to unlock the Family-Safe badge ("
                     + votesNeeded + " more Safe " + (votesNeeded == 1 ? "vote" : "votes") + " needed).";
+        } else if (summary.familySafe() && summary.hasOfficialCertification()) {
+            headline = "Official Rating: " + summary.officialCertification() + " — No community votes yet";
+            subtext = "Auto-marked Family-Safe from its " + summary.officialCertification()
+                    + " certification. Cast the first Circle vote to verify or override it.";
         } else if (summary.familySafe()) {
-            headline = "TMDB Estimate — No community votes yet";
-            subtext = "Currently marked Family-Safe from TMDB metadata. Cast the first vote to verify or correct it.";
+            headline = "Family Genre Estimate — No community votes yet";
+            subtext = "Unrated title marked Family-Safe from its Family genre. Cast the first Circle vote to verify or correct it.";
+        } else if (summary.hasOfficialCertification()) {
+            headline = "Official Rating: " + summary.officialCertification() + " — Unverified by Circle";
+            subtext = "Rated " + summary.officialCertification()
+                    + " (not auto-marked Family-Safe). Cast the first Family-Safe vote below; strictly >75% Safe unlocks the Family-Safe badge.";
         } else {
-            headline = "Unverified — No community votes yet";
-            subtext = "Cast the first Family-Safe vote below; strictly >75% Safe unlocks the Family-Safe badge.";
+            headline = "Unrated — No community votes yet";
+            subtext = "No official age rating on file. Cast the first Family-Safe vote below; strictly >75% Safe unlocks the Family-Safe badge.";
         }
 
         boolean consistencyHint = Boolean.TRUE.equals(fs.userVote())
@@ -518,7 +674,8 @@ public class ContentAdvisoryService {
                 hasVotes,
                 headline,
                 subtext,
-                consistencyHint
+                consistencyHint,
+                baselineSafe
         );
     }
 
@@ -606,11 +763,21 @@ public class ContentAdvisoryService {
         if (!f.genre().isEmpty() && !containsGenre(item.genre(), f.genre())) {
             return false;
         }
+        if (!f.language().isEmpty()
+                && (item.originalLanguage() == null || !item.originalLanguage().equalsIgnoreCase(f.language()))) {
+            return false;
+        }
         if (!f.search().isEmpty()) {
             String q = f.search().toLowerCase(Locale.ROOT);
             boolean matchTitle = item.title() != null && item.title().toLowerCase(Locale.ROOT).contains(q);
             boolean matchGenre = item.genre() != null && item.genre().toLowerCase(Locale.ROOT).contains(q);
-            if (!matchTitle && !matchGenre) {
+            boolean matchCert = item.officialCertification() != null
+                    && item.officialCertification().toLowerCase(Locale.ROOT).contains(q);
+            boolean matchLangCode = item.originalLanguage() != null
+                    && item.originalLanguage().toLowerCase(Locale.ROOT).equals(q);
+            boolean matchLangLabel = item.languageLabel() != null
+                    && item.languageLabel().toLowerCase(Locale.ROOT).contains(q);
+            if (!matchTitle && !matchGenre && !matchCert && !matchLangCode && !matchLangLabel) {
                 return false;
             }
         }
@@ -702,6 +869,13 @@ public class ContentAdvisoryService {
         if ("MOVIE".equals(upper)) return "MOVIE";
         if ("SERIES".equals(upper) || "TV".equals(upper)) return "SERIES";
         return "ALL";
+    }
+
+    private static String normalizeLanguage(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        return raw.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String normalizeSort(String raw) {

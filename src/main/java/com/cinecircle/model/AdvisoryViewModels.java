@@ -131,6 +131,32 @@ public final class AdvisoryViewModels {
         }
     }
 
+    public enum CertificationTier {
+        SAFE("Family-Safe Rating", "is-cert-safe"),
+        TEEN("Parental Guidance", "is-cert-teen"),
+        MATURE("Mature Rating", "is-cert-mature"),
+        UNRATED("Unrated", "is-cert-unrated");
+
+        private final String label;
+        private final String toneClass;
+
+        CertificationTier(String label, String toneClass) {
+            this.label = label;
+            this.toneClass = toneClass;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String toneClass() {
+            return toneClass;
+        }
+    }
+
+    public record LanguageOption(String code, String label) {
+    }
+
     public enum SafetyVerdict {
         VERIFIED_SAFE("Verified Family-Safe", "is-safe", 1),
         TMDB_BASELINE_SAFE("TMDB Estimate", "is-estimate", 2),
@@ -227,8 +253,47 @@ public final class AdvisoryViewModels {
             Boolean userViolenceVote,
             boolean inWatchlist,
             boolean watchedByUser,
-            String ownedPlatforms
+            String ownedPlatforms,
+            String certification,
+            String originalLanguage
     ) {
+        public RawMediaAdvisoryRow(Long mediaId,
+                                   String title,
+                                   String mediaType,
+                                   String genre,
+                                   String country,
+                                   Integer releaseYear,
+                                   int runtimeMinutes,
+                                   String vibeTags,
+                                   String posterPath,
+                                   String overview,
+                                   boolean familySafe,
+                                   int familySafeYes,
+                                   int familySafeNo,
+                                   int awkwardClear,
+                                   int awkwardWarn,
+                                   int jumpScaresClear,
+                                   int jumpScaresWarn,
+                                   int violenceClear,
+                                   int violenceWarn,
+                                   int totalVoterCount,
+                                   int verifiedWatcherVoterCount,
+                                   Boolean userFamilySafeVote,
+                                   Boolean userAwkwardVote,
+                                   Boolean userJumpScaresVote,
+                                   Boolean userViolenceVote,
+                                   boolean inWatchlist,
+                                   boolean watchedByUser,
+                                   String ownedPlatforms) {
+            this(
+                    mediaId, title, mediaType, genre, country, releaseYear, runtimeMinutes,
+                    vibeTags, posterPath, overview, familySafe, familySafeYes, familySafeNo,
+                    awkwardClear, awkwardWarn, jumpScaresClear, jumpScaresWarn,
+                    violenceClear, violenceWarn, totalVoterCount, verifiedWatcherVoterCount,
+                    userFamilySafeVote, userAwkwardVote, userJumpScaresVote, userViolenceVote,
+                    inWatchlist, watchedByUser, ownedPlatforms, null, null
+            );
+        }
     }
 
     public record FamilySafeCounts(int safeVotes, int totalVotes) {
@@ -277,8 +342,16 @@ public final class AdvisoryViewModels {
             boolean inWatchlist,
             boolean watchedByUser,
             boolean streamableOnOwnedPlan,
-            String ownedPlatformsLabel
+            String ownedPlatformsLabel,
+            String officialCertification,
+            CertificationTier certificationTier,
+            String originalLanguage,
+            String languageLabel
     ) {
+        public boolean hasOfficialCertification() {
+            return officialCertification != null && !officialCertification.isBlank();
+        }
+
         public String advisoryDetailUrl() {
             return "/advisories/media/" + mediaId;
         }
@@ -325,6 +398,7 @@ public final class AdvisoryViewModels {
             String search,
             String mediaType,
             String genre,
+            String language,
             boolean familySafeOnly,
             boolean excludeAwkward,
             boolean excludeJumpScares,
@@ -344,6 +418,7 @@ public final class AdvisoryViewModels {
                     || (search != null && !search.isBlank())
                     || (mediaType != null && !mediaType.isBlank() && !"ALL".equals(mediaType))
                     || (genre != null && !genre.isBlank())
+                    || (language != null && !language.isBlank())
                     || familySafeOnly
                     || hasAnyTriggerFilter()
                     || strictClearOnly
@@ -355,6 +430,7 @@ public final class AdvisoryViewModels {
             List<MediaAdvisorySummary> items,
             List<MediaAdvisorySummary> quickVerifyCandidates,
             List<String> availableGenres,
+            List<LanguageOption> availableLanguages,
             AdvisoryHubStats stats,
             AdvisoryFilterState filters,
             int totalFilteredCount,
@@ -374,7 +450,8 @@ public final class AdvisoryViewModels {
             boolean hasCommunityFamilySafeVotes,
             String thresholdHeadline,
             String thresholdSubtext,
-            boolean showConsistencyHint
+            boolean showConsistencyHint,
+            boolean baselineFamilySafe
     ) {
     }
 

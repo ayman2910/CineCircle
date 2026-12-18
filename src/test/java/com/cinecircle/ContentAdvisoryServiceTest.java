@@ -7,6 +7,7 @@ import com.cinecircle.model.AdvisoryViewModels.AdvisoryFilterState;
 import com.cinecircle.model.AdvisoryViewModels.AudiencePreset;
 import com.cinecircle.model.AdvisoryViewModels.BallotOutcome;
 import com.cinecircle.model.AdvisoryViewModels.BallotSubmission;
+import com.cinecircle.model.AdvisoryViewModels.CertificationTier;
 import com.cinecircle.model.AdvisoryViewModels.FamilySafeCounts;
 import com.cinecircle.model.AdvisoryViewModels.RawMediaAdvisoryRow;
 import com.cinecircle.model.AdvisoryViewModels.SafetyVerdict;
@@ -77,15 +78,15 @@ class ContentAdvisoryServiceTest {
         AdvisoryRepository repo = mock(AdvisoryRepository.class);
         List<RawMediaAdvisoryRow> rows = List.of(
                 // Community verified safe, all triggers clear, on Netflix + Watchlist
-                row(1L, "Piku", "MOVIE", "Comedy", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, true, true, "Netflix"),
-                // TMDB Estimate safe (unvoted), on Watchlist
-                row(2L, "ZNMD", "MOVIE", "Drama", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, false, null),
-                // Safe overall, mild jump scares (1/4 = 25%), clear awkward/violence
-                row(3L, "Searching", "MOVIE", "Thriller", true, 4, 0, 4, 0, 3, 1, 4, 0, 4, false, true, "Netflix"),
+                row(1L, "Piku", "MOVIE", "Comedy", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, true, true, "Netflix", "PG", "hi"),
+                // Official PG baseline safe (unvoted), on Watchlist
+                row(2L, "ZNMD", "MOVIE", "Drama", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, false, null, "PG", "hi"),
+                // Safe overall (community verified), mild jump scares (1/4 = 25%), clear awkward/violence
+                row(3L, "Searching", "MOVIE", "Thriller", true, 4, 0, 4, 0, 3, 1, 4, 0, 4, false, true, "Netflix", "PG-13", "en"),
                 // Not family-safe, flagged awkward scenes (4/4)
-                row(4L, "We're the Millers", "MOVIE", "Comedy", false, 0, 4, 0, 4, 2, 0, 2, 0, 4, true, false, "Netflix"),
+                row(4L, "We're the Millers", "MOVIE", "Comedy", false, 0, 4, 0, 4, 2, 0, 2, 0, 4, true, false, "Netflix", "R", "en"),
                 // Not family-safe, flagged violence (4/4), series
-                row(5L, "Jujutsu Kaisen", "SERIES", "Anime", false, 1, 3, 2, 0, 0, 0, 0, 4, 4, false, false, "Netflix")
+                row(5L, "Jujutsu Kaisen", "SERIES", "Anime", false, 1, 3, 2, 0, 0, 0, 0, 4, 4, false, false, "Netflix", "TV-MA", "ja")
         );
         when(repo.findAllMediaAdvisorySnapshots(2L)).thenReturn(rows);
 
@@ -288,11 +289,11 @@ class ContentAdvisoryServiceTest {
         engine.addTemplateResolver(resolver);
 
         AdvisoryRepository repo = mock(AdvisoryRepository.class);
-        RawMediaAdvisoryRow piku = row(3L, "Piku", "MOVIE", "Comedy", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, true, true, "Netflix");
+        RawMediaAdvisoryRow piku = row(3L, "Piku", "MOVIE", "Comedy", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, true, true, "Netflix", "PG", "hi");
         RawMediaAdvisoryRow drishyam = new RawMediaAdvisoryRow(
                 4L, "Drishyam", "MOVIE", "Thriller", "India", 2015, 163, "Smart Plot", "/p.jpg", "Overview",
                 false, 3, 1, 2, 0, 1, 0, 1, 0, 4, 2,
-                Boolean.FALSE, Boolean.TRUE, null, null, false, true, "Netflix"
+                Boolean.FALSE, Boolean.TRUE, null, null, false, true, "Netflix", "PG-13", "hi"
         );
         when(repo.findAllMediaAdvisorySnapshots(2L)).thenReturn(List.of(piku, drishyam));
         when(repo.findMediaAdvisorySnapshotById(4L, 2L)).thenReturn(Optional.of(drishyam));
@@ -321,10 +322,15 @@ class ContentAdvisoryServiceTest {
         indexCtx.setVariable("items", catalogPage.items());
         indexCtx.setVariable("quickVerifyCandidates", catalogPage.quickVerifyCandidates());
         indexCtx.setVariable("availableGenres", catalogPage.availableGenres());
+        indexCtx.setVariable("availableLanguages", catalogPage.availableLanguages());
         String indexHtml = engine.process("advisory/index", indexCtx);
         assertTrue(indexHtml.contains("Living-Room &amp; Trigger-Safety Guide"));
         assertTrue(indexHtml.contains("With Parents"));
         assertTrue(indexHtml.contains("Piku"));
+        assertTrue(indexHtml.contains("Bangla"));
+        assertTrue(indexHtml.contains("Hindi"));
+        assertTrue(indexHtml.contains("is-cert-safe"));
+        assertTrue(indexHtml.contains("PG-13"));
 
         WebContext detailCtx = new WebContext(exchange, Locale.US);
         detailCtx.setVariable("currentUser", user);
@@ -334,6 +340,148 @@ class ContentAdvisoryServiceTest {
         assertTrue(detailHtml.contains("Drishyam"));
         assertTrue(detailHtml.contains("Your Content Advisory Scorecard"));
         assertTrue(detailHtml.contains("1 more Safe vote needed"));
+        assertTrue(detailHtml.contains("Rated PG-13"));
+        assertTrue(detailHtml.contains("Official: PG-13"));
+    }
+
+    @Test
+    void certificationClassificationAndStep0BaselineParity() {
+        assertEquals(CertificationTier.SAFE, ContentAdvisoryService.classifyCertification("G"));
+        assertEquals(CertificationTier.SAFE, ContentAdvisoryService.classifyCertification("PG"));
+        assertEquals(CertificationTier.SAFE, ContentAdvisoryService.classifyCertification("TV-PG"));
+        assertEquals(CertificationTier.SAFE, ContentAdvisoryService.classifyCertification("U"));
+        assertEquals(CertificationTier.SAFE, ContentAdvisoryService.classifyCertification("UA 7+"));
+        assertEquals(CertificationTier.TEEN, ContentAdvisoryService.classifyCertification("PG-13"));
+        assertEquals(CertificationTier.TEEN, ContentAdvisoryService.classifyCertification("TV-14"));
+        assertEquals(CertificationTier.TEEN, ContentAdvisoryService.classifyCertification("12A"));
+        assertEquals(CertificationTier.MATURE, ContentAdvisoryService.classifyCertification("R"));
+        assertEquals(CertificationTier.MATURE, ContentAdvisoryService.classifyCertification("TV-MA"));
+        assertEquals(CertificationTier.MATURE, ContentAdvisoryService.classifyCertification("NC-17"));
+        assertEquals(CertificationTier.MATURE, ContentAdvisoryService.classifyCertification("18"));
+        assertEquals(CertificationTier.UNRATED, ContentAdvisoryService.classifyCertification(null));
+        assertEquals(CertificationTier.UNRATED, ContentAdvisoryService.classifyCertification("NR"));
+        assertEquals(CertificationTier.UNRATED, ContentAdvisoryService.classifyCertification("Not Rated"));
+        assertEquals(CertificationTier.UNRATED, ContentAdvisoryService.classifyCertification("Unrated"));
+
+        // Certification-first baseline parity with Step 0
+        assertTrue(ContentAdvisoryService.deriveBaselineFamilySafe("PG", "Animation, Adventure"));
+        assertTrue(ContentAdvisoryService.deriveBaselineFamilySafe("TV-PG", "Comedy"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("TV-MA", "Animation, Family"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("R", "Family, Comedy"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("PG-13", "Family"));
+
+        // Missing / NR / Not Rated falls back ONLY to Family genre (never raw Animation, excluding Horror/Crime/Thriller/Anime)
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe(null, "Animation, Fantasy"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("NR", "Animation, Action"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("Not Rated", "Drama"));
+        assertTrue(ContentAdvisoryService.deriveBaselineFamilySafe(null, "Family, Drama"));
+        assertTrue(ContentAdvisoryService.deriveBaselineFamilySafe("NR", "Comedy, Family"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe(null, "Family, Anime"));
+        assertFalse(ContentAdvisoryService.deriveBaselineFamilySafe("NR", "Family, Horror"));
+    }
+
+    @Test
+    void unvotedMatureOrUnratedAnimationStayUnverifiedAndCommunityOverridesBaseline() {
+        AdvisoryRepository repo = mock(AdvisoryRepository.class);
+        List<RawMediaAdvisoryRow> rows = List.of(
+                // Unvoted TV-MA anime with stale DB flag=true must still evaluate UNVERIFIED & not family-safe
+                row(10L, "Chainsaw Man", "SERIES", "Anime, Action", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, null, "TV-MA", "ja"),
+                // Unvoted NR raw Animation with stale DB flag=true must evaluate UNVERIFIED
+                row(11L, "Indie Anim", "MOVIE", "Animation, Fantasy", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, null, "NR", "ja"),
+                // Unvoted unrated Family drama falls back to TMDB_BASELINE_SAFE
+                row(12L, "Monpura Family", "MOVIE", "Family, Drama", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, null, "Not Rated", "bn"),
+                // Community >75% vote overrides PG-13 to VERIFIED_SAFE
+                row(13L, "Knives Out", "MOVIE", "Mystery", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, false, false, null, "PG-13", "en")
+        );
+        when(repo.findAllMediaAdvisorySnapshots(2L)).thenReturn(rows);
+
+        ContentAdvisoryService service = new ContentAdvisoryService(repo);
+        AdvisoryFilterState all = service.resolveFilterState(
+                "all", false, "all", null, "ALL", null, null,
+                false, false, false, false, false, false, "title", 1
+        );
+        AdvisoryCatalogPage allPage = service.getAdvisoryHubPage(2L, all);
+        var byTitle = allPage.items().stream().collect(java.util.stream.Collectors.toMap(i -> i.title(), i -> i));
+
+        assertEquals(SafetyVerdict.UNVERIFIED, byTitle.get("Chainsaw Man").verdict());
+        assertFalse(byTitle.get("Chainsaw Man").familySafe());
+        assertEquals(CertificationTier.MATURE, byTitle.get("Chainsaw Man").certificationTier());
+
+        assertEquals(SafetyVerdict.UNVERIFIED, byTitle.get("Indie Anim").verdict());
+        assertFalse(byTitle.get("Indie Anim").familySafe());
+        assertNull(byTitle.get("Indie Anim").officialCertification());
+
+        assertEquals(SafetyVerdict.TMDB_BASELINE_SAFE, byTitle.get("Monpura Family").verdict());
+        assertTrue(byTitle.get("Monpura Family").familySafe());
+
+        assertEquals(SafetyVerdict.VERIFIED_SAFE, byTitle.get("Knives Out").verdict());
+        assertTrue(byTitle.get("Knives Out").familySafe());
+
+        // With Parents includes Knives Out & Monpura Family, excludes Chainsaw Man & Indie Anim
+        AdvisoryFilterState parents = service.resolveFilterState(
+                "parents", false, "all", null, "ALL", null, null,
+                false, false, false, false, false, false, null, 1
+        );
+        AdvisoryCatalogPage parentsPage = service.getAdvisoryHubPage(2L, parents);
+        assertEquals(List.of("Knives Out", "Monpura Family"),
+                parentsPage.items().stream().map(i -> i.title()).toList());
+
+        // Clearing the final FAMILY_SAFE vote on a G-rated film restores its certification baseline (true)
+        AdvisoryRepository repoG = mock(AdvisoryRepository.class);
+        RawMediaAdvisoryRow gFilm = new RawMediaAdvisoryRow(
+                20L, "Toy Story", "MOVIE", "Animation, Family", "USA", 1995, 81, "Feel-Good", "/ts.jpg", "Overview",
+                true, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+                Boolean.TRUE, null, null, null, false, true, "Disney+", "G", "en"
+        );
+        when(repoG.findMediaAdvisorySnapshotById(20L, 2L)).thenReturn(Optional.of(gFilm));
+        when(repoG.findFamilySafeCounts(20L)).thenReturn(new FamilySafeCounts(0, 0));
+
+        ContentAdvisoryService serviceG = new ContentAdvisoryService(repoG);
+        BallotOutcome clearedG = serviceG.submitBallot(
+                2L, 20L, new BallotSubmission("CLEAR", "KEEP", "KEEP", "KEEP")
+        ).orElseThrow();
+        verify(repoG).updateMediaFamilySafeFlag(20L, true);
+        assertTrue(clearedG.familySafeAfter());
+        assertTrue(serviceG.buildFlashMessage(clearedG).contains("reverted to its official certification"));
+    }
+
+    @Test
+    void languageFilterCombinesWithPresetsScopesSearchAndPagination() {
+        AdvisoryRepository repo = mock(AdvisoryRepository.class);
+        List<RawMediaAdvisoryRow> rows = List.of(
+                row(1L, "Hawa", "MOVIE", "Drama", false, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, null, "NR", "bn"),
+                row(2L, "Utshob", "MOVIE", "Family, Comedy", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, false, "Chorki", "U", "bn"),
+                row(3L, "Piku", "MOVIE", "Comedy, Drama", true, 4, 0, 3, 0, 3, 0, 3, 0, 4, true, true, "Netflix", "PG", "hi"),
+                row(4L, "Inside Out", "MOVIE", "Animation, Family", true, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, "Disney+", "PG", "en")
+        );
+        when(repo.findAllMediaAdvisorySnapshots(2L)).thenReturn(rows);
+
+        ContentAdvisoryService service = new ContentAdvisoryService(repo);
+
+        // Language = bn + All Titles
+        AdvisoryFilterState bnAll = service.resolveFilterState(
+                "all", false, "all", null, "ALL", null, "bn",
+                false, false, false, false, false, false, "title", 1
+        );
+        assertTrue(bnAll.hasActiveFilters());
+        AdvisoryCatalogPage bnAllPage = service.getAdvisoryHubPage(2L, bnAll);
+        assertEquals(List.of("Hawa", "Utshob"), bnAllPage.items().stream().map(i -> i.title()).toList());
+        assertEquals("Bangla", bnAllPage.items().get(0).languageLabel());
+
+        // Language = bn + With Parents -> only Utshob (U-rated) passes
+        AdvisoryFilterState bnParents = service.resolveFilterState(
+                "parents", false, "all", null, "ALL", null, "bn",
+                false, false, false, false, false, false, null, 1
+        );
+        AdvisoryCatalogPage bnParentsPage = service.getAdvisoryHubPage(2L, bnParents);
+        assertEquals(List.of("Utshob"), bnParentsPage.items().stream().map(i -> i.title()).toList());
+
+        // Search by language label ("Hindi") or certification ("PG")
+        AdvisoryFilterState searchHindi = service.resolveFilterState(
+                "all", true, "all", "Hindi", "ALL", null, null,
+                false, false, false, false, false, false, null, 1
+        );
+        assertEquals(List.of("Piku"), service.getAdvisoryHubPage(2L, searchHindi).items().stream().map(i -> i.title()).toList());
     }
 
     private static RawMediaAdvisoryRow row(Long id,
@@ -353,10 +501,34 @@ class ContentAdvisoryServiceTest {
                                            boolean inWatchlist,
                                            boolean watched,
                                            String ownedPlatforms) {
+        return row(id, title, type, genre, isFamilySafe, fsYes, fsNo, awkClear, awkWarn,
+                scClear, scWarn, vioClear, vioWarn, totalVoters, inWatchlist, watched, ownedPlatforms, null, null);
+    }
+
+    private static RawMediaAdvisoryRow row(Long id,
+                                           String title,
+                                           String type,
+                                           String genre,
+                                           boolean isFamilySafe,
+                                           int fsYes,
+                                           int fsNo,
+                                           int awkClear,
+                                           int awkWarn,
+                                           int scClear,
+                                           int scWarn,
+                                           int vioClear,
+                                           int vioWarn,
+                                           int totalVoters,
+                                           boolean inWatchlist,
+                                           boolean watched,
+                                           String ownedPlatforms,
+                                           String certification,
+                                           String originalLanguage) {
         return new RawMediaAdvisoryRow(
                 id, title, type, genre, "USA", 2020, 110, "Feel-Good", "/poster.jpg", "Overview",
                 isFamilySafe, fsYes, fsNo, awkClear, awkWarn, scClear, scWarn, vioClear, vioWarn,
-                totalVoters, 0, null, null, null, null, inWatchlist, watched, ownedPlatforms
+                totalVoters, 0, null, null, null, null, inWatchlist, watched, ownedPlatforms,
+                certification, originalLanguage
         );
     }
 }
