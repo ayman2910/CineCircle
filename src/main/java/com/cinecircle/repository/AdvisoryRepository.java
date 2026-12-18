@@ -76,6 +76,7 @@ public class AdvisoryRepository {
                 + ") "
                 + "SELECT m.id AS media_id, m.title, m.media_type, m.genre, m.country, "
                 + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                + "    m.certification, m.original_language, "
                 + "    COALESCE(va.family_safe_yes, 0) AS family_safe_yes, "
                 + "    COALESCE(va.family_safe_no, 0) AS family_safe_no, "
                 + "    COALESCE(va.awkward_clear, 0) AS awkward_clear, "
@@ -156,6 +157,7 @@ public class AdvisoryRepository {
                 + ") "
                 + "SELECT m.id AS media_id, m.title, m.media_type, m.genre, m.country, "
                 + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                + "    m.certification, m.original_language, "
                 + "    COALESCE(va.family_safe_yes, 0) AS family_safe_yes, "
                 + "    COALESCE(va.family_safe_no, 0) AS family_safe_no, "
                 + "    COALESCE(va.awkward_clear, 0) AS awkward_clear, "
@@ -256,7 +258,9 @@ public class AdvisoryRepository {
                 mapNullableVote(rs, "u_violence"),
                 rs.getBoolean("in_watchlist"),
                 rs.getBoolean("watched_by_user"),
-                rs.getString("owned_platforms")
+                rs.getString("owned_platforms"),
+                rs.getString("certification"),
+                rs.getString("original_language")
         );
     }
 

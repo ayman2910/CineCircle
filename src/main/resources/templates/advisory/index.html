@@ -21,7 +21,7 @@
                     Pick who you're watching with, filter out awkward scenes, jump scares, or gore, and help verify titles for your circle.
                 </p>
                 <div class="f15-header-actions">
-                    <a th:href="@{/tonights-pick(familySafe=true)}" class="cc-btn cc-btn-primary cc-btn-sm">
+                    <a th:href="@{/tonights-pick(familySafe=true, language=${#strings.isEmpty(filters.language()) ? null : filters.language()})}" class="cc-btn cc-btn-primary cc-btn-sm">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                             <polyline points="9 12 11 14 15 10"></polyline>
@@ -60,20 +60,20 @@
             <div class="f15-preset-top">
                 <h2 id="f15-room-heading" class="cc-section-title">Who are you watching with?</h2>
                 <nav class="f15-scope-tabs" aria-label="Catalog scope">
-                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='all', onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='all', language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                        class="f15-scope-tab"
                        th:classappend="${filters.scope() == 'all'} ? ' is-active' : ''">
                         <span>All Catalog</span>
                         <span class="f15-tab-count cc-mono" th:text="${stats.totalCatalogTitles()}">0</span>
                     </a>
-                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='watchlist', onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='watchlist', language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                        class="f15-scope-tab"
                        th:classappend="${filters.scope() == 'watchlist'} ? ' is-active' : ''">
                         <span>My Watchlist Check</span>
                         <span class="f15-tab-count cc-mono"
                               th:text="${stats.watchlistSafeCount()} + '/' + ${stats.watchlistTotalCount()}">0/0</span>
                     </a>
-                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='watched', onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                    <a th:href="@{/advisories(preset=${filters.preset().code()}, scope='watched', language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                        class="f15-scope-tab"
                        th:classappend="${filters.scope() == 'watched'} ? ' is-active' : ''">
                         <span>Watched by Me</span>
@@ -85,7 +85,7 @@
             </div>
 
             <div class="f15-preset-grid" role="navigation" aria-label="Audience safety presets">
-                <a th:href="@{/advisories(preset='all', scope=${filters.scope()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                <a th:href="@{/advisories(preset='all', scope=${filters.scope()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                    class="f15-preset-card"
                    th:classappend="${filters.preset().code() == 'all'} ? ' is-active' : ''">
                     <span class="f15-preset-icon" aria-hidden="true">
@@ -102,7 +102,7 @@
                     </span>
                 </a>
 
-                <a th:href="@{/advisories(preset='parents', scope=${filters.scope()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                <a th:href="@{/advisories(preset='parents', scope=${filters.scope()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                    class="f15-preset-card"
                    th:classappend="${filters.preset().code() == 'parents'} ? ' is-active' : ''">
                     <span class="f15-preset-icon" aria-hidden="true">
@@ -119,7 +119,7 @@
                     </span>
                 </a>
 
-                <a th:href="@{/advisories(preset='kids', scope=${filters.scope()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                <a th:href="@{/advisories(preset='kids', scope=${filters.scope()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                    class="f15-preset-card"
                    th:classappend="${filters.preset().code() == 'kids'} ? ' is-active' : ''">
                     <span class="f15-preset-icon" aria-hidden="true">
@@ -134,7 +134,7 @@
                     </span>
                 </a>
 
-                <a th:href="@{/advisories(preset='late-night', scope=${filters.scope()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                <a th:href="@{/advisories(preset='late-night', scope=${filters.scope()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                    class="f15-preset-card"
                    th:classappend="${filters.preset().code() == 'late-night'} ? ' is-active' : ''">
                     <span class="f15-preset-icon" aria-hidden="true">
@@ -148,7 +148,7 @@
                     </span>
                 </a>
 
-                <a th:href="@{/advisories(preset='needs-votes', scope=${filters.scope()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                <a th:href="@{/advisories(preset='needs-votes', scope=${filters.scope()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                    class="f15-preset-card"
                    th:classappend="${filters.preset().code() == 'needs-votes'} ? ' is-active' : ''">
                     <span class="f15-preset-icon" aria-hidden="true">
@@ -162,6 +162,20 @@
                         <span>Unverified &amp; early-verdict titles</span>
                     </span>
                 </a>
+            </div>
+
+            <div class="f15-lang-strip" role="navigation" aria-label="Filter by language for family movie night">
+                <span class="f15-lang-label">Language</span>
+                <div class="f15-lang-pills">
+                    <a th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType() != 'ALL' ? filters.mediaType() : null}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, familySafeOnly=${filters.familySafeOnly() ? true : null}, excludeAwkward=${filters.excludeAwkward() ? true : null}, excludeJumpScares=${filters.excludeJumpScares() ? true : null}, excludeViolence=${filters.excludeViolence() ? true : null}, strictClearOnly=${filters.strictClearOnly() ? true : null}, onlyOwnedPlans=${filters.onlyOwnedPlans() ? true : null}, sortBy=${filters.sortBy() != 'safest_first' ? filters.sortBy() : null})}"
+                       class="f15-lang-pill"
+                       th:classappend="${#strings.isEmpty(filters.language())} ? ' is-active' : ''">All</a>
+                    <a th:each="lang : ${availableLanguages}"
+                       th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType() != 'ALL' ? filters.mediaType() : null}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, language=${lang.code()}, familySafeOnly=${filters.familySafeOnly() ? true : null}, excludeAwkward=${filters.excludeAwkward() ? true : null}, excludeJumpScares=${filters.excludeJumpScares() ? true : null}, excludeViolence=${filters.excludeViolence() ? true : null}, strictClearOnly=${filters.strictClearOnly() ? true : null}, onlyOwnedPlans=${filters.onlyOwnedPlans() ? true : null}, sortBy=${filters.sortBy() != 'safest_first' ? filters.sortBy() : null})}"
+                       class="f15-lang-pill"
+                       th:classappend="${#strings.equalsIgnoreCase(filters.language(), lang.code())} ? ' is-active' : ''"
+                       th:text="${lang.label()}">Bangla</a>
+                </div>
             </div>
         </section>
 
@@ -188,11 +202,11 @@
 
                 <div class="f15-filter-inputs">
                     <label class="cc-field">
-                        <span>Search Title or Genre</span>
+                        <span>Search Title, Genre or Rating</span>
                         <input type="text"
                                name="search"
                                class="cc-input"
-                               placeholder="e.g., Piku, Thriller..."
+                               placeholder="e.g., Piku, PG, Bangla, Thriller..."
                                th:value="${filters.search()}">
                     </label>
 
@@ -213,6 +227,17 @@
                                     th:value="${g}"
                                     th:text="${g}"
                                     th:selected="${#strings.equalsIgnoreCase(filters.genre(), g)}">Drama</option>
+                        </select>
+                    </label>
+
+                    <label class="cc-field">
+                        <span>Language</span>
+                        <select name="language" class="cc-select">
+                            <option value="">All Languages</option>
+                            <option th:each="lang : ${availableLanguages}"
+                                    th:value="${lang.code()}"
+                                    th:text="${lang.label()}"
+                                    th:selected="${#strings.equalsIgnoreCase(filters.language(), lang.code())}">Bangla</option>
                         </select>
                     </label>
 
@@ -298,7 +323,7 @@
                 </p>
                 <div class="f15-empty-actions">
                     <a th:if="${filters.strictClearOnly()}"
-                       th:href="@{/advisories(customFilters=true, scope=${filters.scope()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=false, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
+                       th:href="@{/advisories(customFilters=true, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType()}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=false, onlyOwnedPlans=${filters.onlyOwnedPlans()})}"
                        class="cc-btn cc-btn-primary cc-btn-sm">Turn Off Verified Clear Only</a>
                     <a th:href="@{/advisories}" class="cc-btn cc-btn-ghost cc-btn-sm">Reset All Filters</a>
                 </div>
@@ -342,25 +367,36 @@
                             <span th:if="${item.releaseYear() != null}" th:text="${item.releaseYear()}">2024</span>
                             <span th:if="${item.releaseYear() != null}"> &bull; </span>
                             <span th:text="${item.runtimeMinutes()} + ' min'">120 min</span>
+                            <span th:if="${item.languageLabel() != null}">
+                                &bull; <span th:text="${item.languageLabel()}">Hindi</span>
+                            </span>
                             <span th:if="${item.genre() != null and !#strings.isEmpty(item.genre())}">
                                 &bull; <span th:text="${item.genre()}">Drama</span>
                             </span>
                         </p>
 
-                        <!-- Consensus summary line -->
+                        <!-- Official Certification & Circle Consensus line -->
                         <div class="f15-card-consensus">
-                            <span class="cc-mono"
-                                  th:if="${item.familySafeTally().totalVotes() > 0}"
-                                  th:text="${item.familySafeTally().safeVotes()} + '/' + ${item.familySafeTally().totalVotes()} + ' safe'">
-                                4/4 safe
+                            <span class="f15-cert-pill cc-mono"
+                                  th:classappend="' ' + ${item.certificationTier().toneClass()}"
+                                  th:title="${item.certificationTier().label()}"
+                                  th:text="${item.hasOfficialCertification() ? item.officialCertification() : 'Unrated'}">
+                                PG
                             </span>
-                            <span class="f15-early-note"
-                                  th:if="${item.familySafeTally().lowSample()}"
-                                  th:text="'Early verdict'">Early verdict</span>
-                            <span class="f15-early-note"
-                                  th:if="${item.familySafeTally().totalVotes() == 0}"
-                                  th:text="${item.familySafe() ? 'Unvoted TMDB baseline' : 'No community votes yet'}">
-                                Unvoted
+                            <span class="f15-consensus-right">
+                                <span class="cc-mono"
+                                      th:if="${item.familySafeTally().totalVotes() > 0}"
+                                      th:text="${item.familySafeTally().safeVotes()} + '/' + ${item.familySafeTally().totalVotes()} + ' safe'">
+                                    4/4 safe
+                                </span>
+                                <span class="f15-early-note"
+                                      th:if="${item.familySafeTally().lowSample()}"
+                                      th:text="' · Early'"> · Early</span>
+                                <span class="f15-early-note"
+                                      th:if="${item.familySafeTally().totalVotes() == 0}"
+                                      th:text="${item.familySafe() ? (item.hasOfficialCertification() ? 'Official baseline' : 'Family estimate') : 'No votes yet'}">
+                                    No votes yet
+                                </span>
                             </span>
                         </div>
 
@@ -416,7 +452,7 @@
             <!-- Pagination -->
             <nav th:if="${catalogPage.totalPages() > 1}" class="cc-pagination f15-pager" aria-label="Safety catalog pagination">
                 <a th:if="${catalogPage.hasPrevious()}"
-                   th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType()}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=${filters.strictClearOnly()}, onlyOwnedPlans=${filters.onlyOwnedPlans()}, sortBy=${filters.sortBy()}, page=${catalogPage.currentPage() - 1})}"
+                   th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType()}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=${filters.strictClearOnly()}, onlyOwnedPlans=${filters.onlyOwnedPlans()}, sortBy=${filters.sortBy()}, page=${catalogPage.currentPage() - 1})}"
                    class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Previous</a>
                 <span th:unless="${catalogPage.hasPrevious()}"
                       class="cc-btn cc-btn-ghost cc-btn-sm cc-page-disabled"
@@ -428,7 +464,7 @@
                 </span>
 
                 <a th:if="${catalogPage.hasNext()}"
-                   th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType()}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=${filters.strictClearOnly()}, onlyOwnedPlans=${filters.onlyOwnedPlans()}, sortBy=${filters.sortBy()}, page=${catalogPage.currentPage() + 1})}"
+                   th:href="@{/advisories(preset=${filters.preset().code()}, customFilters=${filters.preset().code() == 'custom'}, scope=${filters.scope()}, search=${#strings.isEmpty(filters.search()) ? null : filters.search()}, mediaType=${filters.mediaType()}, genre=${#strings.isEmpty(filters.genre()) ? null : filters.genre()}, language=${#strings.isEmpty(filters.language()) ? null : filters.language()}, familySafeOnly=${filters.familySafeOnly()}, excludeAwkward=${filters.excludeAwkward()}, excludeJumpScares=${filters.excludeJumpScares()}, excludeViolence=${filters.excludeViolence()}, strictClearOnly=${filters.strictClearOnly()}, onlyOwnedPlans=${filters.onlyOwnedPlans()}, sortBy=${filters.sortBy()}, page=${catalogPage.currentPage() + 1})}"
                    class="cc-btn cc-btn-ghost cc-btn-sm">Next &rarr;</a>
                 <span th:unless="${catalogPage.hasNext()}"
                       class="cc-btn cc-btn-ghost cc-btn-sm cc-page-disabled"

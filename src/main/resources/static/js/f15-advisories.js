@@ -12,6 +12,8 @@
     var baseSafe = parseInt(form.getAttribute("data-safe-votes") || "0", 10);
     var baseTotal = parseInt(form.getAttribute("data-total-votes") || "0", 10);
     var prevChoice = (form.getAttribute("data-user-prev-fs") || "CLEAR").toUpperCase();
+    var baselineSafe = (form.getAttribute("data-baseline-safe") || "false").toLowerCase() === "true";
+    var officialCert = (form.getAttribute("data-cert") || "").trim();
 
     function selectedValue(name) {
         var checked = form.querySelector('input[name="' + name + '"]:checked');
@@ -59,7 +61,12 @@
         preview.hidden = false;
         if (nextTotal === 0) {
             preview.classList.remove("is-unlocked");
-            preview.textContent = "Preview: clearing your vote leaves 0 Family-Safe votes — Family-Safe badge will reset to unverified.";
+            if (baselineSafe) {
+                preview.textContent = "Preview: clearing your vote leaves 0 community votes — title will fall back to its "
+                        + (officialCert ? officialCert + " certification" : "Family-genre") + " baseline.";
+            } else {
+                preview.textContent = "Preview: clearing your vote leaves 0 Family-Safe votes — Family-Safe badge will reset to unverified.";
+            }
             return;
         }
 

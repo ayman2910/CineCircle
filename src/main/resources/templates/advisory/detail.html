@@ -62,7 +62,19 @@
                         <span th:if="${summary.country() != null and !#strings.isEmpty(summary.country())}">
                             &bull; <span th:text="${summary.country()}">USA</span>
                         </span>
+                        <span th:if="${summary.languageLabel() != null}">
+                            &bull; <span th:text="${summary.languageLabel()}">English</span>
+                        </span>
                     </p>
+
+                    <div class="f15-detail-cert-row">
+                        <span class="f15-cert-pill cc-mono"
+                              th:classappend="' ' + ${summary.certificationTier().toneClass()}"
+                              th:text="${summary.hasOfficialCertification() ? 'Rated ' + summary.officialCertification() : 'Unrated (NR)'}">
+                            Rated PG
+                        </span>
+                        <span class="f15-cert-caption" th:text="${summary.certificationTier().label()}">Family-Safe Rating</span>
+                    </div>
 
                     <div class="f15-vibe-list" th:if="${!#lists.isEmpty(summary.vibeTagList())}">
                         <span class="f15-vibe-chip" th:each="tag : ${summary.vibeTagList()}" th:text="${tag}">Tag</span>
@@ -153,6 +165,10 @@
 
                     <div class="f15-consensus-meta">
                         <span class="f15-meta-chip cc-mono"
+                              th:text="${summary.hasOfficialCertification() ? 'Official: ' + summary.officialCertification() : 'Official: Unrated'}">
+                            Official: PG
+                        </span>
+                        <span class="f15-meta-chip cc-mono"
                               th:text="${summary.totalVoterCount()} + (${summary.totalVoterCount() == 1} ? ' voter' : ' voters')">
                             0 voters
                         </span>
@@ -221,7 +237,9 @@
                           id="f15BallotForm"
                           th:attr="data-safe-votes=${summary.familySafeTally().safeVotes()},
                                    data-total-votes=${summary.familySafeTally().totalVotes()},
-                                   data-user-prev-fs=${summary.familySafeTally().userChoiceValue()}">
+                                   data-user-prev-fs=${summary.familySafeTally().userChoiceValue()},
+                                   data-baseline-safe=${detail.baselineFamilySafe()},
+                                   data-cert=${summary.hasOfficialCertification() ? summary.officialCertification() : ''}">
                         <input type="hidden" name="returnTo" th:value="${summary.advisoryDetailUrl()}">
 
                         <!-- 1. FAMILY_SAFE -->

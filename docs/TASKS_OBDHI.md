@@ -142,7 +142,7 @@
 ## Completed Feature Details — F15 (`DONE`)
 
 - **Live HTTP Routes (`AdvisoryController` — `@RequestMapping("/advisories")`):**
-  - `GET /advisories` (and `/advisories/`, pre-wired in `fragments/navbar.html`; supports `preset=all|parents|kids|late-night|needs-votes`, `scope=all|watchlist|watched`, `search`, `mediaType`, `genre`, `familySafeOnly`, `excludeAwkward`, `excludeJumpScares`, `excludeViolence`, `strictClearOnly`, `onlyOwnedPlans`, `sortBy`, `page`; 24-card pagination)
+  - `GET /advisories` (and `/advisories/`, pre-wired in `fragments/navbar.html`; supports `preset=all|parents|kids|late-night|needs-votes`, `scope=all|watchlist|watched`, `search`, `mediaType`, `genre`, `language`, `familySafeOnly`, `excludeAwkward`, `excludeJumpScares`, `excludeViolence`, `strictClearOnly`, `onlyOwnedPlans`, `sortBy`, `page`; 25-card pagination)
   - `GET /advisories/media/{mediaId}` (4-axis living-room safety profile, `>75%` threshold consensus meter, verified-watcher count, interactive 4-question Advisory Scorecard, and cross-feature deep links)
   - `POST /advisories/media/{mediaId}/vote` (CSRF-safe atomic 4-category ballot submission updating `content_advisory_votes` and syncing `media_items.is_family_safe` whenever `FAMILY_SAFE` is voted/updated/cleared)
 - **Created / Updated Files:**
@@ -157,12 +157,16 @@
   9. `src/main/resources/sql/f15_seed.sql`
   10. `src/test/java/com/cinecircle/ContentAdvisoryServiceTest.java`
   11. Cross-links in Obdhi's own `templates/platforms/detail.html`, `templates/reviews/detail.html`, `model/MediaReviewSummary.java`, and `repository/ReviewRepository.java`
+- **Certification Badges, Unrated Parity & Language Filter Upgrade (Phase 2):**
+  - Projected `media_items.certification` and `media_items.original_language` in `AdvisoryRepository` (**0 extra queries**, 0 schema changes) and paired F15 with Step 0's certification-first `is_family_safe` baseline (`G`/`PG`/`TV-Y`/`TV-Y7`/`TV-G`/`TV-PG`/`U`/`UA 7+` safe green, `PG-13`/`TV-14`/`12A`/`15` teen amber, `R`/`NC-17`/`TV-MA`/`A`/`18` mature red, `NULL`/`NR`/`Not Rated` cleanly `UNVERIFIED` falling back only to `Family` genre excluding `Horror`/`Crime`/`Thriller`/`Anime`, never raw `Animation`).
+  - Added color-coded official rating pills on every card and detail sidebar/consensus panel (no `backdrop_path`), 1-click **Language** quick-pills (`Bangla`, `English`, `Hindi`, `Japanese`, `Korean`, `French`, `Spanish`) + synced Fine-Tune dropdown preserved across presets, scopes, pagination, and `"Family-Safe Tonight's Pick"`, and updated vote-clearing to revert cleanly to the Step 0 certification-first baseline.
+  - Expanded `ContentAdvisoryServiceTest.java` to 11 passing tests (full suite: 112/112 passing).
 - **Seed Script Instructions (`f15_seed.sql`):**
   - Execute `src/main/resources/sql/f15_seed.sql` directly in the **Neon SQL Editor** after `schema.sql` and `data.sql` (standalone and idempotent; showcases `100%` Verified Safe titles, exact `75.0%` `3/4` boundary on Title #4 `Drishyam`, unvoted `TMDB Estimate` on Title #5, and flagged triggers on Titles #6–#8, then syncs `media_items.is_family_safe` for voted titles).
 - **Data Contract Notes for Teammates (F01, F03, F04, F12):**
   - **Canonical `warning_category` values:** `FAMILY_SAFE`, `AWKWARD_SCENES`, `JUMP_SCARES`, `EXTREME_VIOLENCE`.
   - **`is_safe_vote` polarity:** `TRUE` = Safe / Clear (no trigger); `FALSE` = Not Family-Safe / Trigger Present (warning).
-  - **Strict `>75%` Sync Rule:** `media_items.is_family_safe` is updated strictly when `FAMILY_SAFE` votes exist (`safeVotes * 4 > totalVotes * 3`) or reset to `FALSE` if all `FAMILY_SAFE` votes are cleared. Trigger-only votes never overwrite `media_items.is_family_safe`.
+  - **Strict `>75%` Sync Rule:** `media_items.is_family_safe` is updated strictly when `FAMILY_SAFE` votes exist (`safeVotes * 4 > totalVotes * 3`) or reverted to the Step 0 certification-first baseline (`FALSE` for unrated/mature titles, `TRUE` for `G`/`PG`/`TV-PG` or unrated `Family`) if all `FAMILY_SAFE` votes are cleared. Trigger-only votes never overwrite `media_items.is_family_safe`.
 
 ---
 
