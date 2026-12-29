@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taste-Match — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f11-tastematch.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f11-page">
+        <header class="cc-page-header f11-header">
+            <div class="f11-header-copy">
+                <h1>Taste-Match</h1>
+                <p class="cc-page-subtitle">
+                    Compare your 5-category ratings and favorite genres with Circle members to see where your taste clicks and clashes.
+                </p>
+            </div>
+
+            <div class="cc-stat-strip f11-header-stats">
+                <div class="cc-stat-tile f11-stat-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${myRatingCount}">0</span>
+                    <span class="cc-stat-label">Your Rated Titles</span>
+                </div>
+            </div>
+        </header>
+
+        <div th:if="${errorMessage != null and !#strings.isEmpty(errorMessage)}"
+             class="cc-flash cc-flash-error f11-alert"
+             role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span th:text="${errorMessage}">Unable to load taste-match data.</span>
+        </div>
+
+        <div class="f11-layout">
+            <aside class="cc-panel f11-members-panel" aria-labelledby="f11-members-heading">
+                <div class="f11-panel-head">
+                    <h2 id="f11-members-heading" class="cc-section-title">Circle Members</h2>
+                    <span class="cc-badge cc-mono"
+                          th:text="${#lists.size(members) == 1 ? '1 member' : #lists.size(members) + ' members'}">
+                        0 members
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(members)}" class="cc-empty-state f11-members-empty">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                    <h3>No other members yet</h3>
+                    <p>When more people join CineCircle, they will appear here ranked by taste compatibility.</p>
+                </div>
+
+                <ul th:if="${!#lists.isEmpty(members)}" class="f11-member-list">
+                    <li th:each="m : ${members}">
+                        <a class="f11-member-link"
+                           th:href="@{/taste-match(friendId=${m.member.id})}"
+                           th:classappend="${selectedFriendId != null and selectedFriendId == m.member.id} ? ' is-selected' : ''"
+                           th:attr="aria-current=${selectedFriendId != null and selectedFriendId == m.member.id ? 'page' : null}">
+                            <span class="f11-member-identity">
+                                <span class="f11-member-name" th:text="${m.member.name}">Member Name</span>
+                                <span class="f11-member-shared cc-mono"
+                                      th:text="${m.sharedCount == 1 ? '1 shared title' : m.sharedCount + ' shared titles'}">
+                                    0 shared titles
+                                </span>
+                            </span>
+
+                            <span th:if="${m.score != null}"
+                                  class="f11-member-score cc-mono"
+                                  th:classappend="${m.score >= 80} ? ' is-high' : (${m.score >= 55} ? ' is-mid' : ' is-low')"
+                                  th:text="${m.score + '%'}">85%</span>
+                            <span th:if="${m.score == null}"
+                                  class="f11-member-score f11-member-score-empty">
+                                Not enough data
+                            </span>
+                        </a>
+                    </li>
+                </ul>
+            </aside>
+
+            <section class="f11-main" aria-label="Taste-Match comparison details">
+                <div th:if="${myRatingCount == 0}"
+                     class="cc-flash cc-flash-info f11-alert">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <span class="f11-alert-copy">
+                        You have not rated any titles yet.
+                        <a class="f11-inline-link" th:href="@{/reviews}">Rate a few movies or series</a>
+                        to unlock taste-match scores.
+                    </span>
+                </div>
+
+                <!-- Empty state: no comparison loaded -->
+                <div th:if="${comparison == null}" class="cc-empty-state f11-stage-empty">
+                    <span class="f11-empty-icon" aria-hidden="true">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="9" cy="12" r="5"></circle>
+                            <circle cx="15" cy="12" r="5"></circle>
+                        </svg>
+                    </span>
+
+                    <th:block th:if="${#lists.isEmpty(members)}">
+                        <h3>No other members to compare</h3>
+                        <p>Once other Circle members join and rate titles, you can compare your taste breakdown side by side here.</p>
+                        <a th:if="${myRatingCount == 0}" th:href="@{/reviews}" class="cc-btn cc-btn-primary">Rate Your First Title</a>
+                    </th:block>
+
+                    <th:block th:if="${!#lists.isEmpty(members) and myRatingCount == 0}">
+                        <h3>Start rating to unlock matches</h3>
+                        <p>Add 5-category ratings to movies or series you have watched so CineCircle can compare your taste with friends.</p>
+                        <a th:href="@{/reviews}" class="cc-btn cc-btn-primary">Go to Ratings &amp; Reviews</a>
+                    </th:block>
+
+                    <th:block th:if="${!#lists.isEmpty(members) and myRatingCount > 0}">
+                        <h3>Select a member to compare</h3>
+                        <p>Choose someone from the Circle Members list to see your compatibility score, category breakdown, shared favorites, and biggest disagreements.</p>
+                    </th:block>
+                </div>
+
+                <!-- Active comparison -->
+                <div th:if="${comparison != null}" class="f11-comparison-stack">
+                    <article class="cc-panel f11-hero">
+                        <div class="f11-hero-top">
+                            <div class="f11-hero-identity">
+                                <h2 class="f11-friend-name" th:text="${comparison.friend.name}">Friend Name</h2>
+                                <p class="f11-friend-meta cc-mono"
+                                   th:text="${comparison.sharedCount == 1 ? '1 shared title rated by both' : comparison.sharedCount + ' shared titles rated by both'}">
+                                    0 shared titles rated by both
+                                </p>
+                                <div class="f11-hero-actions">
+                                    <a th:href="@{/buddy-watch/new(receiverId=${comparison.friend.id})}"
+                                       class="cc-btn cc-btn-primary cc-btn-sm">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                                            <polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none"></polygon>
+                                        </svg>
+                                        <span>Buddy-watch together</span>
+                                    </a>
+                                    <a th:href="@{/reviews}" class="cc-btn cc-btn-ghost cc-btn-sm">Rate more titles</a>
+                                </div>
+                            </div>
+
+                            <div class="f11-score-card"
+                                 th:classappend="${comparison.score == null} ? ' is-none' : (${comparison.score >= 80} ? ' is-high' : (${comparison.score >= 55} ? ' is-mid' : ' is-low'))">
+                                <span th:if="${comparison.score != null}"
+                                      class="f11-score-value cc-mono"
+                                      th:text="${comparison.score + '%'}">84%</span>
+                                <span th:if="${comparison.score != null}"
+                                      class="f11-score-caption">Overall Taste Match</span>
+
+                                <span th:if="${comparison.score == null}"
+                                      class="f11-score-missing">Not enough data</span>
+                                <span th:if="${comparison.score == null}"
+                                      class="f11-score-hint">Rate the same titles to unlock your match score.</span>
+                            </div>
+                        </div>
+
+                        <div th:if="${comparison.lowConfidence}"
+                             class="cc-flash cc-flash-warning f11-confidence-note"
+                             role="note">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                <line x1="12" y1="9" x2="12" y2="13"></line>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                            <span th:text="${'Low confidence — based on only ' + comparison.sharedCount + (comparison.sharedCount == 1 ? ' shared title.' : ' shared titles.') + ' Rate more titles in common for a steadier score.'}">
+                                Low confidence — based on only 1 shared title.
+                            </span>
+                        </div>
+
+                        <div class="f11-subscores">
+                            <div class="f11-subscore-tile">
+                                <div class="f11-subscore-head">
+                                    <span class="f11-subscore-label">Rating Agreement</span>
+                                    <span class="f11-subscore-weight cc-mono">75% weight</span>
+                                </div>
+                                <div class="f11-subscore-value cc-mono"
+                                     th:text="${comparison.ratingScore != null ? comparison.ratingScore + '%' : 'Not enough data'}">
+                                    Not enough data
+                                </div>
+                                <div class="f11-bar-track" th:if="${comparison.ratingScore != null}">
+                                    <div class="f11-bar-fill f11-bar-fill-accent"
+                                         th:style="'width:' + ${comparison.ratingScore} + '%;'"></div>
+                                </div>
+                            </div>
+
+                            <div class="f11-subscore-tile">
+                                <div class="f11-subscore-head">
+                                    <span class="f11-subscore-label">Genre Overlap</span>
+                                    <span class="f11-subscore-weight cc-mono">25% weight</span>
+                                </div>
+                                <div class="f11-subscore-value cc-mono"
+                                     th:text="${comparison.genreScore != null ? comparison.genreScore + '%' : 'Not enough data'}">
+                                    Not enough data
+                                </div>
+                                <div class="f11-bar-track" th:if="${comparison.genreScore != null}">
+                                    <div class="f11-bar-fill f11-bar-fill-safe"
+                                         th:style="'width:' + ${comparison.genreScore} + '%;'"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div th:if="${!#lists.isEmpty(comparison.sharedGenres)}" class="f11-genres-row">
+                            <span class="f11-genres-label">Shared liked genres</span>
+                            <div class="f11-genre-chips">
+                                <span th:each="g : ${comparison.sharedGenres}"
+                                      class="cc-badge cc-badge-accent f11-genre-chip"
+                                      th:text="${g}">Drama</span>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- 5-Category Breakdown -->
+                    <section th:if="${!#lists.isEmpty(comparison.categories)}"
+                             class="cc-panel f11-section"
+                             aria-labelledby="f11-categories-heading">
+                        <div class="f11-panel-head">
+                            <h2 id="f11-categories-heading" class="cc-section-title">Category Breakdown</h2>
+                            <span class="f11-section-hint cc-mono">Average across shared titles</span>
+                        </div>
+
+                        <div class="f11-cat-list">
+                            <div class="f11-cat-row" th:each="cat : ${comparison.categories}">
+                                <div class="f11-cat-head">
+                                    <span class="f11-cat-label" th:text="${cat.label}">Story</span>
+                                    <div class="f11-cat-metrics cc-mono">
+                                        <span class="f11-cat-avg"
+                                              th:text="'You: ' + ${#numbers.formatDecimal(cat.myAverage, 1, 1, 'POINT')}">You: 8.0</span>
+                                        <span class="f11-cat-avg f11-cat-avg-friend"
+                                              th:text="${comparison.friend.name + ': ' + #numbers.formatDecimal(cat.theirAverage, 1, 1, 'POINT')}">Friend: 7.5</span>
+                                        <span class="f11-cat-pct"
+                                              th:text="${cat.matchPercent + '%'}">94%</span>
+                                    </div>
+                                </div>
+                                <div class="f11-bar-track"
+                                     role="progressbar"
+                                     th:attr="aria-label=${cat.label + ' match'}, aria-valuenow=${cat.matchPercent}, aria-valuemin=0, aria-valuemax=100">
+                                    <div class="f11-bar-fill f11-bar-fill-accent"
+                                         th:style="'width:' + ${cat.matchPercent} + '%;'"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Movies & shows you both loved -->
+                    <section class="cc-panel f11-section" aria-labelledby="f11-loved-heading">
+                        <div class="f11-panel-head">
+                            <h2 id="f11-loved-heading" class="cc-section-title">Movies &amp; shows you both loved</h2>
+                            <span class="cc-badge cc-badge-safe cc-mono"
+                                  th:text="${#lists.size(comparison.bothLoved) == 1 ? '1 title · both 8.0+' : #lists.size(comparison.bothLoved) + ' titles · both 8.0+'}">
+                                0 titles · both 8.0+
+                            </span>
+                        </div>
+
+                        <div th:if="${#lists.isEmpty(comparison.bothLoved)}" class="cc-empty-state f11-list-empty">
+                            <h3>No shared favorites yet</h3>
+                            <p>Titles where both you and your friend score 8.0 or higher will appear here.</p>
+                        </div>
+
+                        <div th:if="${!#lists.isEmpty(comparison.bothLoved)}" class="cc-poster-grid f11-title-grid">
+                            <article class="cc-poster-card f11-title-card" th:each="t : ${comparison.bothLoved}">
+                                <a class="cc-poster-frame-link" th:href="@{/reviews/media/{id}(id=${t.mediaId})}">
+                                    <div class="cc-poster-frame">
+                                        <img th:if="${t.posterPath != null and !#strings.isEmpty(#strings.trim(t.posterPath))}"
+                                             th:src="${#strings.startsWith(#strings.trim(t.posterPath), 'http') ? #strings.trim(t.posterPath) : (#strings.startsWith(#strings.trim(t.posterPath), '/') ? 'https://image.tmdb.org/t/p/w500' + #strings.trim(t.posterPath) : 'https://image.tmdb.org/t/p/w500/' + #strings.trim(t.posterPath))}"
+                                             th:alt="${t.title}"
+                                             loading="lazy"
+                                             decoding="async"/>
+                                        <div th:if="${t.posterPath == null or #strings.isEmpty(#strings.trim(t.posterPath))}"
+                                             class="cc-poster-fallback">
+                                            <span class="cc-poster-initials"
+                                                  th:text="${t.title == null or #strings.isEmpty(#strings.trim(t.title)) ? 'CC' : #strings.toUpperCase(#strings.substring(#strings.trim(t.title), 0, #strings.length(#strings.trim(t.title)) >= 2 ? 2 : 1))}">CC</span>
+                                            <span class="cc-poster-fallback-type" th:text="${t.mediaType != null ? t.mediaType : 'TITLE'}">MOVIE</span>
+                                            <span class="cc-poster-fallback-title" th:text="${t.title}">Title</span>
+                                        </div>
+                                        <div class="cc-poster-scrim"></div>
+                                        <div class="cc-poster-badges">
+                                            <span class="cc-badge cc-badge-safe cc-mono">Both loved</span>
+                                        </div>
+                                    </div>
+                                </a>
+
+                                <div class="cc-poster-body f11-card-body">
+                                    <h3 class="cc-poster-title">
+                                        <a th:href="@{/reviews/media/{id}(id=${t.mediaId})}" th:text="${t.title}">Title</a>
+                                    </h3>
+                                    <p class="cc-poster-meta">
+                                        <span th:text="${t.mediaType != null ? t.mediaType : 'TITLE'}">MOVIE</span>
+                                        <span th:if="${t.releaseYear != null}" th:text="' · ' + ${t.releaseYear}"> · 2024</span>
+                                    </p>
+                                    <div class="f11-card-scores cc-mono">
+                                        <span class="f11-score-pill"
+                                              th:text="'You ' + ${#numbers.formatDecimal(t.myScore, 1, 2, 'POINT')}">You 9.00</span>
+                                        <span class="f11-score-pill"
+                                              th:text="'Them ' + ${#numbers.formatDecimal(t.theirScore, 1, 2, 'POINT')}">Them 8.50</span>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+                    </section>
+
+                    <!-- Biggest disagreements -->
+                    <section class="cc-panel f11-section" aria-labelledby="f11-disagreements-heading">
+                        <div class="f11-panel-head">
+                            <h2 id="f11-disagreements-heading" class="cc-section-title">Biggest disagreements</h2>
+                            <span class="cc-badge f11-badge-danger cc-mono"
+                                  th:text="${#lists.size(comparison.disagreements) == 1 ? '1 title · gap 4.0+' : #lists.size(comparison.disagreements) + ' titles · gap 4.0+'}">
+                                0 titles · gap 4.0+
+                            </span>
+                        </div>
+
+                        <div th:if="${#lists.isEmpty(comparison.disagreements)}" class="cc-empty-state f11-list-empty">
+                            <h3>No big disagreements yet</h3>
+                            <p>When your overall score and your friend's differ by 4.0 or more on the same title, it will show up here.</p>
+                        </div>
+
+                        <div th:if="${!#lists.isEmpty(comparison.disagreements)}" class="cc-poster-grid f11-title-grid">
+                            <article class="cc-poster-card f11-title-card" th:each="t : ${comparison.disagreements}">
+                                <a class="cc-poster-frame-link" th:href="@{/reviews/media/{id}(id=${t.mediaId})}">
+                                    <div class="cc-poster-frame">
+                                        <img th:if="${t.posterPath != null and !#strings.isEmpty(#strings.trim(t.posterPath))}"
+                                             th:src="${#strings.startsWith(#strings.trim(t.posterPath), 'http') ? #strings.trim(t.posterPath) : (#strings.startsWith(#strings.trim(t.posterPath), '/') ? 'https://image.tmdb.org/t/p/w500' + #strings.trim(t.posterPath) : 'https://image.tmdb.org/t/p/w500/' + #strings.trim(t.posterPath))}"
+                                             th:alt="${t.title}"
+                                             loading="lazy"
+                                             decoding="async"/>
+                                        <div th:if="${t.posterPath == null or #strings.isEmpty(#strings.trim(t.posterPath))}"
+                                             class="cc-poster-fallback">
+                                            <span class="cc-poster-initials"
+                                                  th:text="${t.title == null or #strings.isEmpty(#strings.trim(t.title)) ? 'CC' : #strings.toUpperCase(#strings.substring(#strings.trim(t.title), 0, #strings.length(#strings.trim(t.title)) >= 2 ? 2 : 1))}">CC</span>
+                                            <span class="cc-poster-fallback-type" th:text="${t.mediaType != null ? t.mediaType : 'TITLE'}">MOVIE</span>
+                                            <span class="cc-poster-fallback-title" th:text="${t.title}">Title</span>
+                                        </div>
+                                        <div class="cc-poster-scrim"></div>
+                                        <div class="cc-poster-badges">
+                                            <span class="cc-badge f11-badge-danger cc-mono"
+                                                  th:text="'Gap ' + ${#numbers.formatDecimal(t.gap, 1, 2, 'POINT')}">Gap 4.50</span>
+                                        </div>
+                                    </div>
+                                </a>
+
+                                <div class="cc-poster-body f11-card-body">
+                                    <h3 class="cc-poster-title">
+                                        <a th:href="@{/reviews/media/{id}(id=${t.mediaId})}" th:text="${t.title}">Title</a>
+                                    </h3>
+                                    <p class="cc-poster-meta">
+                                        <span th:text="${t.mediaType != null ? t.mediaType : 'TITLE'}">MOVIE</span>
+                                        <span th:if="${t.releaseYear != null}" th:text="' · ' + ${t.releaseYear}"> · 2024</span>
+                                    </p>
+                                    <div class="f11-card-scores cc-mono">
+                                        <span class="f11-score-pill"
+                                              th:text="'You ' + ${#numbers.formatDecimal(t.myScore, 1, 2, 'POINT')}">You 9.50</span>
+                                        <span class="f11-score-pill"
+                                              th:text="'Them ' + ${#numbers.formatDecimal(t.theirScore, 1, 2, 'POINT')}">Them 5.00</span>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+                    </section>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>
