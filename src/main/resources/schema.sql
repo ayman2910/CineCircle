@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS user_challenges (
     badge_unlocked BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (user_id, challenge_id)
 );
-============================================================
+-- ============================================================
 -- Feature F6 Extension: Per-Episode 5-Category Reviews
 -- Isolated table (episode_reviews) — never touches reviews.
 -- Safe & idempotent for Neon SQL Editor execution.
@@ -277,3 +277,200 @@ CREATE TABLE IF NOT EXISTS episode_reviews (
 
 CREATE INDEX IF NOT EXISTS idx_episode_reviews_episode_id ON episode_reviews(episode_id);
 CREATE INDEX IF NOT EXISTS idx_episode_reviews_user_id ON episode_reviews(user_id);
+
+-- ============================================================
+-- Feature F20: Seasonal Watch Challenges, Bingo & Milestone Badges
+-- Safe & idempotent for Neon SQL Editor execution.
+-- ============================================================
+
+ALTER TABLE media_items
+    ADD COLUMN IF NOT EXISTS original_language VARCHAR(16),
+    ADD COLUMN IF NOT EXISTS director          VARCHAR(150);
+
+ALTER TABLE episode_progress
+    ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE watch_challenges
+    ADD COLUMN IF NOT EXISTS challenge_format    VARCHAR(20) NOT NULL DEFAULT 'TIERED',
+    ADD COLUMN IF NOT EXISTS season_label        VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS start_date          DATE,
+    ADD COLUMN IF NOT EXISTS end_date            DATE,
+    ADD COLUMN IF NOT EXISTS tier_bronze         INT,
+    ADD COLUMN IF NOT EXISTS tier_silver         INT,
+    ADD COLUMN IF NOT EXISTS tier_gold           INT,
+    ADD COLUMN IF NOT EXISTS badge_icon          VARCHAR(40) NOT NULL DEFAULT 'trophy',
+    ADD COLUMN IF NOT EXISTS is_published        BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS source_challenge_id BIGINT REFERENCES watch_challenges(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS created_by          BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS challenge_criteria (
+    id                  BIGSERIAL PRIMARY KEY,
+    challenge_id        BIGINT NOT NULL REFERENCES watch_challenges(id) ON DELETE CASCADE,
+    position            INT NOT NULL DEFAULT 0,
+    label               VARCHAR(100) NOT NULL,
+    metric              VARCHAR(30) NOT NULL DEFAULT 'TITLES',
+    genre               VARCHAR(80),
+    country             VARCHAR(80),
+    region              VARCHAR(30),
+    original_language   VARCHAR(20),
+    director            VARCHAR(150),
+    media_type          VARCHAR(20),
+    min_year            INT,
+    max_year            INT,
+    min_runtime         INT,
+    max_runtime         INT,
+    vibe_tag            VARCHAR(60),
+    family_safe_only    BOOLEAN NOT NULL DEFAULT FALSE,
+    owned_platform_only BOOLEAN NOT NULL DEFAULT FALSE,
+    pool_only           BOOLEAN NOT NULL DEFAULT FALSE,
+    rewatch_policy      VARCHAR(20) NOT NULL DEFAULT 'ALLOW',
+    min_review_chars    INT,
+    required_count      INT NOT NULL DEFAULT 1,
+    UNIQUE (challenge_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS challenge_pool_items (
+    challenge_id BIGINT NOT NULL REFERENCES watch_challenges(id) ON DELETE CASCADE,
+    media_id     BIGINT NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+    PRIMARY KEY (challenge_id, media_id)
+);
+
+ALTER TABLE user_challenges
+    ADD COLUMN IF NOT EXISTS is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS joined_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS current_tier        VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS tier_earned_at      TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS celebrated          BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS baseline_series_ids TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS user_milestones (
+    user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    milestone_code VARCHAR(40) NOT NULL,
+    earned_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    celebrated     BOOLEAN NOT NULL DEFAULT FALSE,
+    detail_note    VARCHAR(120),
+    PRIMARY KEY (user_id, milestone_code)
+);
+
+CREATE TABLE IF NOT EXISTS user_badge_pins (
+    user_id   BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    slot      SMALLINT NOT NULL CHECK (slot BETWEEN 1 AND 3),
+    badge_key VARCHAR(60) NOT NULL,
+    pinned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, slot),
+    UNIQUE (user_id, badge_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_challenge_criteria_challenge_pos ON challenge_criteria(challenge_id, position);
+CREATE INDEX IF NOT EXISTS idx_challenge_pool_challenge ON challenge_pool_items(challenge_id);
+CREATE INDEX IF NOT EXISTS idx_user_challenges_challenge_active ON user_challenges(challenge_id) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_user_milestones_user ON user_milestones(user_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_user_watched_date ON reviews(user_id, watched_date DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_media_user ON reviews(media_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_streaming_availability_media ON streaming_availability(media_id);
+CREATE INDEX IF NOT EXISTS idx_discussion_posts_author ON discussion_posts(author_id);
+
+-- ============================================================
+-- Feature F17: Community Spoiler Shield & Trust Center
+-- + Unified "Sync Once" TMDB Metadata Columns
+-- Safe & idempotent for Neon SQL Editor execution.
+-- ============================================================
+
+ALTER TABLE media_items
+    ADD COLUMN IF NOT EXISTS release_date        DATE,
+    ADD COLUMN IF NOT EXISTS last_air_date       DATE,
+    ADD COLUMN IF NOT EXISTS top_characters      VARCHAR(300),
+    ADD COLUMN IF NOT EXISTS tmdb_rating         DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS tmdb_vote_count     INT,
+    ADD COLUMN IF NOT EXISTS popularity          DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS top_cast            VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS certification       VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS keywords            VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS backdrop_path       VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS tagline             VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS trailer_key         VARCHAR(32),
+    ADD COLUMN IF NOT EXISTS collection_name     VARCHAR(150),
+    ADD COLUMN IF NOT EXISTS series_status       VARCHAR(30),
+    ADD COLUMN IF NOT EXISTS season_count        INT,
+    ADD COLUMN IF NOT EXISTS episode_count       INT,
+    ADD COLUMN IF NOT EXISTS spoiler_alert_mode  VARCHAR(20) NOT NULL DEFAULT 'AUTO',
+    ADD COLUMN IF NOT EXISTS spoiler_alert_until DATE;
+
+ALTER TABLE discussion_posts
+    ADD COLUMN IF NOT EXISTS report_weight_sum  DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    ADD COLUMN IF NOT EXISTS moderation_status  VARCHAR(24) NOT NULL DEFAULT 'CLEAN',
+    ADD COLUMN IF NOT EXISTS risk_score         INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS risk_clues         VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS content_updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS moderated_by       BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS moderated_at       TIMESTAMP;
+
+ALTER TABLE reviews
+    ADD COLUMN IF NOT EXISTS contains_spoilers     BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS report_count          INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS report_weight_sum     DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    ADD COLUMN IF NOT EXISTS is_quarantined        BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS moderation_status     VARCHAR(24) NOT NULL DEFAULT 'CLEAN',
+    ADD COLUMN IF NOT EXISTS risk_score            INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS risk_clues            VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS archived_spoiler_text TEXT,
+    ADD COLUMN IF NOT EXISTS content_updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS moderated_by          BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS moderated_at          TIMESTAMP;
+
+ALTER TABLE episode_reviews
+    ADD COLUMN IF NOT EXISTS contains_spoilers     BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS report_count          INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS report_weight_sum     DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    ADD COLUMN IF NOT EXISTS is_quarantined        BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS moderation_status     VARCHAR(24) NOT NULL DEFAULT 'CLEAN',
+    ADD COLUMN IF NOT EXISTS risk_score            INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS risk_clues            VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS archived_spoiler_text TEXT,
+    ADD COLUMN IF NOT EXISTS content_updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS moderated_by          BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS moderated_at          TIMESTAMP;
+
+ALTER TABLE spoiler_reports
+    ALTER COLUMN post_id DROP NOT NULL;
+
+ALTER TABLE spoiler_reports
+    ADD COLUMN IF NOT EXISTS target_type        VARCHAR(24) NOT NULL DEFAULT 'DISCUSSION_POST',
+    ADD COLUMN IF NOT EXISTS review_id          BIGINT REFERENCES reviews(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS episode_review_id  BIGINT REFERENCES episode_reviews(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS reason_category    VARCHAR(40) NOT NULL DEFAULT 'OTHER_SPOILER',
+    ADD COLUMN IF NOT EXISTS suggested_season   INT,
+    ADD COLUMN IF NOT EXISTS suggested_episode  INT,
+    ADD COLUMN IF NOT EXISTS report_weight      DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+    ADD COLUMN IF NOT EXISTS resolved_by        BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS resolved_at        TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS resolution_action  VARCHAR(32),
+    ADD COLUMN IF NOT EXISTS moderator_note     VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_spoiler_reports_review_reporter
+    ON spoiler_reports(review_id, reporter_id) WHERE review_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_spoiler_reports_ep_review_reporter
+    ON spoiler_reports(episode_review_id, reporter_id) WHERE episode_review_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS trust_events (
+    id                BIGSERIAL PRIMARY KEY,
+    user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor_id          BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    delta             INT NOT NULL,
+    resulting_score   INT NOT NULL,
+    event_type        VARCHAR(40) NOT NULL,
+    summary           VARCHAR(255) NOT NULL,
+    related_media_id  BIGINT REFERENCES media_items(id) ON DELETE SET NULL,
+    related_report_id BIGINT REFERENCES spoiler_reports(id) ON DELETE SET NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_trust_events_user_created ON trust_events(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_spoiler_reports_reporter_created ON spoiler_reports(reporter_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_disc_posts_active_mod ON discussion_posts(id)
+    WHERE report_count > 0 OR is_quarantined = TRUE OR moderation_status <> 'CLEAN';
+CREATE INDEX IF NOT EXISTS idx_reviews_active_mod ON reviews(id)
+    WHERE report_count > 0 OR is_quarantined = TRUE OR moderation_status <> 'CLEAN';
+CREATE INDEX IF NOT EXISTS idx_ep_reviews_active_mod ON episode_reviews(id)
+    WHERE report_count > 0 OR is_quarantined = TRUE OR moderation_status <> 'CLEAN';

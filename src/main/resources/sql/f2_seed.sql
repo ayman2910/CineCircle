@@ -4,6 +4,19 @@
 -- and seeds starter user_subscriptions by resolving user emails.
 -- ============================================================
 
+-- 0. Remove any pre-existing duplicate (media_id, platform_name, access_type) rows,
+--    keeping the lowest-priced (or lowest-id) canonical row per pair.
+WITH ranked_duplicates AS (
+    SELECT id,
+           ROW_NUMBER() OVER (
+               PARTITION BY media_id, LOWER(TRIM(platform_name)), UPPER(TRIM(access_type))
+               ORDER BY price ASC NULLS LAST, id ASC
+           ) AS rn
+    FROM streaming_availability
+)
+DELETE FROM streaming_availability
+WHERE id IN (SELECT id FROM ranked_duplicates WHERE rn > 1);
+
 -- 1. Seed streaming_availability listings (2-3 varied listings per media item)
 WITH ranked_media AS (
     SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn
@@ -81,8 +94,8 @@ WHERE NOT EXISTS (
     SELECT 1
     FROM streaming_availability sa
     WHERE sa.media_id = cl.media_id
-      AND LOWER(sa.platform_name) = LOWER(cl.platform_name)
-      AND UPPER(sa.access_type) = UPPER(cl.access_type)
+      AND LOWER(TRIM(sa.platform_name)) = LOWER(TRIM(cl.platform_name))
+      AND UPPER(TRIM(sa.access_type)) = UPPER(TRIM(cl.access_type))
 );
 
 -- 2. Seed starter user_subscriptions by resolving users.id from email

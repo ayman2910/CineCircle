@@ -9,7 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/style.css}">
     <link rel="stylesheet" th:href="@{/css/f6-reviews.css}">
+    <link rel="stylesheet" th:href="@{/css/f17-moderation.css}">
     <script th:src="@{/js/f6-reviews.js}" defer></script>
+    <script th:src="@{/js/f17-moderation.js}" defer></script>
 </head>
 <body>
     <div th:replace="~{fragments/navbar :: navbar}"></div>
@@ -20,10 +22,20 @@
         </div>
 
         <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
         <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
 
         <!-- Hero & Community 5-Category Breakdown Panel -->
         <section class="cc-panel f6-hero-panel" aria-label="Title summary and community 5-category breakdown">
+            <img th:if="${summary.resolvedBackdropUrl != null}"
+                 th:src="${summary.resolvedBackdropUrl}"
+                 th:alt="${summary.title} + ' backdrop'"
+                 class="f6-hero-backdrop"
+                 loading="lazy"
+                 decoding="async"
+                 onerror="this.style.display='none';"/>
+            <div class="f6-hero-scrim" aria-hidden="true"></div>
+
             <div class="cc-poster-frame f6-hero-poster">
                 <img th:if="${summary.resolvedPosterUrl != null}"
                      th:src="${summary.resolvedPosterUrl}"
@@ -41,7 +53,7 @@
                 <div class="cc-poster-scrim"></div>
                 <div class="cc-poster-badges">
                     <span class="cc-badge" th:text="${summary.mediaType}">MOVIE</span>
-                    <span class="cc-badge cc-badge-accent"
+                    <span class="cc-badge cc-badge-accent f6-user-badge"
                           th:if="${summary.ratedByUser}"
                           th:text="'Yours: ' + ${#numbers.formatDecimal(summary.userOverallScore, 1, 2)}">
                         Yours: 8.50
@@ -52,25 +64,107 @@
             <div class="f6-hero-info">
                 <h1 class="f6-detail-title" th:text="${summary.title}">Title</h1>
 
+                <p class="f6-hero-tagline"
+                   th:if="${summary.tagline != null and !#strings.isEmpty(summary.tagline)}"
+                   th:text="${summary.tagline}">Tagline</p>
+
                 <p class="f6-detail-meta">
+                    <span class="cc-badge cc-mono f6-cert-badge"
+                          th:if="${summary.certification != null and !#strings.isEmpty(summary.certification)}"
+                          th:text="${summary.certification}">PG-13</span>
                     <span class="cc-mono" th:if="${summary.releaseYear != null}" th:text="${summary.releaseYear}">2020</span>
                     <span th:if="${summary.releaseYear != null}"> &bull; </span>
                     <span class="cc-mono" th:text="${summary.runtimeMinutes} + ' min'">120 min</span>
+                    <span th:if="${summary.languageLabel != null}">
+                        &bull; <span th:text="${summary.languageLabel}">English</span>
+                    </span>
                     <span th:if="${summary.genre != null and !#strings.isEmpty(summary.genre)}">
                         &bull; <span th:text="${summary.genre}">Genre</span>
                     </span>
                     <span th:if="${summary.country != null and !#strings.isEmpty(summary.country)}">
                         &bull; <span th:text="${summary.country}">USA</span>
                     </span>
+                    <span th:if="${summary.familySafe}">
+                        &bull; <span class="cc-badge cc-badge-safe">Family-Safe</span>
+                    </span>
                 </p>
 
-                <p class="f6-vibes-line"
-                   th:if="${summary.vibeTags != null and !#strings.isEmpty(summary.vibeTags)}"
-                   th:text="${summary.vibeTags}">Vibes</p>
+                <div class="f6-hero-credits"
+                     th:if="${(summary.director != null and !#strings.isEmpty(summary.director)) or (summary.topCast != null and !#strings.isEmpty(summary.topCast))}">
+                    <span th:if="${summary.director != null and !#strings.isEmpty(summary.director)}">
+                        <strong th:text="${summary.directorLabel} + ':'">Director:</strong>
+                        <span th:text="${summary.director}">Christopher Nolan</span>
+                    </span>
+                    <span th:if="${summary.topCast != null and !#strings.isEmpty(summary.topCast)}">
+                        <strong>Starring:</strong>
+                        <span th:text="${summary.topCast}">Matthew McConaughey, Anne Hathaway</span>
+                    </span>
+                </div>
+
+                <div class="f6-vibe-list"
+                     th:if="${!#lists.isEmpty(summary.vibeTagList)}"
+                     aria-label="Mood tags">
+                    <span class="f6-vibe-chip"
+                          th:each="tag : ${summary.vibeTagList}"
+                          th:text="${tag}">Feel-Good</span>
+                </div>
+
+                <div class="f6-challenge-strip"
+                     th:if="${!#lists.isEmpty(summary.matchingJoinedChallenges)}"
+                     aria-label="Joined challenges this title counts toward">
+                    <span class="f6-challenge-label">Counts toward:</span>
+                    <a class="f6-challenge-chip"
+                       th:each="ch : ${summary.matchingJoinedChallenges}"
+                       th:href="@{${ch.url}}"
+                       th:text="${ch.title}">World Cinema 2026</a>
+                </div>
 
                 <p class="f6-hero-overview"
                    th:if="${summary.overview != null and !#strings.isEmpty(summary.overview)}"
                    th:text="${summary.overview}">Overview</p>
+
+                <div class="f6-cross-links" aria-label="Related title actions">
+                    <a th:if="${summary.trailerUrl != null}"
+                       th:href="${summary.trailerUrl}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="cc-btn cc-btn-primary cc-btn-sm f6-trailer-btn">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        <span>Watch Trailer</span>
+                    </a>
+                    <a th:if="${summary.platformDetailUrl != null}"
+                       th:href="${summary.platformDetailUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Where to Watch
+                    </a>
+                    <form th:unless="${summary.inWatchlist}"
+                          th:action="@{/watchlist/add}"
+                          method="post"
+                          class="f6-inline-form">
+                        <input type="hidden" name="mediaId" th:value="${summary.mediaId}">
+                        <input type="hidden" name="returnTo" th:value="${'/reviews/media/' + summary.mediaId}">
+                        <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">
+                            + Save to Watchlist
+                        </button>
+                    </form>
+                    <a th:if="${summary.inWatchlist}"
+                       th:href="@{/watchlist}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm f6-in-watchlist-btn">
+                        In Watchlist
+                    </a>
+                    <a th:if="${isSeries and summary.episodeTrackerUrl != null}"
+                       th:href="${summary.episodeTrackerUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Episode Tracker
+                    </a>
+                    <a th:if="${summary.advisoryDetailUrl != null}"
+                       th:href="${summary.advisoryDetailUrl}"
+                       class="cc-btn cc-btn-ghost cc-btn-sm">
+                        Content Advisories
+                    </a>
+                </div>
             </div>
 
             <div class="f6-community-panel">
@@ -332,6 +426,23 @@
                                   placeholder="Share thoughts on pacing, performances, cinematography, soundtrack, or rewatchability..."></textarea>
                     </div>
 
+                    <label class="f17-spoiler-toggle-row" for="f6ContainsSpoilers">
+                        <input id="f6ContainsSpoilers" type="checkbox" th:field="*{containsSpoilers}">
+                        <span>Contains plot twists or ending spoilers (hides prose for viewers who haven't watched yet; numeric scores stay visible)</span>
+                    </label>
+
+                    <div th:if="${riskNudgeMessage}" class="f17-nudge-bar" role="status">
+                        <p class="f17-nudge-text" th:text="${riskNudgeMessage}">Looks like plot details.</p>
+                        <div class="f17-nudge-actions">
+                            <button type="submit" name="shieldAction" value="wrap" class="cc-btn cc-btn-primary cc-btn-sm">
+                                Add Spoiler Shield &amp; Publish
+                            </button>
+                            <button type="submit" name="shieldAction" value="confirm" class="cc-btn cc-btn-ghost cc-btn-sm">
+                                It's Spoiler-Free — Publish Anyway
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="f6-form-actions">
                         <button type="submit"
                                 id="f6SubmitBtn"
@@ -363,6 +474,7 @@
                 <div th:if="${!#lists.isEmpty(reviews)}" class="f6-feed-list">
                     <article class="f6-review-card"
                              th:each="r : ${reviews}"
+                             th:id="'review-' + ${r.id}"
                              th:classappend="${r.userId == currentUser.id} ? ' is-own-review' : ''">
                         <div class="f6-review-card-head">
                             <div class="f6-author-block">
@@ -370,6 +482,8 @@
                                     <strong class="f6-author-name" th:text="${r.authorName}">Reviewer</strong>
                                     <span class="cc-badge cc-badge-safe" th:if="${r.userId == currentUser.id}">You</span>
                                     <span class="cc-badge cc-badge-accent" th:if="${r.rewatch}">Rewatch</span>
+                                    <span class="cc-badge f17-badge-warning" th:if="${r.containsSpoilers and !r.redactedByMod}">Spoilers</span>
+                                    <span class="cc-badge f17-badge-danger" th:if="${r.userId == currentUser.id and r.quarantined}">Shielded</span>
                                 </div>
                                 <span class="f6-review-date cc-mono"
                                       th:if="${r.watchedDate != null}"
@@ -392,14 +506,40 @@
                             <span class="f6-mini-pill">Rewatch <strong class="cc-mono" th:text="${r.rewatchScore}">8</strong></span>
                         </div>
 
+                        <!-- Server-Stripped Review Prose States (Numeric Scores Always Visible Above) -->
                         <p class="f6-review-prose"
-                           th:if="${r.reviewText != null and !#strings.isEmpty(r.reviewText)}"
-                           th:text="${r.reviewText}">Review text</p>
+                           th:if="${r.textVisibleToViewer and r.visibleReviewText != null and !#strings.isEmpty(r.visibleReviewText)}"
+                           th:text="${r.visibleReviewText}">Review text</p>
+
+                        <div th:if="${r.spoilerMaskState == 'MOD_REDACTED'}" class="f17-review-shield">
+                            <span class="f17-review-shield-copy">
+                                Written review removed by moderator for untagged spoilers &middot; 5-category rating preserved.
+                            </span>
+                        </div>
+
+                        <div th:if="${r.spoilerMaskState == 'SPOILER_SHIELDED' or r.spoilerMaskState == 'QUARANTINED'}"
+                             class="f17-review-shield"
+                             th:classappend="${r.spoilerMaskState == 'QUARANTINED'} ? ' is-quarantined' : ''">
+                            <span class="f17-review-shield-copy"
+                                  th:text="${r.spoilerMaskState == 'QUARANTINED' ? 'Quarantined by community spoiler reports to protect unwatched viewers.' : 'Contains plot twists or ending spoilers (hidden until you log this title).'}">
+                                Contains spoilers
+                            </span>
+                            <form th:action="@{/reviews/media/{mid}/reveal/{rid}(mid=${summary.mediaId}, rid=${r.id})}"
+                                  method="post"
+                                  class="f6-inline-form">
+                                <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Reveal Review Text</button>
+                            </form>
+                        </div>
 
                         <div class="f6-review-actions" th:if="${r.userId == currentUser.id}">
                             <a th:href="@{/reviews/media/{mid}(mid=${summary.mediaId}, editId=${r.id})}"
                                class="cc-btn cc-btn-ghost cc-btn-sm">
                                 Edit
+                            </a>
+                            <a th:if="${r.quarantined or r.reportCount > 0}"
+                               th:href="@{/spoiler-shield}"
+                               class="cc-btn cc-btn-primary cc-btn-sm">
+                                Quick-Fix Shield
                             </a>
                             <form th:action="@{/reviews/{id}/delete(id=${r.id})}"
                                   method="post"
@@ -408,6 +548,36 @@
                                 <input type="hidden" name="mediaId" th:value="${summary.mediaId}">
                                 <button type="submit" class="cc-btn cc-btn-danger cc-btn-sm">Delete</button>
                             </form>
+                        </div>
+
+                        <!-- Inline 2-Click Report Spoiler Bar (Non-Owned Visible Reviews) -->
+                        <div class="f6-review-actions"
+                             th:if="${r.userId != currentUser.id and r.textVisibleToViewer and r.visibleReviewText != null and !#strings.isEmpty(r.visibleReviewText)}">
+                            <span th:if="${r.reportedByViewer}" class="cc-badge f17-badge-warning">Reported</span>
+                            <details th:unless="${r.reportedByViewer}" class="f17-report-inline">
+                                <summary class="f17-report-trigger">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                                        <line x1="4" y1="22" x2="4" y2="15"></line>
+                                    </svg>
+                                    <span>Report Spoiler</span>
+                                </summary>
+                                <form th:action="@{/spoiler-shield/report}" method="post" class="f17-report-bar">
+                                    <input type="hidden" name="targetType" value="MEDIA_REVIEW">
+                                    <input type="hidden" name="targetId" th:value="${r.id}">
+                                    <input type="hidden" name="returnTo" th:value="${'/reviews/media/' + summary.mediaId + '#review-' + r.id}">
+                                    <div class="f17-reason-chips">
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="ENDING_TWIST" checked><span>Ending / Twist</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CHARACTER_FATE"><span>Character Fate</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="CULPRIT_REVEAL"><span>Culprit Reveal</span></label>
+                                        <label class="f17-reason-chip"><input type="radio" name="reasonCategory" value="OTHER_SPOILER"><span>Untagged Spoiler</span></label>
+                                    </div>
+                                    <div class="f17-report-submit-row">
+                                        <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">Submit Report</button>
+                                        <button type="button" class="cc-btn cc-btn-ghost cc-btn-sm" data-f17-close-report>Cancel</button>
+                                    </div>
+                                </form>
+                            </details>
                         </div>
                     </article>
                 </div>
@@ -490,8 +660,7 @@
                                 </span>
 
                                 <a th:href="@{/reviews/media/{mid}/episodes/{eid}(mid=${summary.mediaId}, eid=${ep.episodeId})}"
-                                   class="cc-btn cc-btn-sm"
-                                   th:classappend="${ep.ratedByUser} ? ' cc-btn-ghost' : ' cc-btn-primary'"
+                                   class="cc-btn cc-btn-sm cc-btn-ghost"
                                    th:text="${ep.ratedByUser ? 'Update Rating' : 'Rate Episode'}">
                                     Rate Episode
                                 </a>

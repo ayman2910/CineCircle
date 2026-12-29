@@ -11,6 +11,7 @@ import com.cinecircle.service.EpisodeService.DashboardViewData;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -161,5 +162,93 @@ class EpisodeServiceTest {
         assertEquals(1, searched.getUntrackedSeries().size());
         assertEquals("Dark Matter", searched.getUntrackedSeries().get(0).getSeries().getTitle());
         assertEquals(1, searched.getTotalPages());
+    }
+
+    @Test
+    void formatsActivityStaleNudgePreSyncCountsNewEpisodesHintAndCreatorLanguageSearch() {
+        EpisodeService service = new EpisodeService(null, null);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 18, 12, 0);
+
+        EpisodeProgress completed = new EpisodeProgress();
+        completed.setWatchStatus("COMPLETED");
+        completed.setCompletedAt(LocalDateTime.of(2026, 12, 10, 21, 0));
+        completed.setUpdatedAt(LocalDateTime.of(2026, 12, 10, 21, 0));
+        assertEquals("Finished Dec 10", service.formatActivityLabel(completed, now));
+        assertFalse(service.isStaleWatching(completed, now));
+
+        EpisodeProgress recentWatching = new EpisodeProgress();
+        recentWatching.setWatchStatus("WATCHING");
+        recentWatching.setUpdatedAt(LocalDateTime.of(2026, 12, 15, 10, 0));
+        assertEquals("Last logged 3d ago", service.formatActivityLabel(recentWatching, now));
+        assertFalse(service.isStaleWatching(recentWatching, now));
+
+        EpisodeProgress staleWatching = new EpisodeProgress();
+        staleWatching.setWatchStatus("WATCHING");
+        staleWatching.setUpdatedAt(LocalDateTime.of(2026, 11, 10, 10, 0));
+        assertTrue(service.isStaleWatching(staleWatching, now));
+
+        EpisodeProgress staleOnHold = new EpisodeProgress();
+        staleOnHold.setWatchStatus("ON_HOLD");
+        staleOnHold.setUpdatedAt(LocalDateTime.of(2026, 10, 1, 10, 0));
+        assertFalse(service.isStaleWatching(staleOnHold, now));
+
+        MediaItem returningSeries = new MediaItem();
+        returningSeries.setId(50L);
+        returningSeries.setTitle("Severance");
+        returningSeries.setMediaType("SERIES");
+        returningSeries.setGenre("Sci-Fi");
+        returningSeries.setDirector("Dan Erickson");
+        returningSeries.setOriginalLanguage("en");
+        returningSeries.setSeriesStatus("Returning Series");
+        returningSeries.setSeasonCount(2);
+        returningSeries.setEpisodeCount(19);
+        returningSeries.setBackdropPath("/sev-bg.jpg");
+
+        assertEquals("2 Seasons · 19 eps", service.buildCatalogSpanLabel(returningSeries, 0));
+        assertEquals(10, service.computeNewEpisodesDelta(returningSeries, 9));
+        assertEquals("https://image.tmdb.org/t/p/w1280/sev-bg.jpg", service.resolveBackdropUrl(returningSeries.getBackdropPath()));
+
+        MediaItem endedSeries = new MediaItem();
+        endedSeries.setId(51L);
+        endedSeries.setTitle("Taqdeer");
+        endedSeries.setMediaType("SERIES");
+        endedSeries.setGenre("Thriller");
+        endedSeries.setDirector("Syed Ahmed Shawki");
+        endedSeries.setOriginalLanguage("bn");
+        endedSeries.setSeriesStatus("Ended");
+        endedSeries.setSeasonCount(1);
+        endedSeries.setEpisodeCount(8);
+        assertEquals(0, service.computeNewEpisodesDelta(endedSeries, 6), "Ended series must not show new-episode re-sync hint");
+
+        MediaItem emptyCounts = new MediaItem();
+        emptyCounts.setId(52L);
+        emptyCounts.setTitle("Unknown Show");
+        emptyCounts.setMediaType("SERIES");
+        assertEquals("Not synced", service.buildCatalogSpanLabel(emptyCounts, 0));
+
+        EpisodeRepository stubRepo = new EpisodeRepository(null) {
+            @Override
+            public List<SeriesWithEpisodeCount> findAllSeriesWithEpisodeCounts() {
+                return List.of(
+                        new SeriesWithEpisodeCount(returningSeries, 0),
+                        new SeriesWithEpisodeCount(endedSeries, 0)
+                );
+            }
+
+            @Override
+            public List<EpisodeProgress> findAllProgressByUserId(Long userId) {
+                return List.of();
+            }
+        };
+        EpisodeService searchService = new EpisodeService(stubRepo, null);
+
+        DashboardViewData byCreator = searchService.getDashboardData(1L, "ALL", "dan erickson", 1);
+        assertEquals(1, byCreator.getUntrackedSeries().size());
+        assertEquals("Severance", byCreator.getUntrackedSeries().get(0).getSeries().getTitle());
+        assertEquals("2 Seasons · 19 eps", byCreator.getUntrackedSeries().get(0).getCatalogSpanLabel());
+
+        DashboardViewData byLanguage = searchService.getDashboardData(1L, "ALL", "bangla", 1);
+        assertEquals(1, byLanguage.getUntrackedSeries().size());
+        assertEquals("Taqdeer", byLanguage.getUntrackedSeries().get(0).getSeries().getTitle());
     }
 }

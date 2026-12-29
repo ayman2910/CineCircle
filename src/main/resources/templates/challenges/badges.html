@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${cabinet.targetUser.name + ' — Trophy Cabinet — CineCircle'}">Trophy Cabinet — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f20-challenges.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f20-page">
+        <div class="f20-breadcrumb-row">
+            <a th:href="@{/challenges}" class="cc-btn cc-btn-ghost cc-btn-sm">&larr; Back to Watch Challenges</a>
+            <a th:if="${!cabinet.ownCabinet}" th:href="@{/challenges/badges}" class="cc-btn cc-btn-primary cc-btn-sm">
+                View My Own Trophy Cabinet
+            </a>
+        </div>
+
+        <header class="cc-page-header f20-header">
+            <div>
+                <h1 th:text="${cabinet.ownCabinet ? 'Your Trophy Cabinet' : cabinet.targetUser.name + '''s Trophy Cabinet'}">
+                    Your Trophy Cabinet
+                </h1>
+                <p class="cc-page-subtitle" th:if="${cabinet.ownCabinet}">
+                    Permanent seasonal medallions and 20 lifetime achievements across watches, languages, auteurs, Episode Tracker, Watchlist, Discussions, and Family Advisories.
+                </p>
+                <p class="cc-page-subtitle" th:if="${!cabinet.ownCabinet}">
+                    Exploring <strong th:text="${cabinet.targetUser.name}">Friend</strong>&rsquo;s unlocked medallions &mdash;
+                    you both share <strong class="cc-mono" th:text="${cabinet.sharedWithViewerCount}">0</strong> unlocked badges.
+                </p>
+            </div>
+
+            <div class="cc-stat-strip" aria-label="Cabinet summary">
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${cabinet.totalUnlockedCount + '/' + cabinet.totalAvailableCount}">6/28</span>
+                    <span class="cc-stat-label">Unlocked</span>
+                </div>
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value cc-mono" th:text="${cabinet.goldMedallionCount}">4</span>
+                    <span class="cc-stat-label">Gold Grade</span>
+                </div>
+                <div class="cc-stat-tile">
+                    <span class="cc-stat-value f20-stat-text" th:text="${cabinet.rarestBadgeLabel}">Auteur Devotee (25%)</span>
+                    <span class="cc-stat-label">Rarest Honor</span>
+                </div>
+            </div>
+        </header>
+
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" th:text="${successMessage}"></div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" th:text="${warningMessage}"></div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" th:text="${errorMessage}"></div>
+        <div th:if="${infoMessage}" class="cc-flash cc-flash-info" th:text="${infoMessage}"></div>
+
+        <!-- 3-Slot Signature Showcase -->
+        <section class="cc-panel f20-showcase-panel" aria-labelledby="f20-showcase-heading">
+            <div class="f20-section-head">
+                <div>
+                    <h2 id="f20-showcase-heading" class="cc-section-title">3-Slot Signature Showcase</h2>
+                    <p class="f20-muted-note" th:if="${cabinet.ownCabinet}">Pin up to three unlocked seasonal or milestone medallions to headline your profile and Challenge Hub.</p>
+                    <p class="f20-muted-note" th:if="${!cabinet.ownCabinet}" th:text="${'Signature medallions pinned by ' + cabinet.targetUser.name + '.'}">Pinned medallions.</p>
+                </div>
+            </div>
+
+            <div class="f20-showcase-grid">
+                <div class="f20-showcase-slot"
+                     th:each="slot : ${cabinet.pinnedShowcase}"
+                     th:classappend="${slot.occupied ? ' is-occupied' : ' is-empty'}">
+                    <div class="f20-showcase-slot-head">
+                        <span class="f20-slot-tag cc-mono" th:text="${'Showcase Slot #' + slot.slot}">Slot #1</span>
+                        <form th:if="${cabinet.ownCabinet and slot.occupied}"
+                              th:action="@{/challenges/badges/unpin}" method="post">
+                            <input type="hidden" name="slot" th:value="${slot.slot}">
+                            <button type="submit" class="f20-unpin-btn">Unpin</button>
+                        </form>
+                    </div>
+
+                    <div class="f20-showcase-slot-main">
+                        <span class="f20-medallion f20-medallion-lg"
+                              th:classappend="${'is-' + slot.tierTone}"
+                              th:insert="~{challenges/hub :: medallionIcon(${slot.badgeIcon})}"></span>
+                        <div>
+                            <h3 class="f20-badge-card-title" th:text="${slot.badgeName}">Empty Slot</h3>
+                            <span class="f20-tier-chip"
+                                  th:if="${slot.occupied}"
+                                  th:classappend="${'is-' + slot.tierTone}"
+                                  th:text="${slot.tierLabel}">Gold</span>
+                            <p class="f20-muted-note" th:text="${slot.subtitle}">Pin any unlocked medallion below</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seasonal Challenge Medallions -->
+        <section class="f20-section" aria-labelledby="f20-seasonal-heading">
+            <div class="f20-section-head">
+                <h2 id="f20-seasonal-heading" class="cc-section-title">Seasonal Event Medallions</h2>
+                <span class="f20-muted-note">Highest tier earned per seasonal challenge is preserved permanently</span>
+            </div>
+
+            <div class="f20-badge-grid">
+                <article class="cc-panel f20-badge-card"
+                         th:each="sb : ${cabinet.seasonalBadges}"
+                         th:classappend="${sb.earned ? ' is-earned is-tier-' + sb.earnedTier.tone() : ' is-locked'}">
+                    <div class="f20-badge-card-top">
+                        <span class="f20-rarity-pill cc-mono"
+                              th:classappend="${'is-' + sb.rarityTone}"
+                              th:text="${sb.rarityLabel}">25% of Circle · Rare</span>
+                        <span th:if="${sb.sharedWithViewer}" class="cc-badge cc-badge-safe">Shared</span>
+                        <span th:if="${sb.pinnedSlot != null}" class="cc-badge cc-badge-accent cc-mono"
+                              th:text="${'Pinned #' + sb.pinnedSlot}">Pinned #1</span>
+                    </div>
+
+                    <div class="f20-badge-card-body">
+                        <span class="f20-medallion f20-medallion-lg"
+                              th:classappend="${'is-' + (sb.earned ? sb.earnedTier.tone() : 'locked')}"
+                              th:insert="~{challenges/hub :: medallionIcon(${sb.badgeIcon})}"></span>
+                        <div>
+                            <h3 class="f20-badge-card-title">
+                                <a th:href="@{/challenges/{id}(id=${sb.challengeId})}" th:text="${sb.badgeName}">Speed Sleuth</a>
+                            </h3>
+                            <p class="f20-badge-card-desc" th:text="${sb.challengeTitle + ' · ' + sb.seasonLabel}">Fast Thriller Sprint</p>
+                            <div class="f20-badge-status-line">
+                                <span class="f20-tier-chip"
+                                      th:classappend="${'is-' + sb.earnedTier.tone()}"
+                                      th:text="${sb.earned ? sb.earnedTier.label() + ' Medallion' : 'Locked'}">Gold</span>
+                                <span th:if="${sb.earnedDateLabel != null}" class="f20-earned-stamp cc-mono"
+                                      th:text="${sb.earnedDateLabel}">Dec 8, 2026</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div th:if="${cabinet.ownCabinet and sb.earned}" class="f20-pin-controls">
+                        <span class="f20-pin-label">Pin to Slot:</span>
+                        <form th:each="s : ${#numbers.sequence(1, 3)}"
+                              th:action="@{/challenges/badges/pin}" method="post" class="f20-pin-form">
+                            <input type="hidden" name="slot" th:value="${s}">
+                            <input type="hidden" name="badgeKey" th:value="${sb.badgeKey}">
+                            <button type="submit" class="f20-slot-btn cc-mono"
+                                    th:classappend="${sb.pinnedSlot != null and sb.pinnedSlot == s ? ' is-active' : ''}"
+                                    th:text="${'#' + s}">#1</button>
+                        </form>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- 20 Always-On Lifetime Milestone Badges -->
+        <section class="f20-section" aria-labelledby="f20-milestones-heading">
+            <div class="f20-section-head">
+                <h2 id="f20-milestones-heading" class="cc-section-title">Lifetime Milestone Badges (20)</h2>
+                <span class="f20-muted-note">Always active across all CineCircle features — no opt-in required</span>
+            </div>
+
+            <div class="f20-badge-grid">
+                <article class="cc-panel f20-badge-card"
+                         th:each="mb : ${cabinet.milestoneBadges}"
+                         th:classappend="${mb.earned ? ' is-earned is-tier-gold' : ' is-locked'}">
+                    <div class="f20-badge-card-top">
+                        <span class="cc-pill" th:text="${mb.categoryLabel}">World Cinema</span>
+                        <div class="f20-badge-top-right">
+                            <span th:if="${mb.sharedWithViewer}" class="cc-badge cc-badge-safe">Shared</span>
+                            <span th:if="${mb.pinnedSlot != null}" class="cc-badge cc-badge-accent cc-mono"
+                                  th:text="${'Pinned #' + mb.pinnedSlot}">Pinned #1</span>
+                            <span class="f20-rarity-pill cc-mono"
+                                  th:classappend="${'is-' + mb.rarityTone}"
+                                  th:text="${mb.rarityLabel}">25% · Rare</span>
+                        </div>
+                    </div>
+
+                    <div class="f20-badge-card-body">
+                        <span class="f20-medallion f20-medallion-lg"
+                              th:classappend="${mb.earned ? 'is-gold' : 'is-locked'}"
+                              th:insert="~{challenges/hub :: medallionIcon(${mb.badgeIcon})}"></span>
+                        <div class="f20-badge-copy-col">
+                            <h3 class="f20-badge-card-title" th:text="${mb.title}">Auteur Devotee</h3>
+                            <p class="f20-badge-card-desc" th:text="${mb.description}">Watch 3 titles by the same director.</p>
+                            <p th:if="${mb.detailNote != null}" class="f20-auteur-note cc-mono" th:text="${mb.detailNote}">
+                                Christopher Nolan · 3 titles
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="f20-ms-progress-wrap">
+                        <div class="f20-ms-progress-meta">
+                            <span class="cc-mono" th:text="${mb.progressLabel}">3 / 3</span>
+                            <span th:if="${mb.earned and mb.earnedDateLabel != null}" class="cc-mono"
+                                  th:text="${'Unlocked ' + mb.earnedDateLabel}">Unlocked Dec 10, 2026</span>
+                            <span th:if="${!mb.earned}" class="cc-mono" th:text="${mb.progressPercent + '%'}">60%</span>
+                        </div>
+                        <div class="f20-bar-track">
+                            <div class="f20-bar-fill"
+                                 th:classappend="${mb.earned ? ' is-gold' : ''}"
+                                 th:style="${'width:' + mb.progressPercent + '%'}"></div>
+                        </div>
+                    </div>
+
+                    <div th:if="${cabinet.ownCabinet and mb.earned}" class="f20-pin-controls">
+                        <span class="f20-pin-label">Pin to Slot:</span>
+                        <form th:each="s : ${#numbers.sequence(1, 3)}"
+                              th:action="@{/challenges/badges/pin}" method="post" class="f20-pin-form">
+                            <input type="hidden" name="slot" th:value="${s}">
+                            <input type="hidden" name="badgeKey" th:value="${mb.badgeKey}">
+                            <button type="submit" class="f20-slot-btn cc-mono"
+                                    th:classappend="${mb.pinnedSlot != null and mb.pinnedSlot == s ? ' is-active' : ''}"
+                                    th:text="${'#' + s}">#1</button>
+                        </form>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <script th:src="@{/js/f20-challenges.js}"></script>
+</body>
+</html>

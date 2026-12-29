@@ -5,6 +5,7 @@ import com.cinecircle.model.User;
 import com.cinecircle.repository.TmdbCatalogRepository;
 import com.cinecircle.repository.TmdbCatalogRepository.BatchAvailabilityOutcome;
 import com.cinecircle.repository.TmdbCatalogRepository.CachedTmdbMedia;
+import com.cinecircle.repository.TmdbCatalogRepository.EnrichedMediaPatch;
 import com.cinecircle.repository.TmdbCatalogRepository.ExistingMediaRef;
 import com.cinecircle.repository.UserRepository;
 import com.cinecircle.service.TmdbService;
@@ -32,6 +33,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Controller
 @RequestMapping("/tmdb")
@@ -277,6 +281,24 @@ public class TmdbCatalogController {
         return runSyncProviders(q, type, principal, redirectAttributes);
     }
 
+    @PostMapping("/sync-metadata")
+    public String syncMetadataPost(@RequestParam(required = false) String q,
+                                   @RequestParam(defaultValue = "ALL") String type,
+                                   @RequestParam(defaultValue = "250") int limit,
+                                   Principal principal,
+                                   RedirectAttributes redirectAttributes) {
+        return runSyncMetadata(q, type, limit, principal, redirectAttributes);
+    }
+
+    @GetMapping("/sync-metadata")
+    public String syncMetadataGet(@RequestParam(required = false) String q,
+                                  @RequestParam(defaultValue = "ALL") String type,
+                                  @RequestParam(defaultValue = "250") int limit,
+                                  Principal principal,
+                                  RedirectAttributes redirectAttributes) {
+        return runSyncMetadata(q, type, limit, principal, redirectAttributes);
+    }
+
     private String runBulkImport(Integer target,
                                  Integer pages,
                                  String q,
@@ -401,6 +423,106 @@ public class TmdbCatalogController {
                         + titlesWithListings + " with regional listings, "
                         + outcome.rowsInserted() + " rows saved"
                         + failureNote + ").");
+        return redirectToSearch(q, type, redirectAttributes);
+    }
+
+    private String runSyncMetadata(String q,
+                                   String type,
+                                   int limit,
+                                   Principal principal,
+                                   RedirectAttributes redirectAttributes) {
+        User currentUser = resolveCurrentUser(principal);
+        if (!isAdminOrModerator(currentUser)) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Only ADMIN or MODERATOR accounts can sync TMDB catalog metadata.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        List<CachedTmdbMedia> allMissing = tmdbCatalogRepository.findMediaMissingEnrichedMetadata();
+        if (allMissing.isEmpty()) {
+            redirectAttributes.addFlashAttribute("infoMessage",
+                    "All cached catalog titles already have full enriched metadata.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        int safeLimit = Math.max(10, Math.min(500, limit));
+        List<CachedTmdbMedia> batchTarget = allMissing.size() > safeLimit
+                ? allMissing.subList(0, safeLimit)
+                : allMissing;
+
+        final int chunkSize = 50;
+        int totalUpdated = 0;
+        int failed = 0;
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            for (int start = 0; start < batchTarget.size(); start += chunkSize) {
+                int end = Math.min(start + chunkSize, batchTarget.size());
+                List<CachedTmdbMedia> chunk = batchTarget.subList(start, end);
+                List<CompletableFuture<Optional<EnrichedMediaPatch>>> futures = new ArrayList<>(chunk.size());
+                for (int i = 0; i < chunk.size(); i++) {
+                    CachedTmdbMedia cached = chunk.get(i);
+                    boolean pace = i >= 4;
+                    futures.add(CompletableFuture.supplyAsync(() -> {
+                        if (pace) {
+                            TmdbService.pauseQuietly(70L);
+                        }
+                        return tmdbService.fetchFullMediaDetails(cached.tmdbId(), cached.mediaType())
+                                .map(item -> new EnrichedMediaPatch(
+                                        cached.mediaId(),
+                                        item.getGenre(),
+                                        item.getCountry(),
+                                        item.getOriginalLanguage(),
+                                        item.getDirector(),
+                                        item.getPosterPath(),
+                                        item.getReleaseDate(),
+                                        item.getLastAirDate(),
+                                        item.getTopCharacters(),
+                                        item.getTmdbRating(),
+                                        item.getTmdbVoteCount(),
+                                        item.getPopularity(),
+                                        item.getTopCast(),
+                                        item.getCertification(),
+                                        item.getKeywords(),
+                                        item.getBackdropPath(),
+                                        item.getTagline(),
+                                        item.getTrailerKey(),
+                                        item.getCollectionName(),
+                                        item.getSeriesStatus(),
+                                        item.getSeasonCount(),
+                                        item.getEpisodeCount(),
+                                        item.isFamilySafe()
+                                ));
+                    }, pool));
+                }
+
+                List<EnrichedMediaPatch> chunkPatches = new ArrayList<>(chunk.size());
+                for (CompletableFuture<Optional<EnrichedMediaPatch>> f : futures) {
+                    Optional<EnrichedMediaPatch> patchOpt = f.join();
+                    if (patchOpt.isPresent()) {
+                        chunkPatches.add(patchOpt.get());
+                    } else {
+                        failed++;
+                    }
+                }
+                if (!chunkPatches.isEmpty()) {
+                    totalUpdated += tmdbCatalogRepository.batchUpdateEnrichedMetadata(chunkPatches);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        if (totalUpdated == 0) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Could not fetch TMDB metadata (" + failed + " failed lookups). Verify tmdb.api.key and network connectivity.");
+            return redirectToSearch(q, type, redirectAttributes);
+        }
+
+        int remaining = Math.max(0, allMissing.size() - batchTarget.size());
+        String failNote = failed > 0 ? " (" + failed + " skipped)" : "";
+        String remNote = remaining > 0 ? " — " + remaining + " remaining, click Sync Enriched Metadata again to finish." : ".";
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Enriched TMDB metadata for " + totalUpdated + "/" + batchTarget.size() + " titles" + failNote + remNote);
         return redirectToSearch(q, type, redirectAttributes);
     }
 

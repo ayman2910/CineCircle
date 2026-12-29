@@ -39,9 +39,19 @@ public class WatchlistRepository {
 
     public record SubscriptionAvailabilitySnapshot(
             List<String> ownedPlatforms,
-            Map<Long, List<StreamingAvailability>> availabilityByMediaId
+            Map<Long, List<StreamingAvailability>> availabilityByMediaId,
+            Map<String, Double> genreAvgByLower,
+            Map<String, Double> languageAvgByLower
     ) {
+        public SubscriptionAvailabilitySnapshot(List<String> ownedPlatforms,
+                                                Map<Long, List<StreamingAvailability>> availabilityByMediaId) {
+            this(ownedPlatforms, availabilityByMediaId, Collections.emptyMap(), Collections.emptyMap());
+        }
     }
+
+    private static final String WEIGHTED_OVERALL_SQL =
+            "ROUND((r.story_score * 0.30 + r.acting_score * 0.20 + r.visuals_score * 0.20 "
+                    + "+ r.music_score * 0.15 + r.rewatch_score * 0.15)::numeric, 2)::double precision";
 
     private static final RowMapper<WatchlistItem> WATCHLIST_ITEM_ROW_MAPPER =
             (rs, rowNum) -> mapWatchlistItem(rs);
@@ -100,7 +110,7 @@ public class WatchlistRepository {
                 + "), "
                 + "latest_peer_reviews AS ("
                 + "    SELECT DISTINCT ON (r.user_id, r.media_id) "
-                + "        r.user_id, r.media_id, r.overall_score, r.watched_date "
+                + "        r.user_id, r.media_id, " + WEIGHTED_OVERALL_SQL + " AS overall_score, r.watched_date "
                 + "    FROM reviews r "
                 + "    JOIN user_watchlist uw ON uw.media_id = r.media_id "
                 + "    WHERE r.user_id <> ? "
@@ -117,7 +127,7 @@ public class WatchlistRepository {
                 + "user_latest_review AS ("
                 + "    SELECT DISTINCT ON (r.media_id) "
                 + "        r.media_id, "
-                + "        r.overall_score AS user_latest_score, "
+                + "        " + WEIGHTED_OVERALL_SQL + " AS user_latest_score, "
                 + "        r.watched_date AS user_latest_watched_date "
                 + "    FROM reviews r "
                 + "    JOIN user_watchlist uw ON uw.media_id = r.media_id "
@@ -142,6 +152,12 @@ public class WatchlistRepository {
                 + "    m.poster_path, "
                 + "    m.overview, "
                 + "    m.is_family_safe, "
+                + "    m.original_language, "
+                + "    m.director, "
+                + "    m.top_cast, "
+                + "    m.tmdb_rating, "
+                + "    m.tmdb_vote_count, "
+                + "    m.trailer_key, "
                 + "    cs.circle_avg_score, "
                 + "    COALESCE(cs.circle_reviewer_count, 0) AS circle_reviewer_count, "
                 + "    cs.latest_peer_watched_date, "
@@ -284,6 +300,18 @@ public class WatchlistRepository {
                 + "    WHERE sa.media_id = ANY(?) "
                 + "    ORDER BY sa.media_id ASC, LOWER(TRIM(sa.platform_name)) ASC, "
                 + "        UPPER(TRIM(sa.access_type)) ASC, sa.price ASC NULLS LAST, sa.id ASC"
+                + "), "
+                + "user_latest_reviews AS ("
+                + "    SELECT DISTINCT ON (r.media_id) "
+                + "        r.media_id, " + WEIGHTED_OVERALL_SQL + " AS overall_score "
+                + "    FROM reviews r "
+                + "    WHERE r.user_id = ? "
+                + "    ORDER BY r.media_id, r.watched_date DESC, r.created_at DESC, r.id DESC"
+                + "), "
+                + "rated_media AS ("
+                + "    SELECT ulr.overall_score, m.genre, m.original_language "
+                + "    FROM user_latest_reviews ulr "
+                + "    JOIN media_items m ON m.id = ulr.media_id"
                 + ") "
                 + "SELECT 'SUB'::text AS row_type, "
                 + "    NULL::bigint AS sa_id, "
@@ -314,6 +342,33 @@ public class WatchlistRepository {
                 + "    (usn.norm_platform IS NOT NULL) AS owned_by_user "
                 + "FROM deduped_availability da "
                 + "LEFT JOIN user_subs_norm usn ON usn.norm_platform = LOWER(da.platform_name) "
+                + "UNION ALL "
+                + "SELECT 'GENRE'::text AS row_type, "
+                + "    NULL::bigint AS sa_id, "
+                + "    NULL::bigint AS media_id, "
+                + "    LOWER(TRIM(tok))::text AS platform_name, "
+                + "    LOWER(TRIM(tok))::text AS norm_platform_sort, "
+                + "    NULL::text AS access_type, "
+                + "    0::int AS priority_rank, "
+                + "    ROUND(AVG(rm.overall_score)::numeric, 2)::numeric(8,2) AS price, "
+                + "    FALSE AS owned_by_user "
+                + "FROM rated_media rm "
+                + "CROSS JOIN LATERAL unnest(string_to_array(COALESCE(rm.genre, ''), ',')) AS tok "
+                + "WHERE TRIM(tok) <> '' "
+                + "GROUP BY LOWER(TRIM(tok)) "
+                + "UNION ALL "
+                + "SELECT 'LANG'::text AS row_type, "
+                + "    NULL::bigint AS sa_id, "
+                + "    NULL::bigint AS media_id, "
+                + "    LOWER(TRIM(rm.original_language))::text AS platform_name, "
+                + "    LOWER(TRIM(rm.original_language))::text AS norm_platform_sort, "
+                + "    NULL::text AS access_type, "
+                + "    0::int AS priority_rank, "
+                + "    ROUND(AVG(rm.overall_score)::numeric, 2)::numeric(8,2) AS price, "
+                + "    FALSE AS owned_by_user "
+                + "FROM rated_media rm "
+                + "WHERE rm.original_language IS NOT NULL AND TRIM(rm.original_language) <> '' "
+                + "GROUP BY LOWER(TRIM(rm.original_language)) "
                 + "ORDER BY row_type DESC, "
                 + "    media_id ASC NULLS FIRST, "
                 + "    priority_rank ASC, "
@@ -326,10 +381,13 @@ public class WatchlistRepository {
                 ps -> {
                     if (userId != null) {
                         ps.setLong(1, userId);
+                        ps.setArray(2, ps.getConnection().createArrayOf("bigint", idArray));
+                        ps.setLong(3, userId);
                     } else {
                         ps.setNull(1, Types.BIGINT);
+                        ps.setArray(2, ps.getConnection().createArrayOf("bigint", idArray));
+                        ps.setNull(3, Types.BIGINT);
                     }
-                    ps.setArray(2, ps.getConnection().createArrayOf("bigint", idArray));
                 },
                 SUBSCRIPTION_AVAILABILITY_EXTRACTOR
         );
@@ -356,7 +414,7 @@ public class WatchlistRepository {
                 .append("WITH user_latest_review AS (")
                 .append("    SELECT DISTINCT ON (r.media_id) ")
                 .append("        r.media_id, ")
-                .append("        r.overall_score AS user_latest_score ")
+                .append("        ").append(WEIGHTED_OVERALL_SQL).append(" AS user_latest_score ")
                 .append("    FROM reviews r ")
                 .append("    WHERE r.user_id = ? ")
                 .append("    ORDER BY r.media_id, r.watched_date DESC, r.created_at DESC, r.id DESC")
@@ -364,6 +422,7 @@ public class WatchlistRepository {
                 .append("SELECT m.id AS media_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, ")
                 .append("    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, ")
                 .append("    m.overview, m.is_family_safe, ")
+                .append("    m.original_language, m.director, m.top_cast, m.tmdb_rating, m.tmdb_vote_count, m.trailer_key, ")
                 .append("    (ulr.media_id IS NOT NULL) AS already_reviewed_by_user, ")
                 .append("    ulr.user_latest_score ")
                 .append("FROM media_items m ")
@@ -375,7 +434,12 @@ public class WatchlistRepository {
 
         if (hasSearch) {
             String pattern = "%" + searchQuery.trim() + "%";
-            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR COALESCE(m.vibe_tags, '') ILIKE ?)");
+            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR COALESCE(m.vibe_tags, '') ILIKE ? "
+                    + "OR COALESCE(m.director, '') ILIKE ? OR COALESCE(m.original_language, '') ILIKE ? "
+                    + "OR COALESCE(m.top_cast, '') ILIKE ?)");
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
             params.add(pattern);
@@ -594,6 +658,12 @@ public class WatchlistRepository {
         media.setPosterPath(rs.getString("poster_path"));
         media.setOverview(rs.getString("overview"));
         media.setFamilySafe(rs.getBoolean("is_family_safe"));
+        media.setOriginalLanguage(rs.getString("original_language"));
+        media.setDirector(rs.getString("director"));
+        media.setTopCast(rs.getString("top_cast"));
+        media.setTmdbRating(getNullableDouble(rs, "tmdb_rating"));
+        media.setTmdbVoteCount((Integer) rs.getObject("tmdb_vote_count"));
+        media.setTrailerKey(rs.getString("trailer_key"));
         return media;
     }
 
@@ -612,6 +682,8 @@ public class WatchlistRepository {
             throws SQLException {
         List<String> ownedPlatforms = new ArrayList<>();
         Map<Long, List<StreamingAvailability>> grouped = new LinkedHashMap<>();
+        Map<String, Double> genreAvgByLower = new LinkedHashMap<>();
+        Map<String, Double> languageAvgByLower = new LinkedHashMap<>();
 
         while (rs.next()) {
             String rowType = rs.getString("row_type");
@@ -624,9 +696,21 @@ public class WatchlistRepository {
                 StreamingAvailability availability = mapStreamingAvailability(rs);
                 grouped.computeIfAbsent(availability.getMediaId(), ignored -> new ArrayList<>())
                         .add(availability);
+            } else if ("GENRE".equals(rowType)) {
+                String key = rs.getString("platform_name");
+                Double avg = getNullableDouble(rs, "price");
+                if (key != null && !key.isBlank() && avg != null) {
+                    genreAvgByLower.put(key.trim(), avg);
+                }
+            } else if ("LANG".equals(rowType)) {
+                String key = rs.getString("platform_name");
+                Double avg = getNullableDouble(rs, "price");
+                if (key != null && !key.isBlank() && avg != null) {
+                    languageAvgByLower.put(key.trim(), avg);
+                }
             }
         }
-        return new SubscriptionAvailabilitySnapshot(ownedPlatforms, grouped);
+        return new SubscriptionAvailabilitySnapshot(ownedPlatforms, grouped, genreAvgByLower, languageAvgByLower);
     }
 
     private static Double getNullableDouble(ResultSet rs, String column) throws SQLException {

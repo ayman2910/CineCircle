@@ -40,6 +40,7 @@ public class PlatformController {
     @GetMapping({"", "/"})
     public String showPlatformsPage(@RequestParam(required = false) String search,
                                     @RequestParam(required = false) String mediaType,
+                                    @RequestParam(required = false) String language,
                                     @RequestParam(required = false) String platform,
                                     @RequestParam(required = false) String accessType,
                                     @RequestParam(required = false) BigDecimal maxPrice,
@@ -55,6 +56,7 @@ public class PlatformController {
                 userSubscriptions,
                 search,
                 mediaType,
+                language,
                 platform,
                 accessType,
                 maxPrice,
@@ -85,6 +87,8 @@ public class PlatformController {
 
         model.addAttribute("search", search != null ? search.trim() : "");
         model.addAttribute("mediaType", mediaType != null ? mediaType.trim() : "");
+        model.addAttribute("language", language != null ? language.trim() : "");
+        model.addAttribute("languageOptions", PlatformService.LANGUAGE_OPTIONS);
         model.addAttribute("platform", platform != null ? platform.trim() : "");
         model.addAttribute("accessType", accessType != null ? accessType.trim() : "");
         model.addAttribute("maxPrice", maxPrice);

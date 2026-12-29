@@ -79,6 +79,12 @@
                     <input type="hidden" name="type" th:value="${type}">
                     <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Sync Live Watch Providers</button>
                 </form>
+                <form th:action="@{/tmdb/sync-metadata}" method="post" class="tmdb-curation-form js-curation-form"
+                      data-busy-text="Enriching Metadata...">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="type" th:value="${type}">
+                    <button type="submit" class="cc-btn cc-btn-ghost cc-btn-sm">Sync Enriched Metadata</button>
+                </form>
             </div>
         </section>
 

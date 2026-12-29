@@ -14,10 +14,15 @@ import java.util.Set;
  */
 public class UserTasteProfile {
 
+    public record SignalAffinity(String key, double avgScore, int watchCount) {}
+
     private Long userId;
     private int totalReviewedCount;
     private Double overallAvgScore;
     private List<GenreAffinity> genreAffinities = new ArrayList<>();
+    private List<SignalAffinity> languageAffinities = new ArrayList<>();
+    private List<SignalAffinity> directorAffinities = new ArrayList<>();
+    private List<SignalAffinity> actorAffinities = new ArrayList<>();
     private List<String> ownedPlatforms = new ArrayList<>();
 
     public UserTasteProfile() {
@@ -115,6 +120,55 @@ public class UserTasteProfile {
             }
         }
         return byName;
+    }
+
+    public List<SignalAffinity> getLanguageAffinities() {
+        return languageAffinities;
+    }
+
+    public void setLanguageAffinities(List<SignalAffinity> languageAffinities) {
+        this.languageAffinities = languageAffinities != null ? languageAffinities : new ArrayList<>();
+    }
+
+    public List<SignalAffinity> getDirectorAffinities() {
+        return directorAffinities;
+    }
+
+    public void setDirectorAffinities(List<SignalAffinity> directorAffinities) {
+        this.directorAffinities = directorAffinities != null ? directorAffinities : new ArrayList<>();
+    }
+
+    public List<SignalAffinity> getActorAffinities() {
+        return actorAffinities;
+    }
+
+    public void setActorAffinities(List<SignalAffinity> actorAffinities) {
+        this.actorAffinities = actorAffinities != null ? actorAffinities : new ArrayList<>();
+    }
+
+    public Map<String, SignalAffinity> getLanguageAffinityMap() {
+        return toNormalizedSignalMap(languageAffinities);
+    }
+
+    public Map<String, SignalAffinity> getDirectorAffinityMap() {
+        return toNormalizedSignalMap(directorAffinities);
+    }
+
+    public Map<String, SignalAffinity> getActorAffinityMap() {
+        return toNormalizedSignalMap(actorAffinities);
+    }
+
+    private static Map<String, SignalAffinity> toNormalizedSignalMap(List<SignalAffinity> list) {
+        Map<String, SignalAffinity> byKey = new LinkedHashMap<>();
+        if (list == null) {
+            return byKey;
+        }
+        for (SignalAffinity affinity : list) {
+            if (affinity != null && affinity.key() != null && !affinity.key().isBlank()) {
+                byKey.putIfAbsent(affinity.key().trim().toLowerCase(Locale.ROOT), affinity);
+            }
+        }
+        return byKey;
     }
 
     /**

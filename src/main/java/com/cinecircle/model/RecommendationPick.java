@@ -9,6 +9,23 @@ import java.util.List;
  */
 public class RecommendationPick {
 
+    public record ScoreBreakdown(
+            double vibeFitPoints,
+            double vibeFitMax,
+            int vibeFitPercent,
+            double qualityPoints,
+            double qualityMax,
+            int qualityPercent,
+            double tastePoints,
+            double tasteMax,
+            int tastePercent,
+            double streamingPoints,
+            double streamingMax,
+            int streamingPercent,
+            double synergyBonusPoints,
+            String synergySummary
+    ) {}
+
     private MediaItem media;
     private String resolvedPosterUrl;
     private int rank;
@@ -35,6 +52,19 @@ public class RecommendationPick {
     private boolean fallbackPick;
     private String fallbackLabel;
     private String formattedRuntime;
+
+    private String slotRoleLabel;
+    private boolean hiddenGem;
+    private String hookText;
+    private boolean hasTaglineHook;
+    private String trailerUrl;
+    private String commitmentBadge;
+    private boolean newRelease;
+    private String collectionLabel;
+    private String languageLabel;
+    private String advancingChallengeTitle;
+    private Long advancingChallengeId;
+    private ScoreBreakdown scoreBreakdown;
 
     public RecommendationPick() {
     }
@@ -242,4 +272,40 @@ public class RecommendationPick {
     public String getEpisodeTrackerUrl() {
         return series && media != null && media.getId() != null ? "/episodes/" + media.getId() : null;
     }
+
+    public String getSlotRoleLabel() { return slotRoleLabel; }
+    public void setSlotRoleLabel(String slotRoleLabel) { this.slotRoleLabel = slotRoleLabel; }
+
+    public boolean isHiddenGem() { return hiddenGem; }
+    public void setHiddenGem(boolean hiddenGem) { this.hiddenGem = hiddenGem; }
+
+    public String getHookText() { return hookText; }
+    public void setHookText(String hookText) { this.hookText = hookText; }
+
+    public boolean isHasTaglineHook() { return hasTaglineHook; }
+    public void setHasTaglineHook(boolean hasTaglineHook) { this.hasTaglineHook = hasTaglineHook; }
+
+    public String getTrailerUrl() { return trailerUrl; }
+    public void setTrailerUrl(String trailerUrl) { this.trailerUrl = trailerUrl; }
+
+    public String getCommitmentBadge() { return commitmentBadge; }
+    public void setCommitmentBadge(String commitmentBadge) { this.commitmentBadge = commitmentBadge; }
+
+    public boolean isNewRelease() { return newRelease; }
+    public void setNewRelease(boolean newRelease) { this.newRelease = newRelease; }
+
+    public String getCollectionLabel() { return collectionLabel; }
+    public void setCollectionLabel(String collectionLabel) { this.collectionLabel = collectionLabel; }
+
+    public String getLanguageLabel() { return languageLabel; }
+    public void setLanguageLabel(String languageLabel) { this.languageLabel = languageLabel; }
+
+    public String getAdvancingChallengeTitle() { return advancingChallengeTitle; }
+    public void setAdvancingChallengeTitle(String advancingChallengeTitle) { this.advancingChallengeTitle = advancingChallengeTitle; }
+
+    public Long getAdvancingChallengeId() { return advancingChallengeId; }
+    public void setAdvancingChallengeId(Long advancingChallengeId) { this.advancingChallengeId = advancingChallengeId; }
+
+    public ScoreBreakdown getScoreBreakdown() { return scoreBreakdown; }
+    public void setScoreBreakdown(ScoreBreakdown scoreBreakdown) { this.scoreBreakdown = scoreBreakdown; }
 }

@@ -1,12 +1,17 @@
 package com.cinecircle.service;
 
+import com.cinecircle.model.EpisodeProgress;
 import com.cinecircle.model.EpisodeReview;
 import com.cinecircle.model.EpisodeReviewSummary;
 import com.cinecircle.model.MediaItem;
+import com.cinecircle.model.ModerationViewModels.PrePostEvaluation;
 import com.cinecircle.model.ReviewForm;
+import com.cinecircle.model.User;
+import com.cinecircle.repository.EpisodeRepository;
 import com.cinecircle.repository.EpisodeReviewRepository;
 import com.cinecircle.repository.MediaItemRepository;
 import com.cinecircle.service.EpisodeTmdbSyncService.SyncResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -16,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Business logic for isolated per-episode 5-category ratings &amp; reviews ({@code episode_reviews}).
@@ -29,15 +35,29 @@ public class EpisodeReviewService {
     private final ReviewService reviewService;
     private final EpisodeTmdbSyncService episodeTmdbSyncService;
     private final MediaItemRepository mediaItemRepository;
+    private final EpisodeRepository episodeRepository;
+    private final SpoilerModerationService moderationService;
 
     public EpisodeReviewService(EpisodeReviewRepository episodeReviewRepository,
                                 ReviewService reviewService,
                                 EpisodeTmdbSyncService episodeTmdbSyncService,
                                 MediaItemRepository mediaItemRepository) {
+        this(episodeReviewRepository, reviewService, episodeTmdbSyncService, mediaItemRepository, null, null);
+    }
+
+    @Autowired
+    public EpisodeReviewService(EpisodeReviewRepository episodeReviewRepository,
+                                ReviewService reviewService,
+                                EpisodeTmdbSyncService episodeTmdbSyncService,
+                                MediaItemRepository mediaItemRepository,
+                                EpisodeRepository episodeRepository,
+                                SpoilerModerationService moderationService) {
         this.episodeReviewRepository = episodeReviewRepository;
         this.reviewService = reviewService;
         this.episodeTmdbSyncService = episodeTmdbSyncService;
         this.mediaItemRepository = mediaItemRepository;
+        this.episodeRepository = episodeRepository;
+        this.moderationService = moderationService;
     }
 
     /**
@@ -96,10 +116,125 @@ public class EpisodeReviewService {
                 form.setReviewText(review.getReviewText());
                 form.setWatchedDate(review.getWatchedDate() != null ? review.getWatchedDate() : LocalDate.now());
                 form.setLogAsRewatch(false);
+                form.setContainsSpoilers(review.isContainsSpoilers());
                 return form;
             }
         }
         return new ReviewForm();
+    }
+
+    public boolean hasViewerReachedEpisode(Long viewerUserId, EpisodeReviewSummary epSummary) {
+        if (epSummary == null || viewerUserId == null) return false;
+        if (epSummary.isRatedByUser()) return true;
+        if (episodeRepository == null) return false;
+        Optional<EpisodeProgress> progOpt = episodeRepository.findProgressByUserAndSeries(viewerUserId, epSummary.getSeriesMediaId());
+        if (progOpt.isEmpty()) return false;
+        EpisodeProgress p = progOpt.get();
+        if (p.getWatchStatus() != null && "COMPLETED".equalsIgnoreCase(p.getWatchStatus().trim())) return true;
+        if (p.getHighestSeason() <= 1 && p.getHighestEpisode() <= 0) return false;
+        return epSummary.getSeasonNumber() < p.getHighestSeason()
+                || (epSummary.getSeasonNumber() == p.getHighestSeason() && epSummary.getEpisodeNumber() <= p.getHighestEpisode());
+    }
+
+    public void applyViewerEpisodeSpoilerShield(List<EpisodeReview> reviews,
+                                                Long viewerUserId,
+                                                boolean viewerReachedEpisode,
+                                                Set<Long> revealedIds,
+                                                Long episodeId) {
+        if (reviews == null || reviews.isEmpty()) return;
+        Set<Long> reportedIds = (viewerUserId != null && episodeId != null)
+                ? episodeReviewRepository.findPendingReportedEpisodeReviewIdsByUser(viewerUserId, episodeId)
+                : Set.of();
+
+        for (EpisodeReview r : reviews) {
+            boolean isAuthor = viewerUserId != null && viewerUserId.equals(r.getUserId());
+            boolean revealed = revealedIds != null && r.getId() != null && revealedIds.contains(r.getId());
+            r.setReportedByViewer(r.getId() != null && reportedIds.contains(r.getId()));
+
+            if ("MOD_REDACTED".equalsIgnoreCase(r.getModerationStatus())) {
+                r.setSpoilerMaskState("MOD_REDACTED");
+                r.setVisibleReviewText(null);
+            } else if (r.getReviewText() == null || r.getReviewText().isBlank()) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(null);
+            } else if (isAuthor) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            } else if (r.isQuarantined()) {
+                r.setSpoilerMaskState(revealed ? "REVEALED" : "QUARANTINED");
+                r.setVisibleReviewText(revealed ? r.getReviewText() : null);
+            } else if (r.isContainsSpoilers() && !viewerReachedEpisode) {
+                r.setSpoilerMaskState(revealed ? "REVEALED" : "SPOILER_SHIELDED");
+                r.setVisibleReviewText(revealed ? r.getReviewText() : null);
+            } else {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            }
+        }
+    }
+
+    public ReviewService.ReviewSaveOutcome saveOrUpdateEpisodeReviewWithShield(Long seriesMediaId,
+                                                                               Long episodeId,
+                                                                               User author,
+                                                                               ReviewForm form) {
+        if (seriesMediaId == null || episodeId == null) {
+            throw new IllegalArgumentException("Series ID and episode ID are required.");
+        }
+        if (author == null || author.getId() == null) {
+            throw new IllegalArgumentException("Authenticated user is required.");
+        }
+        reviewService.validateForm(form);
+        Optional<EpisodeReviewSummary> episodeOpt =
+                episodeReviewRepository.findEpisodeSummaryById(seriesMediaId, episodeId, author.getId());
+        if (episodeOpt.isEmpty()) {
+            throw new IllegalArgumentException("Episode not found for this series.");
+        }
+
+        EpisodeReviewSummary epSum = episodeOpt.get();
+        PrePostEvaluation eval = PrePostEvaluation.ALLOW;
+        if (moderationService != null && form.getReviewText() != null && !form.getReviewText().isBlank()) {
+            eval = moderationService.evaluatePrePostSubmission(
+                    author, seriesMediaId, form.getReviewText(),
+                    form.isContainsSpoilers(), epSum.getSeasonNumber(), epSum.getEpisodeNumber(),
+                    form.isAcknowledgeRiskWarning());
+            if (eval.requiresConfirmation()) {
+                return new ReviewService.ReviewSaveOutcome(false, true, eval.nudgeMessage(), eval);
+            }
+        }
+
+        double overallScore = reviewService.calculateWeightedScore(
+                form.getStoryScore(), form.getActingScore(), form.getVisualsScore(),
+                form.getMusicScore(), form.getRewatchScore());
+
+        EpisodeReview review = new EpisodeReview();
+        review.setUserId(author.getId());
+        review.setEpisodeId(episodeId);
+        review.setStoryScore(form.getStoryScore());
+        review.setActingScore(form.getActingScore());
+        review.setVisualsScore(form.getVisualsScore());
+        review.setMusicScore(form.getMusicScore());
+        review.setRewatchScore(form.getRewatchScore());
+        review.setOverallScore(overallScore);
+        review.setReviewText(form.getReviewText());
+        review.setWatchedDate(form.getWatchedDate());
+        review.setContainsSpoilers(form.isContainsSpoilers());
+        review.setQuarantined(eval.autoPreShield());
+        review.setModerationStatus(eval.autoPreShield() ? "PRE_SHIELDED" : "CLEAN");
+        if (eval.risk() != null) {
+            review.setRiskScore(eval.risk().score());
+            review.setRiskClues(eval.risk().cluesCsv());
+        }
+
+        boolean updating = form.getEditingReviewId() != null || epSum.isRatedByUser();
+        episodeReviewRepository.upsertEpisodeReview(review);
+
+        if (moderationService != null && form.isContainsSpoilers()) {
+            moderationService.maybeAwardCleanEtiquetteRecovery(author, seriesMediaId, epSum.getSeriesTitle(), true);
+        }
+        String msg = eval.autoPreShield()
+                ? "Episode review saved — text starts pre-shielded under your Trust tier."
+                : (updating ? "Your episode review has been updated!" : "Your 5-category episode review has been published!");
+        return new ReviewService.ReviewSaveOutcome(true, false, msg, eval);
     }
 
     /**

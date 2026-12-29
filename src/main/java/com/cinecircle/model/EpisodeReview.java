@@ -24,6 +24,17 @@ public class EpisodeReview {
 
     private String authorName;
 
+    // Feature F17: Episode Review Spoiler Shield & Moderation State
+    private boolean containsSpoilers;
+    private int reportCount;
+    private boolean quarantined;
+    private String moderationStatus = "CLEAN";
+    private int riskScore;
+    private String riskClues;
+    private boolean reportedByViewer;
+    private String visibleReviewText;
+    private String spoilerMaskState = "VISIBLE";
+
     public EpisodeReview() {
     }
 
@@ -129,5 +140,45 @@ public class EpisodeReview {
 
     public void setAuthorName(String authorName) {
         this.authorName = authorName;
+    }
+
+    public boolean isContainsSpoilers() { return containsSpoilers; }
+    public void setContainsSpoilers(boolean containsSpoilers) { this.containsSpoilers = containsSpoilers; }
+
+    public int getReportCount() { return reportCount; }
+    public void setReportCount(int reportCount) { this.reportCount = reportCount; }
+
+    public boolean isQuarantined() { return quarantined; }
+    public void setQuarantined(boolean quarantined) { this.quarantined = quarantined; }
+
+    public String getModerationStatus() { return moderationStatus; }
+    public void setModerationStatus(String moderationStatus) { this.moderationStatus = moderationStatus; }
+
+    public int getRiskScore() { return riskScore; }
+    public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
+
+    public String getRiskClues() { return riskClues; }
+    public void setRiskClues(String riskClues) { this.riskClues = riskClues; }
+
+    public boolean isReportedByViewer() { return reportedByViewer; }
+    public void setReportedByViewer(boolean reportedByViewer) { this.reportedByViewer = reportedByViewer; }
+
+    public String getVisibleReviewText() {
+        return "VISIBLE".equals(spoilerMaskState) || "REVEALED".equals(spoilerMaskState)
+                ? (visibleReviewText != null ? visibleReviewText : reviewText)
+                : null;
+    }
+
+    public void setVisibleReviewText(String visibleReviewText) { this.visibleReviewText = visibleReviewText; }
+
+    public String getSpoilerMaskState() { return spoilerMaskState; }
+    public void setSpoilerMaskState(String spoilerMaskState) { this.spoilerMaskState = spoilerMaskState; }
+
+    public boolean isTextVisibleToViewer() {
+        return "VISIBLE".equals(spoilerMaskState) || "REVEALED".equals(spoilerMaskState);
+    }
+
+    public boolean isRedactedByMod() {
+        return "MOD_REDACTED".equalsIgnoreCase(moderationStatus) || "MOD_REDACTED".equals(spoilerMaskState);
     }
 }

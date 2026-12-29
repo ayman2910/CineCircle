@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friend Feed &amp; Requests — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f13-feed.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f13-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success f13-flash" role="status">
+            <span th:text="${successMessage}">Saved.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error f13-flash" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <header class="cc-page-header f13-header">
+            <div>
+                <h1>Friend Feed &amp; Requests</h1>
+                <p class="cc-page-subtitle">
+                    What other members watched lately, and what they want you to recommend next.
+                </p>
+            </div>
+            <a th:href="@{/social/prompts/new}" class="cc-btn cc-btn-primary">
+                Ask for a recommendation
+            </a>
+        </header>
+
+        <div class="f13-columns">
+            <section class="cc-panel f13-panel" aria-labelledby="f13-feed-heading">
+                <div class="f13-panel-head">
+                    <h2 id="f13-feed-heading" class="cc-section-title">Friend Activity</h2>
+                    <span class="f13-count-line cc-mono"
+                          th:text="${page.feedCount} + (page.feedCount == 1 ? ' recent review from other members' : ' recent reviews from other members')">
+                        20 recent reviews from other members
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(page.feed)}" class="cc-empty-state f13-empty">
+                    <h3>No friend activity yet.</h3>
+                    <p>Reviews from other users show here.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(page.feed)}" class="f13-feed-list">
+                    <article class="f13-feed-card" th:each="item : ${page.feed}">
+                        <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}" class="cc-poster-frame f13-poster">
+                            <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
+                                 th:src="${'https://image.tmdb.org/t/p/w500' + (item.posterPath.startsWith('/') ? '' : '/') + item.posterPath}"
+                                 th:alt="${item.title}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                            <div class="cc-poster-fallback"
+                                 th:style="${item.posterPath != null and !#strings.isEmpty(item.posterPath)} ? 'display:none;' : 'display:flex;'">
+                                <span class="cc-poster-initials"
+                                      th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="cc-poster-fallback-title" th:text="${item.title}">Title</span>
+                            </div>
+                        </a>
+
+                        <div class="f13-feed-body">
+                            <div class="f13-feed-top">
+                                <h3 class="f13-feed-title">
+                                    <a th:href="@{/reviews/media/{id}(id=${item.mediaId})}" th:text="${item.title}">Title</a>
+                                </h3>
+                                <span class="f13-score cc-mono"
+                                      th:text="${#numbers.formatDecimal(item.overallScore, 1, 2)}">8.40</span>
+                            </div>
+
+                            <p class="f13-feed-meta cc-mono">
+                                <span th:text="${item.authorName}">Member</span>
+                                <span th:if="${item.watchedDate != null}"
+                                      th:text="' · watched ' + ${#temporals.format(item.watchedDate, 'dd MMM yyyy')}"> · watched 01 Jan 2026</span>
+                            </p>
+
+                            <p class="f13-note" th:if="${item.shortNote != null}" th:text="${item.shortNote}">Short note.</p>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="cc-panel f13-panel" aria-labelledby="f13-prompts-heading">
+                <div class="f13-panel-head">
+                    <h2 id="f13-prompts-heading" class="cc-section-title">Recommendation Requests</h2>
+                    <span class="f13-count-line cc-mono"
+                          th:text="${page.promptCount} + (page.promptCount == 1 ? ' open request' : ' open requests')">
+                        0 open requests
+                    </span>
+                </div>
+
+                <div th:if="${#lists.isEmpty(page.prompts)}" class="cc-empty-state f13-empty">
+                    <h3>No requests yet.</h3>
+                    <p>Ask your first question.</p>
+                </div>
+
+                <div th:if="${!#lists.isEmpty(page.prompts)}" class="f13-prompt-list">
+                    <article class="f13-prompt-card" th:each="card : ${page.prompts}">
+                        <div class="f13-prompt-head">
+                            <span class="f13-prompt-author" th:text="${card.prompt.authorName}">Member</span>
+                            <span class="cc-badge cc-badge-accent"
+                                  th:if="${card.prompt.desiredVibe != null}"
+                                  th:text="${card.prompt.desiredVibe}">Cozy</span>
+                        </div>
+
+                        <h3 class="f13-prompt-text">
+                            <a th:href="@{/social/prompts/{id}(id=${card.prompt.id})}"
+                               th:text="${card.prompt.promptText}">What should I watch tonight?</a>
+                        </h3>
+
+                        <p class="f13-prompt-meta cc-mono"
+                           th:text="${#temporals.format(card.prompt.createdAt, 'dd MMM yyyy, HH:mm')} + ' · ' + ${card.replyCount} + (${card.replyCount} == 1 ? ' reply' : ' replies')">
+                            01 Jan 2026, 20:00 · 0 replies
+                        </p>
+
+                        <div class="f13-best" th:if="${card.bestReply != null}">
+                            <a th:href="@{/reviews/media/{id}(id=${card.bestReply.mediaId})}" class="cc-poster-frame f13-best-poster">
+                                <img th:if="${card.bestReply.posterPath != null and !#strings.isEmpty(card.bestReply.posterPath)}"
+                                     th:src="${'https://image.tmdb.org/t/p/w500' + (card.bestReply.posterPath.startsWith('/') ? '' : '/') + card.bestReply.posterPath}"
+                                     th:alt="${card.bestReply.title}"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.onerror=null; this.style.display='none'; if (this.nextElementSibling) { this.nextElementSibling.style.display='flex'; }"/>
+                                <div class="cc-poster-fallback"
+                                     th:style="${card.bestReply.posterPath != null and !#strings.isEmpty(card.bestReply.posterPath)} ? 'display:none;' : 'display:flex;'">
+                                    <span class="cc-poster-initials"
+                                          th:text="${#strings.isEmpty(card.bestReply.title) ? 'CC' : #strings.toUpperCase(#strings.substring(card.bestReply.title, 0, #strings.length(card.bestReply.title) >= 2 ? 2 : 1))}">CC</span>
+                                </div>
+                            </a>
+                            <div class="f13-best-copy">
+                                <span class="f13-best-label cc-mono">Best suggestion</span>
+                                <a th:href="@{/social/prompts/{id}(id=${card.prompt.id})}"
+                                   class="f13-best-title"
+                                   th:text="${card.bestReply.title}">Title</a>
+                                <span class="f13-best-votes cc-mono" th:text="${card.bestReply.upvoteLabel}">No upvotes yet</span>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

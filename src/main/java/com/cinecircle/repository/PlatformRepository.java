@@ -29,12 +29,51 @@ public class PlatformRepository {
     public record CatalogPlatformRow(long mediaId, String platformName, String accessType) {
     }
 
+    private static final String DEDUPED_AVAILABILITY_CTE =
+            "WITH deduped_availability AS ("
+                    + "    SELECT DISTINCT ON (sa.media_id, LOWER(TRIM(sa.platform_name)), UPPER(TRIM(sa.access_type))) "
+                    + "        sa.id AS sa_id, "
+                    + "        sa.media_id, "
+                    + "        TRIM(sa.platform_name) AS platform_name, "
+                    + "        UPPER(TRIM(sa.access_type)) AS access_type, "
+                    + "        sa.price "
+                    + "    FROM streaming_availability sa "
+                    + "    WHERE sa.platform_name IS NOT NULL AND TRIM(sa.platform_name) <> '' "
+                    + "      AND sa.access_type IS NOT NULL AND TRIM(sa.access_type) <> '' "
+                    + "    ORDER BY sa.media_id ASC, "
+                    + "             LOWER(TRIM(sa.platform_name)) ASC, "
+                    + "             UPPER(TRIM(sa.access_type)) ASC, "
+                    + "             sa.price ASC NULLS LAST, "
+                    + "             sa.id ASC"
+                    + ") ";
+
+    private static final String DEDUPED_AVAILABILITY_BY_MEDIA_CTE =
+            "WITH deduped_availability AS ("
+                    + "    SELECT DISTINCT ON (sa.media_id, LOWER(TRIM(sa.platform_name)), UPPER(TRIM(sa.access_type))) "
+                    + "        sa.id AS sa_id, "
+                    + "        sa.media_id, "
+                    + "        TRIM(sa.platform_name) AS platform_name, "
+                    + "        UPPER(TRIM(sa.access_type)) AS access_type, "
+                    + "        sa.price "
+                    + "    FROM streaming_availability sa "
+                    + "    WHERE sa.media_id = ? "
+                    + "      AND sa.platform_name IS NOT NULL AND TRIM(sa.platform_name) <> '' "
+                    + "      AND sa.access_type IS NOT NULL AND TRIM(sa.access_type) <> '' "
+                    + "    ORDER BY sa.media_id ASC, "
+                    + "             LOWER(TRIM(sa.platform_name)) ASC, "
+                    + "             UPPER(TRIM(sa.access_type)) ASC, "
+                    + "             sa.price ASC NULLS LAST, "
+                    + "             sa.id ASC"
+                    + ") ";
+
     private static final String BASE_MEDIA_AVAILABILITY_SELECT =
             "SELECT m.id AS media_id, m.tmdb_id, m.title, m.media_type, m.genre, m.country, "
                     + "m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
-                    + "sa.id AS sa_id, sa.platform_name, sa.access_type, sa.price "
+                    + "m.original_language, m.director, m.release_date, m.tmdb_rating, m.tmdb_vote_count, "
+                    + "m.top_cast, m.certification, m.backdrop_path, m.tagline, m.trailer_key, "
+                    + "sa.sa_id, sa.platform_name, sa.access_type, sa.price "
                     + "FROM media_items m "
-                    + "LEFT JOIN streaming_availability sa ON sa.media_id = m.id ";
+                    + "LEFT JOIN deduped_availability sa ON sa.media_id = m.id ";
 
     private static final ResultSetExtractor<List<MediaPlatformSummary>> MEDIA_SUMMARY_EXTRACTOR =
             PlatformRepository::extractMediaSummaries;
@@ -85,13 +124,16 @@ public class PlatformRepository {
     }
 
     public List<MediaPlatformSummary> findAllMediaWithAvailability(String searchQuery, String mediaType) {
-        StringBuilder sql = new StringBuilder(BASE_MEDIA_AVAILABILITY_SELECT)
+        StringBuilder sql = new StringBuilder(DEDUPED_AVAILABILITY_CTE)
+                .append(BASE_MEDIA_AVAILABILITY_SELECT)
                 .append("WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
         if (searchQuery != null && !searchQuery.isBlank()) {
-            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ?)");
+            sql.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR m.director ILIKE ? OR m.top_cast ILIKE ?)");
             String pattern = "%" + searchQuery.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
         }
@@ -119,11 +161,12 @@ public class PlatformRepository {
         if (mediaId == null) {
             return Optional.empty();
         }
-        String sql = BASE_MEDIA_AVAILABILITY_SELECT
+        String sql = DEDUPED_AVAILABILITY_BY_MEDIA_CTE
+                + BASE_MEDIA_AVAILABILITY_SELECT
                 + "WHERE m.id = ? "
                 + "ORDER BY m.title ASC, sa.price ASC NULLS LAST, sa.platform_name ASC";
 
-        List<MediaPlatformSummary> results = jdbcTemplate.query(sql, MEDIA_SUMMARY_EXTRACTOR, mediaId);
+        List<MediaPlatformSummary> results = jdbcTemplate.query(sql, MEDIA_SUMMARY_EXTRACTOR, mediaId, mediaId);
         if (results == null || results.isEmpty()) {
             return Optional.empty();
         }
@@ -144,12 +187,13 @@ public class PlatformRepository {
                 : accessType.trim().toUpperCase(Locale.ROOT);
 
         String updateSql = "UPDATE streaming_availability "
-                + "SET platform_name = ?, price = ? "
-                + "WHERE media_id = ? AND LOWER(platform_name) = LOWER(?) AND UPPER(access_type) = UPPER(?)";
+                + "SET platform_name = ?, access_type = ?, price = ? "
+                + "WHERE media_id = ? AND LOWER(TRIM(platform_name)) = LOWER(?) AND UPPER(TRIM(access_type)) = UPPER(?)";
 
         int updatedRows = jdbcTemplate.update(
                 updateSql,
                 trimmedPlatform,
+                normalizedAccessType,
                 price,
                 mediaId,
                 trimmedPlatform,
@@ -167,13 +211,25 @@ public class PlatformRepository {
                     normalizedAccessType,
                     price
             );
+        } else if (updatedRows > 1) {
+            String cleanupSql = "WITH ranked AS ("
+                    + "    SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn "
+                    + "    FROM streaming_availability "
+                    + "    WHERE media_id = ? "
+                    + "      AND LOWER(TRIM(platform_name)) = LOWER(?) "
+                    + "      AND UPPER(TRIM(access_type)) = UPPER(?)"
+                    + ") "
+                    + "DELETE FROM streaming_availability "
+                    + "WHERE id IN (SELECT id FROM ranked WHERE rn > 1)";
+            jdbcTemplate.update(cleanupSql, mediaId, trimmedPlatform, normalizedAccessType);
         }
     }
 
     public List<CatalogPlatformRow> findGlobalPlatformCoverage() {
-        String sql = "SELECT DISTINCT media_id, TRIM(platform_name) AS platform_name, UPPER(access_type) AS access_type "
+        String sql = "SELECT DISTINCT media_id, TRIM(platform_name) AS platform_name, UPPER(TRIM(access_type)) AS access_type "
                 + "FROM streaming_availability "
-                + "WHERE platform_name IS NOT NULL AND TRIM(platform_name) <> ''";
+                + "WHERE platform_name IS NOT NULL AND TRIM(platform_name) <> '' "
+                + "  AND access_type IS NOT NULL AND TRIM(access_type) <> ''";
         return jdbcTemplate.query(
                 sql,
                 (rs, rowNum) -> new CatalogPlatformRow(
@@ -202,11 +258,14 @@ public class PlatformRepository {
         if (availabilityId == null || mediaId == null) {
             return;
         }
-        jdbcTemplate.update(
-                "DELETE FROM streaming_availability WHERE id = ? AND media_id = ?",
-                availabilityId,
-                mediaId
-        );
+        String sql = "DELETE FROM streaming_availability sa "
+                + "USING streaming_availability target "
+                + "WHERE target.id = ? "
+                + "  AND target.media_id = ? "
+                + "  AND sa.media_id = target.media_id "
+                + "  AND LOWER(TRIM(sa.platform_name)) = LOWER(TRIM(target.platform_name)) "
+                + "  AND UPPER(TRIM(sa.access_type)) = UPPER(TRIM(target.access_type))";
+        jdbcTemplate.update(sql, availabilityId, mediaId);
     }
 
     private static List<MediaPlatformSummary> extractMediaSummaries(ResultSet rs) throws SQLException {
@@ -243,6 +302,22 @@ public class PlatformRepository {
         media.setPosterPath(rs.getString("poster_path"));
         media.setOverview(rs.getString("overview"));
         media.setFamilySafe(rs.getBoolean("is_family_safe"));
+        media.setOriginalLanguage(rs.getString("original_language"));
+        media.setDirector(rs.getString("director"));
+        java.sql.Date releaseDate = rs.getDate("release_date");
+        if (releaseDate != null) {
+            media.setReleaseDate(releaseDate.toLocalDate());
+        }
+        Object tmdbRatingObj = rs.getObject("tmdb_rating");
+        if (tmdbRatingObj instanceof Number num) {
+            media.setTmdbRating(num.doubleValue());
+        }
+        media.setTmdbVoteCount((Integer) rs.getObject("tmdb_vote_count"));
+        media.setTopCast(rs.getString("top_cast"));
+        media.setCertification(rs.getString("certification"));
+        media.setBackdropPath(rs.getString("backdrop_path"));
+        media.setTagline(rs.getString("tagline"));
+        media.setTrailerKey(rs.getString("trailer_key"));
         return media;
     }
 

@@ -275,6 +275,13 @@ public final class EpisodeViewModels {
         private EpisodeProgress progress;
         private BingePaceStats stats;
         private Episode nextEpisode;
+        private String activityLabel;
+        private boolean staleWatching;
+        private String catalogSpanLabel;
+        private boolean hasNewEpisodesHint;
+        private int newEpisodesDelta;
+        private String languageLabel;
+        private String seriesStatusLabel;
 
         public SeriesTrackerSummary() {
         }
@@ -318,17 +325,82 @@ public final class EpisodeViewModels {
         public void setNextEpisode(Episode nextEpisode) {
             this.nextEpisode = nextEpisode;
         }
+
+        public String getActivityLabel() {
+            return activityLabel;
+        }
+
+        public void setActivityLabel(String activityLabel) {
+            this.activityLabel = activityLabel;
+        }
+
+        public boolean isStaleWatching() {
+            return staleWatching;
+        }
+
+        public void setStaleWatching(boolean staleWatching) {
+            this.staleWatching = staleWatching;
+        }
+
+        public String getCatalogSpanLabel() {
+            return catalogSpanLabel;
+        }
+
+        public void setCatalogSpanLabel(String catalogSpanLabel) {
+            this.catalogSpanLabel = catalogSpanLabel;
+        }
+
+        public boolean isHasNewEpisodesHint() {
+            return hasNewEpisodesHint;
+        }
+
+        public void setHasNewEpisodesHint(boolean hasNewEpisodesHint) {
+            this.hasNewEpisodesHint = hasNewEpisodesHint;
+        }
+
+        public int getNewEpisodesDelta() {
+            return newEpisodesDelta;
+        }
+
+        public void setNewEpisodesDelta(int newEpisodesDelta) {
+            this.newEpisodesDelta = newEpisodesDelta;
+        }
+
+        public String getLanguageLabel() {
+            return languageLabel;
+        }
+
+        public void setLanguageLabel(String languageLabel) {
+            this.languageLabel = languageLabel;
+        }
+
+        public String getSeriesStatusLabel() {
+            return seriesStatusLabel;
+        }
+
+        public void setSeriesStatusLabel(String seriesStatusLabel) {
+            this.seriesStatusLabel = seriesStatusLabel;
+        }
     }
 
     public static class SeriesTrackerDetail {
         private MediaItem series;
         private String resolvedPosterUrl;
+        private String resolvedBackdropUrl;
         private EpisodeProgress progress;
         private BingePaceStats stats;
         private Episode nextEpisode;
         private List<SeasonGroup> seasons = new ArrayList<>();
         private boolean hasEpisodes;
         private boolean canSyncFromTmdb;
+        private String activityLabel;
+        private boolean staleWatching;
+        private String catalogSpanLabel;
+        private boolean hasNewEpisodesHint;
+        private int newEpisodesDelta;
+        private String languageLabel;
+        private String seriesStatusLabel;
+        private String lastAirDateLabel;
 
         public SeriesTrackerDetail() {
         }
@@ -347,6 +419,14 @@ public final class EpisodeViewModels {
 
         public void setResolvedPosterUrl(String resolvedPosterUrl) {
             this.resolvedPosterUrl = resolvedPosterUrl;
+        }
+
+        public String getResolvedBackdropUrl() {
+            return resolvedBackdropUrl;
+        }
+
+        public void setResolvedBackdropUrl(String resolvedBackdropUrl) {
+            this.resolvedBackdropUrl = resolvedBackdropUrl;
         }
 
         public EpisodeProgress getProgress() {
@@ -395,6 +475,70 @@ public final class EpisodeViewModels {
 
         public void setCanSyncFromTmdb(boolean canSyncFromTmdb) {
             this.canSyncFromTmdb = canSyncFromTmdb;
+        }
+
+        public String getActivityLabel() {
+            return activityLabel;
+        }
+
+        public void setActivityLabel(String activityLabel) {
+            this.activityLabel = activityLabel;
+        }
+
+        public boolean isStaleWatching() {
+            return staleWatching;
+        }
+
+        public void setStaleWatching(boolean staleWatching) {
+            this.staleWatching = staleWatching;
+        }
+
+        public String getCatalogSpanLabel() {
+            return catalogSpanLabel;
+        }
+
+        public void setCatalogSpanLabel(String catalogSpanLabel) {
+            this.catalogSpanLabel = catalogSpanLabel;
+        }
+
+        public boolean isHasNewEpisodesHint() {
+            return hasNewEpisodesHint;
+        }
+
+        public void setHasNewEpisodesHint(boolean hasNewEpisodesHint) {
+            this.hasNewEpisodesHint = hasNewEpisodesHint;
+        }
+
+        public int getNewEpisodesDelta() {
+            return newEpisodesDelta;
+        }
+
+        public void setNewEpisodesDelta(int newEpisodesDelta) {
+            this.newEpisodesDelta = newEpisodesDelta;
+        }
+
+        public String getLanguageLabel() {
+            return languageLabel;
+        }
+
+        public void setLanguageLabel(String languageLabel) {
+            this.languageLabel = languageLabel;
+        }
+
+        public String getSeriesStatusLabel() {
+            return seriesStatusLabel;
+        }
+
+        public void setSeriesStatusLabel(String seriesStatusLabel) {
+            this.seriesStatusLabel = seriesStatusLabel;
+        }
+
+        public String getLastAirDateLabel() {
+            return lastAirDateLabel;
+        }
+
+        public void setLastAirDateLabel(String lastAirDateLabel) {
+            this.lastAirDateLabel = lastAirDateLabel;
         }
     }
 }

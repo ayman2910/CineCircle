@@ -1,5 +1,8 @@
 package com.cinecircle.repository;
 
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
+import com.cinecircle.model.ChallengeViewModels.RewatchPolicy;
 import com.cinecircle.model.MediaReviewSummary;
 import com.cinecircle.model.Review;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,9 +17,11 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Explicit SQL repository for Feature F6 (5-category ratings &amp; reviews) and shared review reads.
@@ -24,10 +29,25 @@ import java.util.Optional;
 @Repository
 public class ReviewRepository {
 
+    public record JoinedChallengeCriterionRow(
+            long challengeId,
+            String challengeTitle,
+            CriterionRow criterion,
+            boolean inPool,
+            boolean onOwnedPlatform
+    ) {
+    }
+
+    private static final String WEIGHTED_OVERALL_SQL =
+            "ROUND((r.story_score * 0.30 + r.acting_score * 0.20 + r.visuals_score * 0.20 "
+                    + "+ r.music_score * 0.15 + r.rewatch_score * 0.15)::numeric, 2)::double precision";
+
     private static final String REVIEW_WITH_MEDIA_SELECT =
             "SELECT r.id, r.user_id, r.media_id, r.story_score, r.acting_score, "
-                    + "r.visuals_score, r.music_score, r.rewatch_score, r.overall_score, "
+                    + "r.visuals_score, r.music_score, r.rewatch_score, "
+                    + WEIGHTED_OVERALL_SQL + " AS overall_score, "
                     + "r.review_text, r.is_rewatch, r.watched_date, r.created_at, "
+                    + "r.contains_spoilers, r.report_count, r.is_quarantined, r.moderation_status, "
                     + "u.name AS author_name, "
                     + "m.title AS media_title, m.media_type AS media_type, "
                     + "m.release_year AS media_release_year, m.poster_path AS media_poster_path "
@@ -63,8 +83,10 @@ public class ReviewRepository {
 
         StringBuilder whereClause = new StringBuilder("WHERE 1=1");
         if (search != null && !search.isBlank()) {
-            whereClause.append(" AND (m.title ILIKE ? OR m.genre ILIKE ?)");
+            whereClause.append(" AND (m.title ILIKE ? OR m.genre ILIKE ? OR m.director ILIKE ? OR m.top_cast ILIKE ?)");
             String pattern = "%" + search.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
         }
@@ -122,8 +144,10 @@ public class ReviewRepository {
             return List.of();
         }
         String sql = "SELECT r.id, r.user_id, r.media_id, r.story_score, r.acting_score, "
-                + "r.visuals_score, r.music_score, r.rewatch_score, r.overall_score, "
+                + "r.visuals_score, r.music_score, r.rewatch_score, "
+                + WEIGHTED_OVERALL_SQL + " AS overall_score, "
                 + "r.review_text, r.is_rewatch, r.watched_date, r.created_at, "
+                + "r.contains_spoilers, r.report_count, r.is_quarantined, r.moderation_status, "
                 + "u.name AS author_name "
                 + "FROM reviews r "
                 + "JOIN users u ON u.id = r.user_id "
@@ -169,8 +193,12 @@ public class ReviewRepository {
         );
         String sql = "INSERT INTO reviews ("
                 + "user_id, media_id, story_score, acting_score, visuals_score, "
-                + "music_score, rewatch_score, overall_score, review_text, is_rewatch, watched_date"
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+                + "music_score, rewatch_score, overall_score, review_text, is_rewatch, watched_date, "
+                + "contains_spoilers, is_quarantined, moderation_status, risk_score, risk_clues"
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+        String modStatus = (review.getModerationStatus() == null || review.getModerationStatus().isBlank())
+                ? "CLEAN"
+                : review.getModerationStatus();
         Long generatedId = jdbcTemplate.queryForObject(
                 sql,
                 Long.class,
@@ -184,7 +212,12 @@ public class ReviewRepository {
                 review.getOverallScore(),
                 review.getReviewText(),
                 review.isRewatch(),
-                watchedSqlDate
+                watchedSqlDate,
+                review.isContainsSpoilers(),
+                review.isQuarantined(),
+                modStatus,
+                review.getRiskScore(),
+                review.getRiskClues()
         );
         if (generatedId != null) {
             review.setId(generatedId);
@@ -204,7 +237,13 @@ public class ReviewRepository {
         );
         String sql = "UPDATE reviews "
                 + "SET story_score = ?, acting_score = ?, visuals_score = ?, music_score = ?, "
-                + "rewatch_score = ?, overall_score = ?, review_text = ?, watched_date = ? "
+                + "rewatch_score = ?, overall_score = ?, review_text = ?, watched_date = ?, "
+                + "contains_spoilers = CASE WHEN moderation_status = 'MOD_LOCKED_SPOILER' THEN TRUE ELSE ? END, "
+                + "is_quarantined = (is_quarantined OR ?), "
+                + "moderation_status = CASE WHEN ? THEN 'PRE_SHIELDED' "
+                + "    WHEN moderation_status = 'MOD_REDACTED' AND ? IS NOT NULL THEN 'CLEAN' "
+                + "    ELSE moderation_status END, "
+                + "risk_score = ?, risk_clues = ?, content_updated_at = CURRENT_TIMESTAMP "
                 + "WHERE id = ? AND user_id = ?";
         return jdbcTemplate.update(
                 sql,
@@ -216,6 +255,12 @@ public class ReviewRepository {
                 review.getOverallScore(),
                 review.getReviewText(),
                 watchedSqlDate,
+                review.isContainsSpoilers(),
+                review.isQuarantined(),
+                review.isQuarantined(),
+                review.getReviewText(),
+                review.getRiskScore(),
+                review.getRiskClues(),
                 review.getId(),
                 review.getUserId()
         );
@@ -230,6 +275,149 @@ public class ReviewRepository {
         }
         String sql = "DELETE FROM reviews WHERE id = ? AND user_id = ?";
         return jdbcTemplate.update(sql, reviewId, userId);
+    }
+
+    public boolean isMediaInActiveWatchlist(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null) {
+            return false;
+        }
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM watchlist_items "
+                        + "WHERE user_id = ? AND media_id = ? AND is_archived = FALSE)",
+                Boolean.class,
+                userId,
+                mediaId
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public Set<Long> findPendingReportedReviewIdsByUser(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null) {
+            return Set.of();
+        }
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT sr.review_id FROM spoiler_reports sr "
+                        + "JOIN reviews r ON r.id = sr.review_id "
+                        + "WHERE sr.reporter_id = ? AND r.media_id = ? AND sr.resolution_status = 'PENDING'",
+                (rs, rn) -> rs.getLong("review_id"),
+                userId, mediaId
+        );
+        return new HashSet<>(ids);
+    }
+
+    public boolean hasUserCompletedSeries(Long userId, Long seriesMediaId) {
+        if (userId == null || seriesMediaId == null) {
+            return false;
+        }
+        Boolean completed = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM episode_progress "
+                        + "WHERE user_id = ? AND series_media_id = ? AND UPPER(watch_status) = 'COMPLETED')",
+                Boolean.class,
+                userId, seriesMediaId
+        );
+        return Boolean.TRUE.equals(completed);
+    }
+
+    /**
+     * Loads criteria strictly for the viewer's joined, active, live-season F20 challenges in 1 query.
+     */
+    public List<JoinedChallengeCriterionRow> findJoinedActiveChallengeCriteria(Long userId, Long mediaId) {
+        if (userId == null || mediaId == null || jdbcTemplate == null) {
+            return List.of();
+        }
+        String sql = "SELECT "
+                + "    wc.id AS challenge_id, "
+                + "    wc.title AS challenge_title, "
+                + "    wc.required_genre AS legacy_genre, "
+                + "    wc.max_runtime_rule AS legacy_max_runtime, "
+                + "    cc.id AS criterion_id, "
+                + "    cc.position, "
+                + "    cc.label, "
+                + "    cc.metric, "
+                + "    cc.genre, "
+                + "    cc.country, "
+                + "    cc.region, "
+                + "    cc.original_language, "
+                + "    cc.director, "
+                + "    cc.media_type, "
+                + "    cc.min_year, "
+                + "    cc.max_year, "
+                + "    cc.min_runtime, "
+                + "    cc.max_runtime, "
+                + "    cc.vibe_tag, "
+                + "    COALESCE(cc.family_safe_only, FALSE) AS family_safe_only, "
+                + "    COALESCE(cc.owned_platform_only, FALSE) AS owned_platform_only, "
+                + "    COALESCE(cc.pool_only, FALSE) AS pool_only, "
+                + "    cc.rewatch_policy, "
+                + "    cc.min_review_chars, "
+                + "    COALESCE(cc.required_count, 1) AS required_count, "
+                + "    EXISTS ( "
+                + "        SELECT 1 FROM challenge_pool_items cpi "
+                + "        WHERE cpi.challenge_id = wc.id AND cpi.media_id = ? "
+                + "    ) AS in_pool, "
+                + "    EXISTS ( "
+                + "        SELECT 1 FROM streaming_availability sa "
+                + "        JOIN user_subscriptions us "
+                + "          ON LOWER(TRIM(us.platform_name)) = LOWER(TRIM(sa.platform_name)) "
+                + "        WHERE us.user_id = ? "
+                + "          AND sa.media_id = ? "
+                + "          AND UPPER(TRIM(sa.access_type)) IN ('SUBSCRIPTION', 'FREE') "
+                + "    ) AS on_owned_platform "
+                + "FROM user_challenges uc "
+                + "JOIN watch_challenges wc ON wc.id = uc.challenge_id "
+                + "LEFT JOIN challenge_criteria cc ON cc.challenge_id = wc.id "
+                + "WHERE uc.user_id = ? "
+                + "  AND uc.is_active = TRUE "
+                + "  AND wc.is_published = TRUE "
+                + "  AND (wc.start_date IS NULL OR wc.start_date <= CURRENT_DATE) "
+                + "  AND (wc.end_date IS NULL OR wc.end_date >= CURRENT_DATE) "
+                + "ORDER BY wc.id ASC, cc.position ASC NULLS LAST";
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            long challengeId = rs.getLong("challenge_id");
+            String challengeTitle = rs.getString("challenge_title");
+            CriterionRow criterion;
+            if (rs.getObject("criterion_id") == null) {
+                criterion = new CriterionRow(
+                        0L, challengeId, 0, challengeTitle, ChallengeMetric.TITLES,
+                        rs.getString("legacy_genre"), null, null, null, null, null,
+                        null, null, null, (Integer) rs.getObject("legacy_max_runtime"),
+                        null, false, false, false, RewatchPolicy.ALLOW, null, 1
+                );
+            } else {
+                criterion = new CriterionRow(
+                        rs.getLong("criterion_id"),
+                        challengeId,
+                        rs.getInt("position"),
+                        rs.getString("label"),
+                        ChallengeMetric.fromDb(rs.getString("metric")),
+                        rs.getString("genre"),
+                        rs.getString("country"),
+                        rs.getString("region"),
+                        rs.getString("original_language"),
+                        rs.getString("director"),
+                        rs.getString("media_type"),
+                        (Integer) rs.getObject("min_year"),
+                        (Integer) rs.getObject("max_year"),
+                        (Integer) rs.getObject("min_runtime"),
+                        (Integer) rs.getObject("max_runtime"),
+                        rs.getString("vibe_tag"),
+                        rs.getBoolean("family_safe_only"),
+                        rs.getBoolean("owned_platform_only"),
+                        rs.getBoolean("pool_only"),
+                        RewatchPolicy.fromDb(rs.getString("rewatch_policy")),
+                        (Integer) rs.getObject("min_review_chars"),
+                        rs.getInt("required_count")
+                );
+            }
+            return new JoinedChallengeCriterionRow(
+                    challengeId,
+                    challengeTitle,
+                    criterion,
+                    rs.getBoolean("in_pool"),
+                    rs.getBoolean("on_owned_platform")
+            );
+        }, mediaId, userId, mediaId, userId);
     }
 
     /**
@@ -260,7 +448,8 @@ public class ReviewRepository {
         return "WITH latest_user_reviews AS ("
                 + "    SELECT DISTINCT ON (r.user_id, r.media_id) "
                 + "        r.user_id, r.media_id, r.story_score, r.acting_score, "
-                + "        r.visuals_score, r.music_score, r.rewatch_score, r.overall_score "
+                + "        r.visuals_score, r.music_score, r.rewatch_score, "
+                + WEIGHTED_OVERALL_SQL + " AS overall_score "
                 + "    FROM reviews r" + mediaFilter
                 + "    ORDER BY r.user_id, r.media_id, r.watched_date DESC, r.created_at DESC, r.id DESC"
                 + "), "
@@ -287,7 +476,8 @@ public class ReviewRepository {
                 + "    WHERE lur.user_id = ?"
                 + ") "
                 + "SELECT m.id AS media_id, m.title, m.media_type, m.genre, m.country, "
-                + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, "
+                + "    m.release_year, m.runtime_minutes, m.vibe_tags, m.poster_path, m.overview, m.is_family_safe, "
+                + "    m.director, m.top_cast, m.original_language, m.tagline, m.certification, m.trailer_key, m.backdrop_path, "
                 + "    COALESCE(cs.reviewer_count, 0) AS reviewer_count, "
                 + "    COALESCE(tc.total_review_count, 0) AS total_review_count, "
                 + "    cs.avg_overall, cs.avg_story, cs.avg_acting, "
@@ -314,6 +504,11 @@ public class ReviewRepository {
         r.setOverallScore(rs.getDouble("overall_score"));
         r.setReviewText(rs.getString("review_text"));
         r.setRewatch(rs.getBoolean("is_rewatch"));
+        r.setContainsSpoilers(rs.getBoolean("contains_spoilers"));
+        r.setReportCount(rs.getInt("report_count"));
+        r.setQuarantined(rs.getBoolean("is_quarantined"));
+        String modStatus = rs.getString("moderation_status");
+        r.setModerationStatus(modStatus != null ? modStatus : "CLEAN");
 
         Date watchedSqlDate = rs.getDate("watched_date");
         if (watchedSqlDate != null) {
@@ -347,6 +542,14 @@ public class ReviewRepository {
         summary.setVibeTags(rs.getString("vibe_tags"));
         summary.setPosterPath(rs.getString("poster_path"));
         summary.setOverview(rs.getString("overview"));
+        summary.setFamilySafe(rs.getBoolean("is_family_safe"));
+        summary.setDirector(rs.getString("director"));
+        summary.setTopCast(rs.getString("top_cast"));
+        summary.setOriginalLanguage(rs.getString("original_language"));
+        summary.setTagline(rs.getString("tagline"));
+        summary.setCertification(rs.getString("certification"));
+        summary.setTrailerKey(rs.getString("trailer_key"));
+        summary.setBackdropPath(rs.getString("backdrop_path"));
         summary.setReviewerCount(rs.getInt("reviewer_count"));
         summary.setTotalReviewCount(rs.getInt("total_review_count"));
         summary.setAvgOverall(getNullableDouble(rs, "avg_overall"));

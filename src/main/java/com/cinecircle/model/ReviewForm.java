@@ -21,6 +21,8 @@ public class ReviewForm {
     private LocalDate watchedDate = LocalDate.now();
 
     private boolean logAsRewatch = false;
+    private boolean containsSpoilers = false;
+    private boolean acknowledgeRiskWarning = false;
 
     public ReviewForm() {
     }
@@ -95,5 +97,21 @@ public class ReviewForm {
 
     public void setLogAsRewatch(boolean logAsRewatch) {
         this.logAsRewatch = logAsRewatch;
+    }
+
+    public boolean isContainsSpoilers() {
+        return containsSpoilers;
+    }
+
+    public void setContainsSpoilers(boolean containsSpoilers) {
+        this.containsSpoilers = containsSpoilers;
+    }
+
+    public boolean isAcknowledgeRiskWarning() {
+        return acknowledgeRiskWarning;
+    }
+
+    public void setAcknowledgeRiskWarning(boolean acknowledgeRiskWarning) {
+        this.acknowledgeRiskWarning = acknowledgeRiskWarning;
     }
 }

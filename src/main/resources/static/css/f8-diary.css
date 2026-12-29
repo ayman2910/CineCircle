@@ -1,0 +1,501 @@
+/*
+ * Feature F08 — Personal Watch Diary, Rewatch Logger and Calendar Timeline.
+ * Every class is prefixed with .f8- and every colour uses a --cc-* token.
+ */
+
+.f8-page {
+    padding-bottom: 3rem;
+}
+
+.f8-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.f8-header-copy h1 {
+    margin: 0 0 0.35rem;
+}
+
+.f8-header-copy .cc-page-subtitle {
+    max-width: 62ch;
+    margin: 0;
+}
+
+.f8-header-actions {
+    display: flex;
+    gap: 0.6rem;
+}
+
+.f8-stat-strip {
+    margin-bottom: 1.5rem;
+}
+
+.f8-back {
+    display: inline-block;
+    margin-bottom: 1rem;
+    color: var(--cc-text-muted);
+    font-size: 0.85rem;
+    text-decoration: none;
+    transition: color 150ms var(--cc-ease);
+}
+
+.f8-back:hover,
+.f8-back:focus-visible {
+    color: var(--cc-accent-text);
+}
+
+/* ---------------------------------------------------------- calendar */
+
+.f8-calendar-panel {
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.f8-calendar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.f8-calendar-head .cc-section-title {
+    margin: 0;
+}
+
+.f8-month-nav {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.f8-weekdays,
+.f8-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+.f8-weekdays {
+    margin-bottom: 0.4rem;
+}
+
+.f8-weekdays span {
+    padding: 0 0.4rem;
+    color: var(--cc-text-muted);
+    font-family: var(--cc-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.f8-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-height: 96px;
+    padding: 0.45rem;
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-subtle);
+    overflow: hidden;
+}
+
+.f8-cell.is-outside {
+    opacity: 0.45;
+    background: transparent;
+}
+
+.f8-cell.is-today {
+    border-color: var(--cc-accent-border);
+    box-shadow: inset 0 0 0 1px var(--cc-accent-border);
+}
+
+.f8-day {
+    color: var(--cc-text-muted);
+    font-size: 0.72rem;
+}
+
+.f8-cell.is-today .f8-day {
+    color: var(--cc-accent-text);
+}
+
+.f8-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem;
+    padding: 0.22rem 0.35rem;
+    border-radius: var(--cc-radius-sm);
+    background: var(--cc-bg-hover);
+    color: var(--cc-text);
+    text-decoration: none;
+    font-size: 0.74rem;
+    line-height: 1.25;
+    transition: background 150ms var(--cc-ease);
+}
+
+.f8-entry:hover,
+.f8-entry:focus-visible {
+    background: var(--cc-accent-soft);
+}
+
+.f8-entry-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.f8-entry-score {
+    color: var(--cc-accent-text);
+    font-size: 0.68rem;
+}
+
+.f8-entry-flag {
+    width: 100%;
+    color: var(--cc-text-muted);
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* ------------------------------------------------------- recent list */
+
+.f8-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+}
+
+.f8-section-head .cc-section-title {
+    margin: 0;
+}
+
+.f8-recent-panel {
+    padding: 1.25rem;
+}
+
+.f8-recent-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.f8-recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0;
+    border-top: 1px solid var(--cc-border);
+}
+
+.f8-recent-row:first-child {
+    border-top: none;
+}
+
+.f8-recent-date {
+    width: 7.5rem;
+    color: var(--cc-text-muted);
+    font-size: 0.76rem;
+}
+
+.f8-recent-title {
+    flex: 1 1 14rem;
+    color: var(--cc-text);
+    font-family: var(--cc-font-display);
+    font-size: 0.98rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: color 150ms var(--cc-ease);
+}
+
+.f8-recent-title:hover,
+.f8-recent-title:focus-visible {
+    color: var(--cc-accent-text);
+}
+
+.f8-recent-score {
+    color: var(--cc-accent-text);
+    font-size: 0.78rem;
+}
+
+/* ------------------------------------------------------------- form */
+
+.f8-form {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.f8-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 1.25rem;
+}
+
+.f8-form-row .cc-field {
+    min-width: 12rem;
+}
+
+.f8-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 18rem;
+    flex: 1 1 22rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.f8-mode legend {
+    padding: 0;
+    margin-bottom: 0.45rem;
+    color: var(--cc-text-muted);
+    font-family: var(--cc-font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.f8-mode .f8-check {
+    margin: 0;
+}
+
+.f8-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-subtle);
+    color: var(--cc-text-secondary);
+    font-size: 0.84rem;
+    line-height: 1.45;
+    cursor: pointer;
+}
+
+.f8-check input {
+    margin-top: 0.2rem;
+    accent-color: var(--cc-accent);
+}
+
+.f8-score-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.9rem;
+}
+
+.f8-textarea {
+    resize: vertical;
+    min-height: 6rem;
+}
+
+.f8-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+/* ------------------------------------------------------- title page */
+
+.f8-title-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.f8-title-poster {
+    width: 140px;
+    flex: 0 0 auto;
+}
+
+.f8-title-copy {
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.f8-title-copy h1 {
+    margin: 0 0 0.35rem;
+}
+
+.f8-title-meta {
+    margin: 0 0 0.55rem;
+}
+
+.f8-title-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0 0 0.9rem;
+}
+
+.f8-title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.f8-delta-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.f8-delta-value {
+    min-width: 7rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+    background: var(--cc-bg-subtle);
+    color: var(--cc-text-secondary);
+    font-size: 1.9rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.f8-delta-value.is-up {
+    border-color: var(--cc-safe-border);
+    background: var(--cc-safe-soft);
+    color: var(--cc-safe);
+}
+
+.f8-delta-value.is-down {
+    border-color: var(--cc-danger-border);
+    background: var(--cc-danger-soft);
+    color: var(--cc-danger);
+}
+
+.f8-delta-copy .cc-section-title {
+    margin: 0 0 0.3rem;
+}
+
+.f8-delta-text {
+    margin: 0 0 0.35rem;
+    color: var(--cc-text);
+    font-size: 0.95rem;
+}
+
+.f8-delta-sub {
+    margin: 0.1rem 0;
+    color: var(--cc-text-muted);
+    font-size: 0.74rem;
+}
+
+.f8-history-panel {
+    padding: 1.25rem;
+}
+
+.f8-table-wrap {
+    overflow-x: auto;
+}
+
+.f8-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+}
+
+.f8-table th {
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid var(--cc-border-strong);
+    color: var(--cc-text-muted);
+    font-family: var(--cc-font-mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.f8-table td {
+    padding: 0.65rem 0.6rem;
+    border-bottom: 1px solid var(--cc-border);
+    color: var(--cc-text-secondary);
+    vertical-align: top;
+}
+
+.f8-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.f8-table .f8-cell-strong {
+    color: var(--cc-accent-text);
+    font-weight: 600;
+}
+
+.f8-note {
+    min-width: 14rem;
+    max-width: 32rem;
+    color: var(--cc-text);
+}
+
+.f8-note-empty {
+    color: var(--cc-text-muted);
+}
+
+.f8-empty {
+    text-align: center;
+}
+
+/* ----------------------------------------------------------- mobile */
+
+@media (max-width: 900px) {
+    .f8-cell {
+        min-height: 78px;
+        padding: 0.35rem;
+    }
+
+    .f8-entry {
+        font-size: 0.68rem;
+    }
+
+    .f8-entry-score {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .f8-weekdays span {
+        padding: 0;
+        font-size: 0.6rem;
+        letter-spacing: 0.03em;
+        text-align: center;
+        overflow: hidden;
+    }
+
+    .f8-title-poster {
+        width: 104px;
+    }
+
+    .f8-delta-value {
+        font-size: 1.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .f8-back,
+    .f8-entry,
+    .f8-recent-title {
+        transition: none;
+    }
+}

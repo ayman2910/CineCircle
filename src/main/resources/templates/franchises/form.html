@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${formTitle} + ' — CineCircle'">Franchise guide form — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f5-franchises.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f5-page">
+        <div th:if="${successMessage}" class="cc-flash cc-flash-success" role="status">
+            <span th:text="${successMessage}">Saved.</span>
+        </div>
+        <div th:if="${warningMessage}" class="cc-flash cc-flash-warning" role="status">
+            <span th:text="${warningMessage}">Notice.</span>
+        </div>
+        <div th:if="${errorMessage}" class="cc-flash cc-flash-error" role="alert">
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <a th:href="@{/franchises}" class="f5-back-link">&larr; All franchise guides</a>
+
+        <header class="cc-page-header f5-header">
+            <div>
+                <h1 th:text="${formTitle}">New franchise guide</h1>
+                <p class="cc-page-subtitle">
+                    Give the saga a name. You can add titles on the guide page after you save.
+                </p>
+            </div>
+        </header>
+
+        <section class="cc-panel f5-form-panel">
+            <form th:action="${guide.id == null} ? @{/franchises} : @{/franchises/{id}(id=${guide.id})}"
+                  method="post" class="f5-form">
+                <label class="f5-label" for="franchiseName">Franchise name</label>
+                <input class="cc-input" id="franchiseName" name="franchiseName" type="text"
+                       maxlength="150" required
+                       th:value="${guide.franchiseName}"
+                       placeholder="Star Wars">
+
+                <label class="f5-label" for="description">Description (optional)</label>
+                <textarea class="cc-input f5-textarea" id="description" name="description"
+                          rows="4" maxlength="1000"
+                          th:text="${guide.description}"
+                          placeholder="The Skywalker saga in story order."></textarea>
+                <p class="f5-help">Up to 1000 characters.</p>
+
+                <div class="f5-form-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary"
+                            th:text="${guide.id == null ? 'Create guide' : 'Save changes'}">Create guide</button>
+                    <a th:href="${guide.id == null} ? @{/franchises} : @{/franchises/{id}(id=${guide.id})}"
+                       class="cc-btn cc-btn-ghost">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

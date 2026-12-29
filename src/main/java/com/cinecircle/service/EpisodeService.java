@@ -13,6 +13,8 @@ import com.cinecircle.repository.EpisodeRepository.SeriesWithEpisodeCount;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -135,8 +137,29 @@ public class EpisodeService {
         }
     }
 
+    public static final long STALE_WATCHING_DAYS = 30L;
+
     private static final String TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
+    private static final String TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280";
+    private static final DateTimeFormatter MONTH_DAY_FMT = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
+    private static final DateTimeFormatter FULL_DATE_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
     private static final Set<String> VALID_WATCH_STATUSES = Set.of("WATCHING", "ON_HOLD", "DROPPED", "COMPLETED");
+    private static final Map<String, String> LANGUAGE_LABELS = Map.ofEntries(
+            Map.entry("bn", "Bangla"),
+            Map.entry("en", "English"),
+            Map.entry("hi", "Hindi"),
+            Map.entry("ja", "Japanese"),
+            Map.entry("ko", "Korean"),
+            Map.entry("fr", "French"),
+            Map.entry("es", "Spanish"),
+            Map.entry("de", "German"),
+            Map.entry("it", "Italian"),
+            Map.entry("zh", "Chinese"),
+            Map.entry("fa", "Persian"),
+            Map.entry("ar", "Arabic"),
+            Map.entry("tr", "Turkish"),
+            Map.entry("pt", "Portuguese")
+    );
 
     private final EpisodeRepository episodeRepository;
     private final EpisodeTmdbSyncService episodeTmdbSyncService;
@@ -147,17 +170,107 @@ public class EpisodeService {
     }
 
     public String resolvePosterUrl(String posterPath) {
-        if (posterPath == null || posterPath.isBlank()) {
+        return resolveTmdbImageUrl(posterPath, TMDB_IMAGE_BASE);
+    }
+
+    public String resolveBackdropUrl(String backdropPath) {
+        return resolveTmdbImageUrl(backdropPath, TMDB_BACKDROP_BASE);
+    }
+
+    private static String resolveTmdbImageUrl(String path, String baseUrl) {
+        if (path == null || path.isBlank()) {
             return null;
         }
-        String trimmed = posterPath.trim();
+        String trimmed = path.trim();
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             return trimmed;
         }
         if (trimmed.startsWith("/")) {
-            return TMDB_IMAGE_BASE + trimmed;
+            return baseUrl + trimmed;
         }
-        return TMDB_IMAGE_BASE + "/" + trimmed;
+        return baseUrl + "/" + trimmed;
+    }
+
+    public String formatActivityLabel(EpisodeProgress progress, LocalDateTime now) {
+        if (progress == null) {
+            return null;
+        }
+        LocalDate today = (now != null ? now : LocalDateTime.now()).toLocalDate();
+        if ("COMPLETED".equalsIgnoreCase(normalizeWatchStatus(progress.getWatchStatus()))
+                && progress.getCompletedAt() != null) {
+            return "Finished " + progress.getCompletedAt().toLocalDate().format(MONTH_DAY_FMT);
+        }
+        if (progress.getUpdatedAt() != null) {
+            long days = Math.max(0L, ChronoUnit.DAYS.between(progress.getUpdatedAt().toLocalDate(), today));
+            if (days == 0L) {
+                return "Last logged today";
+            }
+            return "Last logged " + days + "d ago";
+        }
+        return null;
+    }
+
+    public boolean isStaleWatching(EpisodeProgress progress, LocalDateTime now) {
+        if (progress == null || progress.getUpdatedAt() == null) {
+            return false;
+        }
+        if (!"WATCHING".equalsIgnoreCase(normalizeWatchStatus(progress.getWatchStatus()))) {
+            return false;
+        }
+        LocalDate today = (now != null ? now : LocalDateTime.now()).toLocalDate();
+        return ChronoUnit.DAYS.between(progress.getUpdatedAt().toLocalDate(), today) >= STALE_WATCHING_DAYS;
+    }
+
+    public String buildCatalogSpanLabel(MediaItem series, int syncedCount) {
+        int effectiveEpisodes = syncedCount > 0
+                ? syncedCount
+                : (series != null && series.getEpisodeCount() != null && series.getEpisodeCount() > 0
+                        ? series.getEpisodeCount()
+                        : 0);
+        int seasons = (series != null && series.getSeasonCount() != null && series.getSeasonCount() > 0)
+                ? series.getSeasonCount()
+                : 0;
+
+        if (seasons > 0 && effectiveEpisodes > 0) {
+            return seasons + (seasons == 1 ? " Season" : " Seasons") + " · " + effectiveEpisodes + " eps";
+        }
+        if (effectiveEpisodes > 0) {
+            return effectiveEpisodes + " eps";
+        }
+        if (seasons > 0) {
+            return seasons + (seasons == 1 ? " Season" : " Seasons");
+        }
+        return "Not synced";
+    }
+
+    public int computeNewEpisodesDelta(MediaItem series, int syncedCount) {
+        if (series == null || syncedCount <= 0 || series.getEpisodeCount() == null) {
+            return 0;
+        }
+        String status = normalizeOptionalText(series.getSeriesStatus());
+        if (!"Returning Series".equalsIgnoreCase(status)) {
+            return 0;
+        }
+        return Math.max(0, series.getEpisodeCount() - syncedCount);
+    }
+
+    public String formatLanguageLabel(String isoCode) {
+        if (isoCode == null || isoCode.isBlank()) {
+            return null;
+        }
+        String norm = isoCode.trim().toLowerCase(Locale.ROOT);
+        return LANGUAGE_LABELS.getOrDefault(norm, norm.toUpperCase(Locale.ROOT));
+    }
+
+    public String formatLastAirDate(LocalDate date) {
+        return date != null ? "Last aired " + date.format(FULL_DATE_FMT) : null;
+    }
+
+    private static String normalizeOptionalText(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 
     public boolean isEpisodeWatched(Episode ep, EpisodeProgress progress) {
@@ -310,6 +423,7 @@ public class EpisodeService {
                 ? Map.of()
                 : episodeRepository.findEpisodesBySeriesIds(trackedSeriesIds);
 
+        LocalDateTime now = LocalDateTime.now();
         List<SeriesTrackerSummary> trackedSeries = new ArrayList<>();
         for (EpisodeProgress progress : progressList) {
             MediaItem series = seriesById.get(progress.getSeriesMediaId());
@@ -321,7 +435,7 @@ public class EpisodeService {
                 continue;
             }
             List<Episode> episodes = episodesBySeriesId.getOrDefault(series.getId(), List.of());
-            trackedSeries.add(buildSeriesSummary(series, episodes, progress));
+            trackedSeries.add(buildSeriesSummary(series, episodes, progress, now));
         }
 
         int totalUntrackedCount = 0;
@@ -383,15 +497,28 @@ public class EpisodeService {
         EpisodeProgress progress = episodeRepository.findProgressByUserAndSeries(userId, seriesId)
                 .orElseGet(() -> createDefaultProgress(userId, seriesId));
 
+        LocalDateTime now = LocalDateTime.now();
+        int syncedCount = episodes.size();
+        int newEpisodesDelta = computeNewEpisodesDelta(series, syncedCount);
+
         SeriesTrackerDetail detail = new SeriesTrackerDetail();
         detail.setSeries(series);
         detail.setResolvedPosterUrl(resolvePosterUrl(series.getPosterPath()));
+        detail.setResolvedBackdropUrl(resolveBackdropUrl(series.getBackdropPath()));
         detail.setProgress(progress);
         detail.setStats(calculateStats(episodes, progress));
         detail.setNextEpisode(findNextEpisode(episodes, progress));
         detail.setSeasons(buildSeasonGroups(episodes, progress));
         detail.setHasEpisodes(!episodes.isEmpty());
         detail.setCanSyncFromTmdb(episodeTmdbSyncService.hasValidTmdbId(series));
+        detail.setActivityLabel(formatActivityLabel(progress, now));
+        detail.setStaleWatching(isStaleWatching(progress, now));
+        detail.setCatalogSpanLabel(buildCatalogSpanLabel(series, syncedCount));
+        detail.setNewEpisodesDelta(newEpisodesDelta);
+        detail.setHasNewEpisodesHint(newEpisodesDelta > 0);
+        detail.setLanguageLabel(formatLanguageLabel(series.getOriginalLanguage()));
+        detail.setSeriesStatusLabel(normalizeOptionalText(series.getSeriesStatus()));
+        detail.setLastAirDateLabel(formatLastAirDate(series.getLastAirDate()));
         return Optional.of(detail);
     }
 
@@ -507,13 +634,23 @@ public class EpisodeService {
 
     private SeriesTrackerSummary buildSeriesSummary(MediaItem series,
                                                     List<Episode> episodes,
-                                                    EpisodeProgress progress) {
+                                                    EpisodeProgress progress,
+                                                    LocalDateTime now) {
+        int syncedCount = episodes != null ? episodes.size() : 0;
+        int newEpisodesDelta = computeNewEpisodesDelta(series, syncedCount);
         SeriesTrackerSummary summary = new SeriesTrackerSummary();
         summary.setSeries(series);
         summary.setResolvedPosterUrl(resolvePosterUrl(series.getPosterPath()));
         summary.setProgress(progress);
         summary.setStats(calculateStats(episodes, progress));
         summary.setNextEpisode(findNextEpisode(episodes, progress));
+        summary.setActivityLabel(formatActivityLabel(progress, now));
+        summary.setStaleWatching(isStaleWatching(progress, now));
+        summary.setCatalogSpanLabel(buildCatalogSpanLabel(series, syncedCount));
+        summary.setNewEpisodesDelta(newEpisodesDelta);
+        summary.setHasNewEpisodesHint(newEpisodesDelta > 0);
+        summary.setLanguageLabel(formatLanguageLabel(series.getOriginalLanguage()));
+        summary.setSeriesStatusLabel(normalizeOptionalText(series.getSeriesStatus()));
         return summary;
     }
 
@@ -534,6 +671,9 @@ public class EpisodeService {
         summary.setProgress(null);
         summary.setStats(stats);
         summary.setNextEpisode(null);
+        summary.setCatalogSpanLabel(buildCatalogSpanLabel(series, episodeCount));
+        summary.setLanguageLabel(formatLanguageLabel(series.getOriginalLanguage()));
+        summary.setSeriesStatusLabel(normalizeOptionalText(series.getSeriesStatus()));
         return summary;
     }
 
@@ -632,7 +772,15 @@ public class EpisodeService {
         }
         if (containsIgnoreCase(series.getTitle(), lowerNeedle)
                 || containsIgnoreCase(series.getGenre(), lowerNeedle)
-                || containsIgnoreCase(series.getVibeTags(), lowerNeedle)) {
+                || containsIgnoreCase(series.getVibeTags(), lowerNeedle)
+                || containsIgnoreCase(series.getDirector(), lowerNeedle)
+                || containsIgnoreCase(series.getOriginalLanguage(), lowerNeedle)) {
+            return true;
+        }
+        String languageLabel = formatLanguageLabel(series.getOriginalLanguage());
+        if (containsIgnoreCase(languageLabel, lowerNeedle)
+                || ("bn".equalsIgnoreCase(normalizeOptionalText(series.getOriginalLanguage()))
+                        && "bengali".contains(lowerNeedle))) {
             return true;
         }
         return series.getReleaseYear() != null

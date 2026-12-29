@@ -1,0 +1,244 @@
+/* ============================================================
+ * Feature F19: Showdown brackets
+ * Obsidian Cinema & Projector Gold — consumes --cc-* tokens.
+ * All feature-specific classes are prefixed with .f19-.
+ * ============================================================ */
+
+.f19-page {
+    padding-bottom: 3.5rem;
+}
+
+.f19-header {
+    margin-bottom: 1.25rem;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.f19-flash {
+    margin-bottom: 1rem;
+}
+
+.f19-restart {
+    margin: 0;
+}
+
+.f19-eyebrow {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cc-text-muted);
+}
+
+/* Empty state */
+.f19-empty {
+    padding: 1.5rem 1.4rem;
+}
+
+.f19-empty h2 {
+    font-size: 1.05rem;
+    margin-bottom: 0.3rem;
+}
+
+.f19-empty p {
+    font-size: 0.9rem;
+    color: var(--cc-text-secondary);
+}
+
+/* One match */
+.f19-stage {
+    padding: 1.35rem 1.4rem 1.6rem;
+}
+
+.f19-stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1.35rem;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.f19-stage-note {
+    font-size: 0.78rem;
+    color: var(--cc-text-muted);
+}
+
+.f19-duel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 1.15rem;
+    align-items: center;
+}
+
+.f19-side-form {
+    margin: 0;
+}
+
+.f19-vote-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.65rem 0.65rem 0.85rem;
+    background: var(--cc-bg);
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+    color: var(--cc-text);
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.16s var(--cc-ease), transform 0.16s var(--cc-ease);
+}
+
+.f19-vote-button:hover,
+.f19-vote-button:focus-visible {
+    border-color: var(--cc-accent-border);
+    transform: translateY(-2px);
+    outline: none;
+}
+
+.f19-poster {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    border-radius: var(--cc-radius-sm);
+    border: 1px solid var(--cc-border);
+    overflow: hidden;
+}
+
+.f19-poster .cc-poster-fallback {
+    padding: 0.5rem;
+}
+
+.f19-poster .cc-poster-initials {
+    width: 34px;
+    height: 34px;
+    font-size: 0.82rem;
+}
+
+.f19-poster .cc-poster-fallback-title {
+    font-size: 0.76rem;
+    line-height: 1.3;
+}
+
+.f19-side-title {
+    font-family: var(--cc-font-display, "Bricolage Grotesque", sans-serif);
+    font-size: 1.02rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.f19-side-votes {
+    font-size: 0.72rem;
+    color: var(--cc-text-muted);
+}
+
+.f19-vs {
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--cc-accent-text);
+}
+
+/* Vote bars for the match just voted */
+.f19-result {
+    margin-top: 1.35rem;
+    padding: 1.15rem 1.25rem 1.3rem;
+}
+
+.f19-result-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.8rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.f19-bar-row {
+    margin-bottom: 0.85rem;
+}
+
+.f19-bar-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-size: 0.85rem;
+    margin-bottom: 0.35rem;
+}
+
+.f19-bar-label span:last-child {
+    font-size: 0.72rem;
+    color: var(--cc-text-muted);
+}
+
+.f19-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--cc-bg);
+    border: 1px solid var(--cc-border);
+    overflow: hidden;
+}
+
+.f19-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cc-accent), var(--cc-accent-text));
+    border-radius: 999px;
+    min-width: 0;
+    transition: width 0.25s var(--cc-ease);
+}
+
+.f19-result-note {
+    font-size: 0.8rem;
+    color: var(--cc-text-secondary);
+    margin-top: 0.35rem;
+}
+
+/* Champion panel */
+.f19-champion {
+    padding: 1.75rem 1.5rem 2rem;
+    text-align: center;
+    border-color: var(--cc-accent-border);
+}
+
+.f19-champion-poster {
+    display: block;
+    width: 100%;
+    max-width: 240px;
+    margin: 1rem auto 0.9rem;
+    border-radius: var(--cc-radius-md);
+    border: 1px solid var(--cc-accent-border);
+    overflow: hidden;
+}
+
+.f19-champion-title {
+    font-size: 1.55rem;
+    line-height: 1.2;
+    margin-bottom: 0.35rem;
+}
+
+.f19-champion-note {
+    font-size: 0.85rem;
+    color: var(--cc-text-muted);
+}
+
+@media (max-width: 720px) {
+    .f19-duel {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .f19-vs {
+        text-align: center;
+    }
+
+    .f19-poster {
+        max-width: 200px;
+    }
+}

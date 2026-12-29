@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watch Diary — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f8-diary.css}">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<main class="cc-page f8-page">
+    <div th:if="${successMessage}" class="cc-flash cc-flash-success" role="status" th:text="${successMessage}"></div>
+    <div th:if="${errorMessage}" class="cc-flash cc-flash-error" role="alert" th:text="${errorMessage}"></div>
+
+    <header class="cc-page-header f8-header">
+        <div class="f8-header-copy">
+            <h1>Watch Diary</h1>
+            <p class="cc-page-subtitle">
+                Every watch and every rewatch, day by day. A rewatch is saved as a new entry,
+                so the earlier entries stay.
+            </p>
+        </div>
+        <div class="f8-header-actions">
+            <a th:href="@{/diary/new}" class="cc-btn cc-btn-primary">Log a watch</a>
+        </div>
+    </header>
+
+    <div class="cc-stat-strip f8-stat-strip" aria-label="This month at a glance">
+        <div class="cc-stat-tile">
+            <span class="cc-stat-value" th:text="${entryCount}">0</span>
+            <span class="cc-stat-label">Entries this month</span>
+        </div>
+        <div class="cc-stat-tile">
+            <span class="cc-stat-value" th:text="${titleCount}">0</span>
+            <span class="cc-stat-label">Titles this month</span>
+        </div>
+        <div class="cc-stat-tile">
+            <span class="cc-stat-value" th:text="${rewatchCount}">0</span>
+            <span class="cc-stat-label">Rewatches this month</span>
+        </div>
+    </div>
+
+    <section class="cc-panel f8-calendar-panel" aria-labelledby="f8CalendarHeading">
+        <div class="f8-calendar-head">
+            <h2 id="f8CalendarHeading" class="cc-section-title" th:text="${monthLabel}">December 2026</h2>
+            <div class="f8-month-nav">
+                <a th:href="@{/diary(month=${previousMonth})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm"
+                   aria-label="Show the previous month">Previous</a>
+                <a th:href="@{/diary}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm"
+                   th:if="${!currentMonth}">This month</a>
+                <a th:href="@{/diary(month=${nextMonth})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm"
+                   aria-label="Show the next month">Next</a>
+            </div>
+        </div>
+
+        <div class="f8-weekdays" aria-hidden="true">
+            <span>Mon</span>
+            <span>Tue</span>
+            <span>Wed</span>
+            <span>Thu</span>
+            <span>Fri</span>
+            <span>Sat</span>
+            <span>Sun</span>
+        </div>
+
+        <div class="f8-grid">
+            <div class="f8-cell"
+                 th:each="cell : ${cells}"
+                 th:classappend="${(cell.inMonth ? '' : ' is-outside') + (cell.today ? ' is-today' : '')}">
+                <span class="f8-day cc-mono" th:text="${cell.date.dayOfMonth}">1</span>
+
+                <a class="f8-entry"
+                   th:each="entry : ${cell.entries}"
+                   th:href="@{/diary/title/{id}(id=${entry.mediaId})}">
+                    <span class="f8-entry-title" th:text="${entry.mediaTitle}">Title</span>
+                    <span class="f8-entry-score cc-mono"
+                          th:text="${#numbers.formatDecimal(entry.overallScore, 1, 1)}">8.5</span>
+                    <span class="f8-entry-flag" th:if="${entry.rewatch}">Rewatch</span>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="cc-panel f8-recent-panel" aria-labelledby="f8RecentHeading">
+        <div class="f8-section-head">
+            <h2 id="f8RecentHeading" class="cc-section-title">Recent watches</h2>
+            <span class="cc-badge cc-mono" th:text="${#lists.size(recentEntries)} + ' shown'">0 shown</span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(recentEntries)}" class="cc-empty-state f8-empty">
+            <h3>No watches logged yet</h3>
+            <p>Log your first watch to start the diary.</p>
+            <a th:href="@{/diary/new}" class="cc-btn cc-btn-primary cc-btn-sm">Log a watch</a>
+        </div>
+
+        <ul class="f8-recent-list" th:if="${!#lists.isEmpty(recentEntries)}">
+            <li class="f8-recent-row" th:each="entry : ${recentEntries}">
+                <span class="f8-recent-date cc-mono"
+                      th:text="${#temporals.format(entry.watchedDate, 'MMM d, yyyy')}">Dec 1, 2026</span>
+                <a class="f8-recent-title"
+                   th:href="@{/diary/title/{id}(id=${entry.mediaId})}"
+                   th:text="${entry.mediaTitle}">Title</a>
+                <span class="cc-badge cc-badge-accent" th:if="${entry.rewatch}">Rewatch</span>
+                <span class="f8-recent-score cc-mono"
+                      th:text="${#numbers.formatDecimal(entry.overallScore, 1, 2)} + ' / 10'">8.50 / 10</span>
+            </li>
+        </ul>
+    </section>
+</main>
+</body>
+</html>

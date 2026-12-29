@@ -1,15 +1,26 @@
 package com.cinecircle.service;
 
+import com.cinecircle.model.ChallengeViewModels.ChallengeMetric;
+import com.cinecircle.model.ChallengeViewModels.CriterionRow;
+import com.cinecircle.model.MediaItem;
 import com.cinecircle.model.MediaReviewSummary;
+import com.cinecircle.model.MediaReviewSummary.JoinedChallengeChip;
+import com.cinecircle.model.ModerationViewModels.PrePostEvaluation;
 import com.cinecircle.model.Review;
 import com.cinecircle.model.ReviewForm;
+import com.cinecircle.model.User;
 import com.cinecircle.repository.ReviewRepository;
+import com.cinecircle.repository.ReviewRepository.JoinedChallengeCriterionRow;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Business logic for Feature F6 (5-Category Breakdown Rating &amp; Review System).
@@ -26,6 +37,8 @@ public class ReviewService {
     public static final int MIN_SCORE = 1;
     public static final int MAX_SCORE = 10;
     public static final int MAX_REVIEW_TEXT_LENGTH = 2000;
+    public static final int CATALOG_PAGE_SIZE = 25;
+    private static final int MAX_JOINED_CHALLENGE_CHIPS = 4;
 
     public record MyReviewStats(int totalReviews, Double averageOverallScore, int rewatchCount) {
     }
@@ -33,10 +46,30 @@ public class ReviewService {
     public record HubCatalogStats(int totalTitles, int communityRatedCount, int userRatedCount) {
     }
 
+    public record CatalogPageResult(
+            List<MediaReviewSummary> items,
+            HubCatalogStats stats,
+            int currentPage,
+            int totalPages,
+            int showingFrom,
+            int showingTo,
+            boolean hasPrevious,
+            boolean hasNext
+    ) {
+    }
+
     private final ReviewRepository reviewRepository;
+    private final SpoilerModerationService moderationService;
 
     public ReviewService(ReviewRepository reviewRepository) {
+        this(reviewRepository, null);
+    }
+
+    @Autowired
+    public ReviewService(ReviewRepository reviewRepository,
+                         SpoilerModerationService moderationService) {
         this.reviewRepository = reviewRepository;
+        this.moderationService = moderationService;
     }
 
     /**
@@ -101,16 +134,107 @@ public class ReviewService {
         );
     }
 
+    public CatalogPageResult getHubCatalogPage(Long currentUserId,
+                                               String search,
+                                               String mediaType,
+                                               String sort,
+                                               int page) {
+        List<MediaReviewSummary> allItems = getHubCatalog(currentUserId, search, mediaType, sort);
+        HubCatalogStats stats = computeHubCatalogStats(allItems);
+
+        int total = allItems != null ? allItems.size() : 0;
+        int totalPages = total == 0 ? 1 : (int) Math.ceil((double) total / CATALOG_PAGE_SIZE);
+        int safePage = Math.max(1, Math.min(page, totalPages));
+        int startIndex = total == 0 ? 0 : (safePage - 1) * CATALOG_PAGE_SIZE;
+        int endIndex = Math.min(startIndex + CATALOG_PAGE_SIZE, total);
+        List<MediaReviewSummary> pageItems = total == 0
+                ? List.of()
+                : new ArrayList<>(allItems.subList(startIndex, endIndex));
+
+        int showingFrom = total == 0 ? 0 : startIndex + 1;
+        int showingTo = total == 0 ? 0 : endIndex;
+
+        return new CatalogPageResult(
+                pageItems,
+                stats,
+                safePage,
+                totalPages,
+                showingFrom,
+                showingTo,
+                safePage > 1,
+                safePage < totalPages
+        );
+    }
+
     public List<Review> getMyReviews(Long currentUserId) {
-        return reviewRepository.findReviewsByUserId(currentUserId);
+        return reconcileReviewScores(reviewRepository.findReviewsByUserId(currentUserId));
     }
 
     public Optional<MediaReviewSummary> getMediaSummary(Long mediaId, Long currentUserId) {
-        return reviewRepository.findMediaSummaryById(mediaId, currentUserId);
+        Optional<MediaReviewSummary> summaryOpt = reviewRepository.findMediaSummaryById(mediaId, currentUserId);
+        summaryOpt.ifPresent(summary -> {
+            summary.setInWatchlist(reviewRepository.isMediaInActiveWatchlist(currentUserId, mediaId));
+            summary.setMatchingJoinedChallenges(findMatchingJoinedChallenges(currentUserId, summary));
+        });
+        return summaryOpt;
+    }
+
+    public List<JoinedChallengeChip> findMatchingJoinedChallenges(Long userId, MediaReviewSummary summary) {
+        if (userId == null || summary == null || summary.getMediaId() == null || reviewRepository == null) {
+            return List.of();
+        }
+        List<JoinedChallengeCriterionRow> rows =
+                reviewRepository.findJoinedActiveChallengeCriteria(userId, summary.getMediaId());
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+
+        MediaItem media = new MediaItem();
+        media.setId(summary.getMediaId());
+        media.setTitle(summary.getTitle());
+        media.setMediaType(summary.getMediaType());
+        media.setGenre(summary.getGenre());
+        media.setCountry(summary.getCountry());
+        media.setReleaseYear(summary.getReleaseYear());
+        media.setRuntimeMinutes(summary.getRuntimeMinutes());
+        media.setVibeTags(summary.getVibeTags());
+        media.setFamilySafe(summary.isFamilySafe());
+        media.setOriginalLanguage(summary.getOriginalLanguage());
+        media.setDirector(summary.getDirector());
+
+        List<JoinedChallengeChip> chips = new ArrayList<>();
+        Set<Long> seenChallengeIds = new LinkedHashSet<>();
+        for (JoinedChallengeCriterionRow row : rows) {
+            if (row == null || row.criterion() == null || seenChallengeIds.contains(row.challengeId())) {
+                continue;
+            }
+            CriterionRow cr = row.criterion();
+            if (cr.ownedPlatformOnly() && !row.onOwnedPlatform()) {
+                continue;
+            }
+            if (cr.metric() == ChallengeMetric.SERIES_FINISHED) {
+                if (!summary.isSeries()) {
+                    continue;
+                }
+            } else {
+                List<String> failures = new ArrayList<>(1);
+                Set<Long> poolIds = row.inPool() ? Set.of(summary.getMediaId()) : Set.of();
+                ChallengeService.checkMediaMetadataConstraints(media, cr, poolIds, failures);
+                if (!failures.isEmpty()) {
+                    continue;
+                }
+            }
+            seenChallengeIds.add(row.challengeId());
+            chips.add(new JoinedChallengeChip(row.challengeId(), row.challengeTitle(), "/challenges/" + row.challengeId()));
+            if (chips.size() >= MAX_JOINED_CHALLENGE_CHIPS) {
+                break;
+            }
+        }
+        return List.copyOf(chips);
     }
 
     public List<Review> getMediaReviews(Long mediaId) {
-        return reviewRepository.findReviewsByMediaId(mediaId);
+        return reconcileReviewScores(reviewRepository.findReviewsByMediaId(mediaId));
     }
 
     /**
@@ -155,7 +279,145 @@ public class ReviewService {
         form.setReviewText(target.getReviewText());
         form.setWatchedDate(target.getWatchedDate() != null ? target.getWatchedDate() : LocalDate.now());
         form.setLogAsRewatch(false);
+        form.setContainsSpoilers(target.isContainsSpoilers());
         return form;
+    }
+
+    /**
+     * Applies server-side F17 spoiler &amp; quarantine stripping to community reviews.
+     * Call strictly AFTER {@link #buildInitialForm} so authors always edit their own raw prose.
+     */
+    public void applyViewerSpoilerShield(List<Review> reviews,
+                                         Long viewerUserId,
+                                         boolean viewerWatchedTitle,
+                                         Set<Long> revealedReviewIds,
+                                         Long mediaId) {
+        if (reviews == null || reviews.isEmpty()) {
+            return;
+        }
+        Set<Long> reportedIds = (viewerUserId != null && mediaId != null && reviewRepository != null)
+                ? reviewRepository.findPendingReportedReviewIdsByUser(viewerUserId, mediaId)
+                : Set.of();
+
+        for (Review r : reviews) {
+            boolean isAuthor = viewerUserId != null && viewerUserId.equals(r.getUserId());
+            boolean revealed = revealedReviewIds != null && r.getId() != null && revealedReviewIds.contains(r.getId());
+            r.setReportedByViewer(r.getId() != null && reportedIds.contains(r.getId()));
+
+            if ("MOD_REDACTED".equalsIgnoreCase(r.getModerationStatus())) {
+                r.setSpoilerMaskState("MOD_REDACTED");
+                r.setVisibleReviewText(null);
+            } else if (r.getReviewText() == null || r.getReviewText().isBlank()) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(null);
+            } else if (isAuthor) {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            } else if (r.isQuarantined()) {
+                if (revealed) {
+                    r.setSpoilerMaskState("REVEALED");
+                    r.setVisibleReviewText(r.getReviewText());
+                } else {
+                    r.setSpoilerMaskState("QUARANTINED");
+                    r.setVisibleReviewText(null);
+                }
+            } else if (r.isContainsSpoilers() && !viewerWatchedTitle) {
+                if (revealed) {
+                    r.setSpoilerMaskState("REVEALED");
+                    r.setVisibleReviewText(r.getReviewText());
+                } else {
+                    r.setSpoilerMaskState("SPOILER_SHIELDED");
+                    r.setVisibleReviewText(null);
+                }
+            } else {
+                r.setSpoilerMaskState("VISIBLE");
+                r.setVisibleReviewText(r.getReviewText());
+            }
+        }
+    }
+
+    public boolean hasViewerWatchedTitle(Long viewerUserId, MediaReviewSummary summary, boolean isSeries) {
+        if (summary == null || viewerUserId == null) {
+            return false;
+        }
+        if (summary.isRatedByUser()) {
+            return true;
+        }
+        return isSeries && reviewRepository.hasUserCompletedSeries(viewerUserId, summary.getMediaId());
+    }
+
+    public record ReviewSaveOutcome(boolean saved, boolean needsRiskConfirmation, String message, PrePostEvaluation prePost) {
+    }
+
+    public ReviewSaveOutcome saveOrUpdateReviewWithShield(Long mediaId, User author, ReviewForm form) {
+        if (mediaId == null) {
+            throw new IllegalArgumentException("Media item ID is required.");
+        }
+        if (author == null || author.getId() == null) {
+            throw new IllegalArgumentException("Authenticated user is required.");
+        }
+        validateForm(form);
+
+        Optional<MediaReviewSummary> summaryOpt = reviewRepository.findMediaSummaryById(mediaId, author.getId());
+        if (summaryOpt.isEmpty()) {
+            throw new IllegalArgumentException("Media item not found.");
+        }
+
+        PrePostEvaluation eval = PrePostEvaluation.ALLOW;
+        if (moderationService != null && form.getReviewText() != null && !form.getReviewText().isBlank()) {
+            eval = moderationService.evaluatePrePostSubmission(
+                    author, mediaId, form.getReviewText(),
+                    form.isContainsSpoilers(), 0, 0, form.isAcknowledgeRiskWarning());
+            if (eval.requiresConfirmation()) {
+                return new ReviewSaveOutcome(false, true, eval.nudgeMessage(), eval);
+            }
+        }
+
+        double overallScore = calculateWeightedScore(
+                form.getStoryScore(), form.getActingScore(), form.getVisualsScore(),
+                form.getMusicScore(), form.getRewatchScore());
+
+        Review review = new Review();
+        review.setUserId(author.getId());
+        review.setMediaId(mediaId);
+        review.setStoryScore(form.getStoryScore());
+        review.setActingScore(form.getActingScore());
+        review.setVisualsScore(form.getVisualsScore());
+        review.setMusicScore(form.getMusicScore());
+        review.setRewatchScore(form.getRewatchScore());
+        review.setOverallScore(overallScore);
+        review.setReviewText(form.getReviewText());
+        review.setWatchedDate(form.getWatchedDate());
+        review.setContainsSpoilers(form.isContainsSpoilers());
+        review.setQuarantined(eval.autoPreShield());
+        review.setModerationStatus(eval.autoPreShield() ? "PRE_SHIELDED" : "CLEAN");
+        if (eval.risk() != null) {
+            review.setRiskScore(eval.risk().score());
+            review.setRiskClues(eval.risk().cluesCsv());
+        }
+
+        String msg;
+        if (form.getEditingReviewId() != null && !form.isLogAsRewatch()) {
+            review.setId(form.getEditingReviewId());
+            int updated = reviewRepository.updateReview(review);
+            if (updated == 0) {
+                throw new IllegalArgumentException("Review not found or you do not have permission to edit it.");
+            }
+            msg = eval.autoPreShield()
+                    ? "Review updated — text starts pre-shielded under your current Trust tier (tag as Spoiler to clear)."
+                    : "Your review has been updated!";
+        } else {
+            review.setRewatch(form.isLogAsRewatch());
+            reviewRepository.insertReview(review);
+            msg = eval.autoPreShield()
+                    ? "Review saved — text starts pre-shielded under your current Trust tier (Quick-Fix available on Spoiler Shield)."
+                    : (form.isLogAsRewatch() ? "Rewatch review logged!" : "Your 5-category review has been published!");
+        }
+
+        if (moderationService != null && form.isContainsSpoilers()) {
+            moderationService.maybeAwardCleanEtiquetteRecovery(author, mediaId, summaryOpt.get().getTitle(), true);
+        }
+        return new ReviewSaveOutcome(true, false, msg, eval);
     }
 
     /**
@@ -285,6 +547,36 @@ public class ReviewService {
             case "unrated" -> "unrated";
             default -> "highest";
         };
+    }
+
+    private List<Review> reconcileReviewScores(List<Review> reviews) {
+        if (reviews == null || reviews.isEmpty()) {
+            return List.of();
+        }
+        for (Review review : reviews) {
+            if (review != null && hasValidCategoryScores(review)) {
+                review.setOverallScore(calculateWeightedScore(
+                        review.getStoryScore(),
+                        review.getActingScore(),
+                        review.getVisualsScore(),
+                        review.getMusicScore(),
+                        review.getRewatchScore()
+                ));
+            }
+        }
+        return reviews;
+    }
+
+    private boolean hasValidCategoryScores(Review review) {
+        return isScoreInRange(review.getStoryScore())
+                && isScoreInRange(review.getActingScore())
+                && isScoreInRange(review.getVisualsScore())
+                && isScoreInRange(review.getMusicScore())
+                && isScoreInRange(review.getRewatchScore());
+    }
+
+    private boolean isScoreInRange(int score) {
+        return score >= MIN_SCORE && score <= MAX_SCORE;
     }
 
     private void validateScore(Integer score, String categoryName) {
