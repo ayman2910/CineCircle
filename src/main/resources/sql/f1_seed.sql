@@ -9,7 +9,7 @@
 UPDATE media_items
 SET vibe_tags = COALESCE(
     NULLIF(
-        CONCAT_WS(', ',
+        CONCAT_WS(',',
             CASE
                 WHEN genre ILIKE '%Thriller%' OR genre ILIKE '%Crime%' OR genre ILIKE '%Mystery%'
                     THEN 'Fast-Paced Thriller'
