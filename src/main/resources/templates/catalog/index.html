@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catalog — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f1-catalog.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="cc-page f1-page">
+        <header class="cc-page-header f1-header">
+            <div class="f1-header-copy">
+                <h1>Catalog</h1>
+                <p class="cc-page-subtitle">
+                    Browse movies and series by keyword, vibe, and runtime to find what fits tonight.
+                </p>
+            </div>
+
+            <div class="f1-stat-box" aria-live="polite">
+                <span class="f1-stat-value" th:text="${catalog.totalCount}">0</span>
+                <span class="f1-stat-label"
+                      th:text="${catalog.totalCount == 1 ? 'Title Found' : 'Titles Found'}">Titles Found</span>
+            </div>
+        </header>
+
+        <div th:if="${errorMessage != null}" class="cc-flash cc-flash-error f1-alert-error" role="alert">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span th:text="${errorMessage}">We could not load the catalog right now. Please try again shortly.</span>
+        </div>
+
+        <section class="cc-panel f1-controls-panel" aria-label="Catalog search and filters">
+            <form id="f1FilterForm" th:action="@{/catalog}" method="get" class="f1-filter-form">
+                <input type="hidden" name="vibe" th:if="${selectedVibe != null}" th:value="${selectedVibe}">
+
+                <div class="f1-search-field">
+                    <label for="f1SearchInput" class="f1-sr-only">Search catalog by title or genre</label>
+                    <svg class="f1-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input id="f1SearchInput"
+                           type="search"
+                           name="q"
+                           class="cc-input f1-search-input"
+                           maxlength="100"
+                           th:value="${keyword}"
+                           placeholder="Search by title or genre..."
+                           autocomplete="off">
+                </div>
+
+                <div class="f1-runtime-field">
+                    <label for="f1RuntimeSelect" class="f1-sr-only">Maximum runtime</label>
+                    <select id="f1RuntimeSelect" name="maxRuntime" class="cc-select f1-runtime-select">
+                        <option value="" th:selected="${selectedRuntime == null}">Any runtime</option>
+                        <option th:each="mins : ${runtimeOptions}"
+                                th:value="${mins}"
+                                th:selected="${selectedRuntime != null and selectedRuntime == mins}"
+                                th:text="'Under ' + ${mins} + ' min'">Under 90 min</option>
+                    </select>
+                </div>
+
+                <fieldset class="f1-segmented" aria-label="Filter by media type">
+                    <legend class="f1-sr-only">Media type</legend>
+                    <label class="f1-seg-option"
+                           th:each="t : ${mediaTypes}"
+                           th:classappend="${t == selectedType} ? ' is-active' : ''">
+                        <input type="radio"
+                               class="f1-seg-input"
+                               name="type"
+                               th:value="${t}"
+                               th:checked="${t == selectedType}">
+                        <span class="f1-seg-label"
+                              th:text="${t == 'MOVIE' ? 'Movies' : (t == 'SERIES' ? 'Series' : 'All')}">All</span>
+                    </label>
+                </fieldset>
+
+                <div class="f1-form-actions">
+                    <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm f1-apply-btn">Search</button>
+                    <a th:href="@{/catalog}"
+                       data-f1-clear="true"
+                       class="cc-btn cc-btn-ghost cc-btn-sm f1-clear-link">Clear filters</a>
+                </div>
+            </form>
+
+            <div class="f1-vibe-bar" th:if="${vibeTags != null and !#lists.isEmpty(vibeTags)}">
+                <span class="f1-vibe-label">Vibes</span>
+                <div class="f1-vibe-chips" role="navigation" aria-label="Filter by vibe">
+                    <a th:href="@{/catalog(q=${keyword},maxRuntime=${selectedRuntime},type=${selectedType},page=0)}"
+                       class="f1-vibe-chip"
+                       th:classappend="${selectedVibe == null} ? ' is-active' : ''"
+                       th:attr="aria-current=${selectedVibe == null ? 'true' : null}">All vibes</a>
+
+                    <a th:each="tag : ${vibeTags}"
+                       th:href="@{/catalog(q=${keyword},vibe=${tag},maxRuntime=${selectedRuntime},type=${selectedType},page=0)}"
+                       class="f1-vibe-chip"
+                       th:classappend="${selectedVibe != null and #strings.equalsIgnoreCase(selectedVibe, tag)} ? ' is-active' : ''"
+                       th:attr="aria-current=${selectedVibe != null and #strings.equalsIgnoreCase(selectedVibe, tag) ? 'true' : null}"
+                       th:text="${tag}">Cozy</a>
+                </div>
+            </div>
+        </section>
+
+        <section th:if="${catalog.items != null and !#lists.isEmpty(catalog.items)}"
+                 class="f1-results"
+                 aria-label="Catalog results">
+            <div class="f1-grid">
+                <article class="f1-card" th:each="item : ${catalog.items}">
+                    <a th:href="@{/reviews/media/{id}(id=${item.id})}"
+                       class="f1-poster-frame"
+                       th:with="trimmedPoster=${item.posterPath != null ? #strings.trim(item.posterPath) : ''},
+                                hasPoster=${!#strings.isEmpty(trimmedPoster)},
+                                isSeries=${item.mediaType != null and (#strings.equalsIgnoreCase(item.mediaType, 'SERIES') or #strings.equalsIgnoreCase(item.mediaType, 'TV'))}">
+                        <img th:if="${hasPoster}"
+                             class="f1-poster-img"
+                             th:src="${#strings.startsWith(trimmedPoster, 'http') ? trimmedPoster : (#strings.startsWith(trimmedPoster, '/') ? 'https://image.tmdb.org/t/p/w500' + trimmedPoster : 'https://image.tmdb.org/t/p/w500/' + trimmedPoster)}"
+                             th:alt="${item.title}"
+                             loading="lazy"
+                             decoding="async">
+
+                        <div class="f1-poster-fallback"
+                             th:classappend="${hasPoster} ? ' is-hidden' : ''">
+                            <span class="f1-poster-initials"
+                                  th:text="${item.title == null or #strings.isEmpty(#strings.trim(item.title)) ? 'CC' : #strings.toUpperCase(#strings.substring(#strings.trim(item.title), 0, #strings.length(#strings.trim(item.title)) >= 2 ? 2 : 1))}">CC</span>
+                            <span class="f1-poster-fallback-type"
+                                  th:text="${isSeries ? 'Series' : 'Movie'}">Movie</span>
+                            <span class="f1-poster-fallback-title" th:text="${item.title}">Title</span>
+                        </div>
+
+                        <div class="f1-poster-scrim" aria-hidden="true"></div>
+                        <div class="f1-poster-badges">
+                            <span class="f1-badge"
+                                  th:classappend="${isSeries} ? ' is-series' : ''"
+                                  th:text="${isSeries ? 'Series' : 'Movie'}">Movie</span>
+                            <span class="f1-badge is-safe" th:if="${item.familySafe}">Family safe</span>
+                        </div>
+                    </a>
+
+                    <div class="f1-card-body">
+                        <h2 class="f1-card-title">
+                            <a th:href="@{/reviews/media/{id}(id=${item.id})}" th:text="${item.title}">Title</a>
+                        </h2>
+
+                        <p class="f1-card-meta">
+                            <span th:if="${item.releaseYear != null}" th:text="${item.releaseYear}">2024</span>
+                            <span th:if="${item.releaseYear != null}" aria-hidden="true"> &bull; </span>
+                            <span th:text="${item.runtimeMinutes} + ' min'">120 min</span>
+                        </p>
+
+                        <p class="f1-card-genre"
+                           th:if="${item.genre != null and !#strings.isEmpty(#strings.trim(item.genre))}"
+                           th:text="${item.genre}">Drama</p>
+
+                        <div class="f1-card-tags"
+                             th:if="${item.vibeTags != null and !#strings.isEmpty(#strings.trim(item.vibeTags))}">
+                            <span class="f1-tag-pill"
+                                  th:each="rawTag, iter : ${#strings.arraySplit(#strings.trim(item.vibeTags), ',')}"
+                                  th:if="${iter.index < 3 and !#strings.isEmpty(#strings.trim(rawTag))}"
+                                  th:text="${#strings.trim(rawTag)}">Cozy</span>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <nav th:if="${catalog.totalPages > 1}"
+                 class="f1-pagination"
+                 aria-label="Catalog pagination">
+                <a th:if="${catalog.hasPrevious}"
+                   th:href="@{/catalog(q=${keyword},vibe=${selectedVibe},maxRuntime=${selectedRuntime},type=${selectedType},page=${catalog.page - 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm f1-page-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                    <span>Previous</span>
+                </a>
+                <span th:unless="${catalog.hasPrevious}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm f1-page-btn is-disabled"
+                      aria-disabled="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                    <span>Previous</span>
+                </span>
+
+                <span class="f1-page-status"
+                      th:text="'Page ' + ${catalog.page + 1} + ' of ' + ${catalog.totalPages}">Page 1 of 1</span>
+
+                <a th:if="${catalog.hasNext}"
+                   th:href="@{/catalog(q=${keyword},vibe=${selectedVibe},maxRuntime=${selectedRuntime},type=${selectedType},page=${catalog.page + 1})}"
+                   class="cc-btn cc-btn-ghost cc-btn-sm f1-page-btn">
+                    <span>Next</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                </a>
+                <span th:unless="${catalog.hasNext}"
+                      class="cc-btn cc-btn-ghost cc-btn-sm f1-page-btn is-disabled"
+                      aria-disabled="true">
+                    <span>Next</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                </span>
+            </nav>
+        </section>
+
+        <section th:if="${(catalog.items == null or #lists.isEmpty(catalog.items)) and errorMessage == null}"
+                 class="cc-empty-state f1-empty-state"
+                 aria-live="polite">
+            <span class="f1-empty-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </span>
+            <h2>No titles match these filters</h2>
+            <p>Try widening your runtime limit, switching media type, or picking a different vibe tag.</p>
+            <a th:href="@{/catalog}"
+               data-f1-clear="true"
+               class="cc-btn cc-btn-primary cc-btn-sm">Clear filters</a>
+        </section>
+    </main>
+
+    <script th:src="@{/js/f1-catalog.js}" defer></script>
+</body>
+</html>
