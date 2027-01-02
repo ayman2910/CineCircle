@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${detail.summary.title} + ' — CineCircle'">List — CineCircle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <link rel="stylesheet" th:href="@{/css/f9-tierlists.css}">
+</head>
+<body>
+    <div th:replace="~{fragments/navbar :: navbar}"></div>
+
+    <main class="f9-page">
+        <div th:if="${flashMessage != null}" class="f9-banner f9-banner-success" role="status">
+            <svg class="f9-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span th:text="${flashMessage}">List updated.</span>
+        </div>
+
+        <div th:if="${errorMessage != null}" class="f9-banner f9-banner-error" role="alert">
+            <svg class="f9-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+            <span th:text="${errorMessage}">Something went wrong.</span>
+        </div>
+
+        <a th:href="@{/lists}" class="f9-back-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Back to lists</span>
+        </a>
+
+        <header class="f9-page-header f9-detail-header">
+            <div class="f9-page-header-copy">
+                <h1 class="f9-page-title" th:text="${detail.summary.title}">List title</h1>
+                <div class="f9-detail-meta">
+                    <span class="f9-badge"
+                          th:classappend="${detail.summary.tier ? 'f9-badge-tier' : 'f9-badge-ranked'}"
+                          th:text="${detail.summary.listType}">RANKED</span>
+                    <span class="f9-card-creator">
+                        by <span th:text="${detail.summary.creatorName}">Creator</span>
+                    </span>
+                    <span class="f9-meta-sep" aria-hidden="true">&middot;</span>
+                    <span class="f9-card-count"
+                          th:text="${detail.summary.itemCount + (detail.summary.itemCount == 1 ? ' title' : ' titles')}">0 titles</span>
+                </div>
+            </div>
+
+            <div class="f9-header-actions">
+                <form th:if="${owner}"
+                      th:action="@{/lists/{id}/delete(id=${detail.summary.id})}"
+                      method="post"
+                      class="f9-inline-form"
+                      data-confirm="Delete this list and all of its items? This cannot be undone.">
+                    <button type="submit" class="f9-btn f9-btn-danger f9-btn-sm">Delete list</button>
+                </form>
+
+                <form th:unless="${owner}"
+                      th:action="@{/lists/{id}/clone(id=${detail.summary.id})}"
+                      method="post"
+                      class="f9-inline-form">
+                    <button type="submit" class="f9-btn f9-btn-primary f9-btn-sm">Clone this list</button>
+                </form>
+            </div>
+        </header>
+
+        <section class="f9-panel f9-progress-panel" aria-label="Watched progress">
+            <div class="f9-progress-head">
+                <p class="f9-progress-text">
+                    You've watched
+                    <span th:text="${detail.summary.watchedCount}">0</span> of
+                    <span th:text="${detail.summary.itemCount}">0</span>
+                    (<span th:text="${detail.summary.watchedPercent}">0</span>%)
+                </p>
+                <span class="f9-progress-pct" th:text="${detail.summary.watchedPercent} + '%'">0%</span>
+            </div>
+            <div class="f9-progress-track f9-progress-track-lg" aria-hidden="true">
+                <div class="f9-progress-fill" th:style="'width:' + ${detail.summary.watchedPercent} + '%'"></div>
+            </div>
+        </section>
+
+        <!-- Owner-only Add Titles Panel -->
+        <section th:if="${owner}" class="f9-panel f9-add-panel" aria-labelledby="f9-add-heading">
+            <div class="f9-panel-head">
+                <h2 id="f9-add-heading" class="f9-section-title">Add titles</h2>
+                <span class="f9-card-count"
+                      th:text="${detail.summary.itemCount} + ' / ' + ${maxItems}">0 / 50</span>
+            </div>
+
+            <p th:if="${detail.summary.itemCount >= maxItems}" class="f9-limit-hint">
+                This list has reached the maximum of <span th:text="${maxItems}">50</span> titles. Remove a title to add more.
+            </p>
+
+            <form th:action="@{/lists/{id}(id=${detail.summary.id})}" method="get" class="f9-search-form" role="search">
+                <label class="f9-sr-only" for="f9SearchInput">Search titles</label>
+                <input id="f9SearchInput"
+                       type="search"
+                       name="q"
+                       class="f9-input f9-search-input"
+                       th:value="${searchTerm}"
+                       placeholder="Search the catalog by title...">
+                <button type="submit" class="f9-btn f9-btn-primary">Search</button>
+                <a th:if="${searchTerm != null and !#strings.isEmpty(searchTerm)}"
+                   th:href="@{/lists/{id}(id=${detail.summary.id})}"
+                   class="f9-btn f9-btn-ghost">Clear</a>
+            </form>
+
+            <p th:if="${searchTerm != null and !#strings.isEmpty(searchTerm) and (searchResults == null or #lists.isEmpty(searchResults))}"
+               class="f9-search-empty">
+                No matching titles (or already in your list).
+            </p>
+
+            <div th:if="${searchResults != null and !#lists.isEmpty(searchResults)}" class="f9-search-results">
+                <div class="f9-search-row" th:each="m : ${searchResults}">
+                    <div class="f9-poster-frame f9-poster-frame-sm">
+                        <img th:if="${m.posterPath != null and !#strings.isEmpty(m.posterPath)}"
+                             class="f9-poster"
+                             data-f9-size="sm"
+                             th:src="${#strings.startsWith(m.posterPath, 'http') ? m.posterPath : (#strings.startsWith(m.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + m.posterPath : 'https://image.tmdb.org/t/p/w500/' + m.posterPath)}"
+                             th:alt="${m.title}"
+                             loading="lazy"
+                             decoding="async">
+                        <div th:if="${m.posterPath == null or #strings.isEmpty(m.posterPath)}"
+                             class="f9-poster-placeholder f9-poster-placeholder-sm"
+                             aria-hidden="true">
+                            <span class="f9-placeholder-initials"
+                                  th:text="${#strings.isEmpty(m.title) ? 'CC' : #strings.toUpperCase(#strings.substring(m.title, 0, #strings.length(m.title) >= 2 ? 2 : 1))}">CC</span>
+                        </div>
+                    </div>
+
+                    <div class="f9-search-info">
+                        <span class="f9-search-title" th:text="${m.title}">Title</span>
+                        <span class="f9-search-meta">
+                            <span th:if="${m.releaseYear != null}" th:text="${m.releaseYear}">2024</span>
+                            <span class="f9-badge f9-badge-media"
+                                  th:text="${m.series ? 'Series' : 'Movie'}">Movie</span>
+                        </span>
+                    </div>
+
+                    <form th:action="@{/lists/{id}/items(id=${detail.summary.id})}" method="post" class="f9-inline-form">
+                        <input type="hidden" name="mediaId" th:value="${m.id}">
+                        <input type="hidden" name="q" th:value="${searchTerm}">
+                        <button type="submit"
+                                class="f9-btn f9-btn-ghost f9-btn-sm"
+                                th:disabled="${detail.summary.itemCount >= maxItems}">Add</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Empty list state -->
+        <div th:if="${detail.items == null or #lists.isEmpty(detail.items)}" class="f9-empty">
+            <p class="f9-empty-title">No titles yet.</p>
+            <p th:if="${owner}" class="f9-empty-text">Use the search above to add some.</p>
+        </div>
+
+        <!-- RANKED list view -->
+        <section th:if="${!detail.summary.tier and detail.items != null and !#lists.isEmpty(detail.items)}"
+                 class="f9-panel f9-ranked-panel"
+                 aria-label="Ranked list items">
+            <ol class="f9-ranked-list">
+                <li class="f9-ranked-row" th:each="item, iter : ${detail.items}">
+                    <span class="f9-rank-num" th:text="${iter.index + 1}">1</span>
+
+                    <div class="f9-poster-frame f9-poster-frame-row">
+                        <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
+                             class="f9-poster"
+                             th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
+                             th:alt="${item.title}"
+                             loading="lazy"
+                             decoding="async">
+                        <div th:if="${item.posterPath == null or #strings.isEmpty(item.posterPath)}"
+                             class="f9-poster-placeholder"
+                             aria-hidden="true">
+                            <span class="f9-placeholder-initials"
+                                  th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                        </div>
+                    </div>
+
+                    <div class="f9-ranked-info">
+                        <span class="f9-item-title" th:text="${item.title}">Title</span>
+                        <div class="f9-item-meta">
+                            <span th:if="${item.releaseYear != null}" class="f9-item-year" th:text="${item.releaseYear}">2024</span>
+                            <span class="f9-badge f9-badge-media"
+                                  th:text="${item.series ? 'Series' : 'Movie'}">Movie</span>
+                            <span th:if="${item.watched}" class="f9-badge f9-badge-watched">Watched</span>
+                        </div>
+                    </div>
+
+                    <div th:if="${owner}" class="f9-ranked-controls">
+                        <form th:action="@{/lists/{id}/items/{itemId}/move(id=${detail.summary.id}, itemId=${item.itemId})}"
+                              method="post"
+                              class="f9-inline-form">
+                            <input type="hidden" name="direction" value="up">
+                            <button type="submit"
+                                    class="f9-btn f9-btn-ghost f9-btn-sm"
+                                    th:disabled="${iter.first}"
+                                    th:aria-label="${'Move ' + item.title + ' up'}">Up</button>
+                        </form>
+                        <form th:action="@{/lists/{id}/items/{itemId}/move(id=${detail.summary.id}, itemId=${item.itemId})}"
+                              method="post"
+                              class="f9-inline-form">
+                            <input type="hidden" name="direction" value="down">
+                            <button type="submit"
+                                    class="f9-btn f9-btn-ghost f9-btn-sm"
+                                    th:disabled="${iter.last}"
+                                    th:aria-label="${'Move ' + item.title + ' down'}">Down</button>
+                        </form>
+                        <form th:action="@{/lists/{id}/items/{itemId}/remove(id=${detail.summary.id}, itemId=${item.itemId})}"
+                              method="post"
+                              class="f9-inline-form"
+                              data-confirm="Remove this title from the list?">
+                            <button type="submit"
+                                    class="f9-btn f9-btn-danger f9-btn-sm"
+                                    th:aria-label="${'Remove ' + item.title}">Remove</button>
+                        </form>
+                    </div>
+                </li>
+            </ol>
+        </section>
+
+        <!-- TIER list view -->
+        <section th:if="${detail.summary.tier and detail.items != null and !#lists.isEmpty(detail.items)}"
+                 class="f9-tier-board"
+                 aria-label="Tier list board">
+            <div class="f9-tier-row" th:each="entry : ${detail.itemsByTier}">
+                <div class="f9-tier-label"
+                     th:classappend="'f9-tier-label-' + ${#strings.toLowerCase(entry.key)}"
+                     th:text="${entry.key == 'UNRANKED' ? 'Unranked' : entry.key}">S</div>
+
+                <div class="f9-tier-items">
+                    <span th:if="${entry.value == null or #lists.isEmpty(entry.value)}"
+                          class="f9-tier-empty">Empty</span>
+
+                    <article th:each="item : ${entry.value}" class="f9-tier-tile">
+                        <div class="f9-poster-frame f9-poster-frame-tile">
+                            <img th:if="${item.posterPath != null and !#strings.isEmpty(item.posterPath)}"
+                                 class="f9-poster"
+                                 data-f9-size="tile"
+                                 th:src="${#strings.startsWith(item.posterPath, 'http') ? item.posterPath : (#strings.startsWith(item.posterPath, '/') ? 'https://image.tmdb.org/t/p/w500' + item.posterPath : 'https://image.tmdb.org/t/p/w500/' + item.posterPath)}"
+                                 th:alt="${item.title}"
+                                 loading="lazy"
+                                 decoding="async">
+                            <div th:if="${item.posterPath == null or #strings.isEmpty(item.posterPath)}"
+                                 class="f9-poster-placeholder f9-poster-placeholder-tile"
+                                 aria-hidden="true">
+                                <span class="f9-placeholder-initials"
+                                      th:text="${#strings.isEmpty(item.title) ? 'CC' : #strings.toUpperCase(#strings.substring(item.title, 0, #strings.length(item.title) >= 2 ? 2 : 1))}">CC</span>
+                                <span class="f9-placeholder-title" th:text="${item.title}">Title</span>
+                            </div>
+                        </div>
+
+                        <div class="f9-tile-body">
+                            <span class="f9-tile-title" th:text="${item.title}">Title</span>
+                            <span th:if="${item.watched}" class="f9-badge f9-badge-watched">Watched</span>
+
+                            <div th:if="${owner}" class="f9-tile-controls">
+                                <form th:action="@{/lists/{id}/items/{itemId}/tier(id=${detail.summary.id}, itemId=${item.itemId})}"
+                                      method="post"
+                                      class="f9-tier-form">
+                                    <label class="f9-sr-only" th:for="'f9Tier-' + ${item.itemId}">Tier</label>
+                                    <select th:id="'f9Tier-' + ${item.itemId}"
+                                            name="tier"
+                                            class="f9-select f9-select-sm"
+                                            data-autosubmit>
+                                        <option th:each="t : ${tierOrder}"
+                                                th:value="${t}"
+                                                th:text="${t}"
+                                                th:selected="${entry.key == t}">S</option>
+                                        <option value="NONE"
+                                                th:selected="${entry.key == 'UNRANKED'}">Unranked</option>
+                                    </select>
+                                    <button type="submit" class="f9-btn f9-btn-ghost f9-btn-xs">Move</button>
+                                </form>
+
+                                <form th:action="@{/lists/{id}/items/{itemId}/remove(id=${detail.summary.id}, itemId=${item.itemId})}"
+                                      method="post"
+                                      class="f9-inline-form f9-tile-remove"
+                                      data-confirm="Remove this title from the list?">
+                                    <button type="submit"
+                                            class="f9-btn f9-btn-danger f9-btn-xs f9-btn-full"
+                                            th:aria-label="${'Remove ' + item.title}">Remove</button>
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script th:src="@{/js/f9-tierlists.js}" defer></script>
+</body>
+</html>
